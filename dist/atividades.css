@@ -120,3 +120,7 @@
 @media(max-height:650px) and (min-width:681px){.activity-progress{padding-top:14px;gap:10px}.activity-content{padding:22px 0 28px}#activity-diagram svg{max-height:150px}#activity-figure{margin:6px 0 14px}#activity-story,#quiz #question{font-size:1rem}.activity-footer{min-height:72px;margin-bottom:14px;padding:12px 18px}#quiz .answer{min-height:58px;padding:8px 12px}.activity-progress #activity-title{font-size:1.2rem}#quiz .answers{gap:10px}}
 @media(prefers-reduced-motion:reduce){#activity-track[data-animate="true"] i,#quiz .answer{transition:none}}
 @media(max-width:680px){.activity-submit{flex-wrap:wrap}.activity-submit .review-lesson{width:100%;min-height:44px}.lesson-result{padding:26px 0}.lesson-result-score{font-size:4.5rem}}
+
+.numeracy-tens{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;width:100%}
+.numeracy-ten{width:clamp(72px,21%,132px)}
+.numeracy-ten svg{display:block;width:100%;height:auto}

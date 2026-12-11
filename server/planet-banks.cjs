@@ -67,6 +67,27 @@ function operation(planet,p,v){
   ][slot];
 }
 
+// Diagrams use only quantities visible in the question, never its answer.
+function numeracyArt(position,prompt){
+  const numbers=(prompt.match(/\d+(?: \d{3})*/g)||[]).map(s=>Number(s.replace(/ /g,'')));
+  const [first,second]=numbers;
+  const digits=n=>String(n).split('').map(Number);
+  const cards=(type,values,label)=>({type,values,alt:label+': '+values.map(v=>v==='?'?'espaço a completar':v).join(', ')+'.'});
+  switch(position){
+    case 1:return {type:'tens',count:first,alt:first+' caixas com duas fileiras de cinco cristais em cada uma.'};
+    case 2:return {type:'hundreds',count:second,alt:second+' placas de cem unidades cada.'};
+    case 3:return cards('sequence',[fmt(first-1),fmt(first),'?'],'Contador');
+    case 4:return {type:'place',digits:digits(first),highlight:2,alt:'Quadro de ordens do número '+fmt(first)+', com a dezena destacada.'};
+    case 5:return {type:'abacus',digits:[first,second,0,numbers[2]],alt:'Ábaco com '+first+' peças no milhar, '+second+' na centena, nenhuma na dezena e '+numbers[2]+' na unidade.'};
+    case 6:return {type:'expression',terms:numbers.map(fmt),alt:'Parcelas: '+numbers.map(fmt).join(' mais ')+'.'};
+    case 10:return cards('sequence',['?',fmt(first),fmt(first+1)],'Etiquetas de caixas consecutivas');
+    case 11:case 12:return cards('cards',numbers.map(fmt),'Registros para comparar');
+    case 13:return cards('sequence',[fmt(first),fmt(second),'?',fmt(numbers[2])],'Sequência do painel');
+    case 15:return cards('digits',numbers.map(String),'Fichas disponíveis');
+    default:return null;
+  }
+}
+
 function builtInBank(planet){
   if(!Object.hasOwn(titles,planet))return null;
   const questions=Array.from({length:150},(_,i)=>{
@@ -75,7 +96,8 @@ function builtInBank(planet){
     const values=[answer,answer+1,answer+(answer<10?2:10),Math.max(0,answer-1)];
     if(values[3]===answer)values[3]=answer+3;
     const offset=(position+v)%4;
-    return {id:planet+'-p'+position+'-v'+(v+1),version:'v1',position,difficulty:['easy','medium','hard'][Math.floor((position-1)/5)],
+    const art=planet==='soma'?numeracyArt(position,prompt):null;
+    return {...(art?{art}:{}),id:planet+'-p'+position+'-v'+(v+1),version:'v1',position,difficulty:['easy','medium','hard'][Math.floor((position-1)/5)],
       prompt,choices:values.map((_,j)=>({id:'c'+j,text:fmt(values[(j+4-offset)%4])})),answerId:'c'+offset};
   });
   return {published:true,version:'base-v1',title:titles[planet],questions};

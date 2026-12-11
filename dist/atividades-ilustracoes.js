@@ -119,6 +119,13 @@ function drawNumeracyIllustration(root,art){
   root.dataset.kind=art.type;delete root.dataset.groups;
   const element=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;};
   const orders=["UM","C","D","U"],names=["Milhar","Centena","Dezena","Unidade"];
+  if(art.type==="tens"){
+    const boxes=element("div","numeracy-tens");
+    for(let i=0;i<art.count;i++){
+      const box=element("div","numeracy-ten");box.innerHTML=activityTray(10,{columns:5});boxes.append(box);
+    }
+    root.append(boxes);return;
+  }
   if(art.type==="units"){
     const tray=element("div","numeracy-units");tray.innerHTML=activityTray(art.count,{columns:5});root.append(tray);return;
   }

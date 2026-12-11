@@ -94,7 +94,7 @@ function applyNexusJourney(journey,worlds,content) {
   for(const {world,attempt,questions,result} of updates){
     world.serverManaged=true;world.serverResult=result;
     world.perguntas=attempt?questions:Array.from({length:15},()=>['',[],null,'','']);
-    if(attempt)content[world.id]={title:attempt.title||world.nome,items:attempt.questions.map(q=>({unit:'',kind:'remote',questionId:q.id,story:q.story||'',prompt:q.prompt,alt:''}))};
+    if(attempt)content[world.id]={title:attempt.title||world.nome,items:attempt.questions.map(q=>({unit:'',kind:q.art?'numeracy':'remote',lesson:q.art,questionId:q.id,story:q.story||'',prompt:q.prompt,alt:q.art?.alt||''}))};
   }
   return state;
 }
