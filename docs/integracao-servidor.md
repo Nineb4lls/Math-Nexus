@@ -42,10 +42,14 @@ Custom role: firebaseauth.users.get, firebasedatabase.instances.get e firebaseda
 
 ## Implantação pendente
 
+Servidor publicado em produção em 11/12/2026, commit `b13b52631f729f1a3f2e0be9c712896746488459`. A verificação `node tests/live-connection.cjs` confirmou: sessão ausente retorna 401; consulta real ao Firebase de uma sessão aleatória inexistente retorna 401 (credenciais federadas e leitura do banco funcionaram); preflight do Nexus retorna 204; origem externa retorna 403. Nenhuma conta ou dado de aluno foi usado. Gravação acadêmica, login completo e revogação com contas reais ainda não foram validados em produção.
+
+Firebase Admin foi fixado em 13.6.0 por incompatibilidade CommonJS/ESM de sua versão 14.6.0 com o runtime da Vercel. UUID transitivo foi fixado em 11.1.1. Após o ajuste: 43 testes passaram, importação do SDK passou e npm audit não apontou vulnerabilidades.
+
 1. Concluído: autorização explícita da abrangência de acesso.
 2. Concluído: identidade, custom role e federação conforme plano, sem chave privada. O assistente do Google Cloud ativou as APIs necessárias.
 3. Concluído: regras do Math publicadas preservando as atuais; variáveis GCP somente em produção no projeto Vercel.
-4. Publicar e validar autenticação, renovação, persistência real e duas contas de teste. A demonstração permanece funcionando com integrated:false.
+4. Publicação e leitura real concluídas. Pendente: validar login completo, renovação, gravação/persistência e duas contas de teste. A demonstração permanece funcionando com integrated:false.
 5. Responsável pelo Nexus aplica cartão e conexão; preparar bancos completos e só então ativar para alunos.
 
 Verificação local: `npm test`. Os testes não usam contas nem dados reais de alunos.
