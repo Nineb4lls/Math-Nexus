@@ -1,0 +1,4 @@
+.nexus-gate{position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:28px;background:#091422;color:#e8f4ff;text-align:center;font-family:system-ui,sans-serif}
+.nexus-gate h1,.nexus-gate p{margin:0;max-width:38rem}
+.nexus-gate a{color:#aedbff;padding:14px 24px;border:1px solid #5985a8;border-radius:18px}
+.nexus-gate [hidden]{display:none}

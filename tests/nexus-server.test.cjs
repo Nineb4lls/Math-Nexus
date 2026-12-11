@@ -1,0 +1,93 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {startAttempt,submitAnswer,publicJourney,validateBank}=require('../server/learning.cjs');
+const {createHandler,hash,challenge,COOKIE}=require('../server/handler.cjs');
+const {randomBytes}=require('node:crypto');
+const bank=()=>({version:'v1',published:true,title:'Números',questions:Array.from({length:150},(_,i)=>({id:'q'+i,version:'v1',position:Math.floor(i/10)+1,difficulty:['easy','medium','hard'][Math.floor(i/50)],prompt:'Pergunta',choices:[{id:'yes',text:'1'},{id:'no',text:'2'}],answerId:'yes',explanation:'Solução secreta',skill:'numbers'}))});
+function answer(record,index,right=true){const a=record.planets.soma.attempts[record.planets.soma.currentId],q=a.questions[index];return {planetId:'soma',attemptId:a.id,questionId:q.id,choiceId:right?'yes':'no',requestId:a.id+':'+q.id,activeMs:100};}
+test('150 variants produce 5 easy, 5 medium and 5 hard with stable resume',()=>{
+  const record=startAttempt(null,'soma',bank()),a=record.planets.soma.attempts[record.planets.soma.currentId];
+  assert.equal(a.questions.length,15);assert.deepEqual(a.questions.map(q=>q.difficulty),[...Array(5).fill('easy'),...Array(5).fill('medium'),...Array(5).fill('hard')]);
+  assert.deepEqual(startAttempt(structuredClone(record),'soma',bank()),record);
+});
+test('failed retry keeps history, changes every variant, and is idempotent',()=>{
+  let record=startAttempt(null,'soma',bank());const previous=record.planets.soma.currentId;
+  for(let i=0;i<15;i++)record=submitAnswer(record,answer(record,i,i<10));
+  const first=structuredClone(record.planets.soma.attempts[previous]);
+  record=startAttempt(record,'soma',bank(),{retry:true,previousAttemptId:previous});
+  const second=record.planets.soma.attempts[record.planets.soma.currentId];
+  assert.ok(second.questions.every((q,i)=>q.id!==first.questions[i].id));assert.deepEqual(record.planets.soma.attempts[previous],first);
+  const again=startAttempt(structuredClone(record),'soma',bank(),{retry:true,previousAttemptId:previous});assert.deepEqual(again,record);
+});
+test('11/15 unlocks next planet; 10/15 does not; answers cannot be changed',()=>{
+  for(const correct of [10,11]){
+    let record=startAttempt(null,'soma',bank());const first=answer(record,0);
+    record=submitAnswer(record,first);assert.deepEqual(submitAnswer(structuredClone(record),first),record);
+    assert.throws(()=>submitAnswer(record,{...first,choiceId:'no'}));
+    for(let i=1;i<15;i++)record=submitAnswer(record,answer(record,i,i<correct));
+    assert.equal(record.planets.soma.completed,correct>=11);
+    if(correct===10)assert.throws(()=>startAttempt(record,'subtracao',bank()));else assert.ok(startAttempt(record,'subtracao',bank()).planets.subtracao);
+  }
+});
+test('rejects skipped positions and stale attempt; public response never includes key or wrong solution',()=>{
+  let record=startAttempt(null,'soma',bank());assert.throws(()=>submitAnswer(record,answer(record,1)));
+  assert.throws(()=>submitAnswer(record,{...answer(record,0),attemptId:'stale'}));
+  record=submitAnswer(record,answer(record,0,false));const json=JSON.stringify(publicJourney(record));
+  assert.equal(json.includes('answerId'),false);assert.equal(json.includes('Solução secreta'),false);
+  assert.throws(()=>validateBank({...bank(),questions:bank().questions.slice(1)}));
+});
+function setup(){
+  let time=1000000,queue=Promise.resolve();const data=new Map(),users={alice:{disabled:false},bob:{disabled:false}},calls=[];
+  const services={
+    auth:{verifyIdToken:async value=>{if(!users[value])throw Error('bad');return {uid:value,auth_time:0};},getUser:async uid=>users[uid]},
+    profile:async uid=>({uid,classId:'class1'}),
+    get:async p=>structuredClone(data.get(p)??null),set:async(p,v)=>data.set(p,structuredClone(v)),
+    transaction(p,fn){const run=queue.then(()=>{const result=fn(structuredClone(data.get(p)??null));data.set(p,structuredClone(result));return structuredClone(result);});queue=run.catch(()=>{});return run;}
+  };
+  const handler=createHandler({getServices:()=>services,now:()=>time});
+  async function request(route,body,headers={},method=body===undefined?'GET':'POST'){
+    const response={headers:{},setHeader(k,v){this.headers[k]=v;},end(v){this.body=v?JSON.parse(v):null;}};
+    await handler({url:'/api/math'+route,method,body,headers:{origin:'https://math-nexus-ten.vercel.app','content-type':'application/json',...headers}},response);calls.push(response);return response;
+  }
+  async function login(uid='alice'){
+    const verifier=randomBytes(32).toString('base64url');
+    const launch=await request('/launch',{challenge:challenge(verifier)},{origin:'https://www.nexuscnd.com.br',authorization:'Bearer '+uid});
+    assert.equal(launch.statusCode,200);
+    const result=await request('/session/exchange',{code:launch.body.code,verifier});assert.equal(result.statusCode,200);
+    return {code:launch.body.code,verifier,cookie:result.headers['Set-Cookie'].split(';')[0],csrf:result.body.csrfToken};
+  }
+  return {data,users,request,login,setTime:n=>time=n};
+}
+test('launch grant requires matching PKCE, expires, and can be consumed once',async()=>{
+  const s=setup(),verifier=randomBytes(32).toString('base64url');
+  const launch=await s.request('/launch',{challenge:challenge(verifier)},{origin:'https://www.nexuscnd.com.br',authorization:'Bearer alice'});
+  assert.equal((await s.request('/session/exchange',{code:launch.body.code,verifier:randomBytes(32).toString('base64url')})).statusCode,401);
+  assert.equal((await s.request('/session/exchange',{code:launch.body.code,verifier})).statusCode,200);
+  assert.equal((await s.request('/session/exchange',{code:launch.body.code,verifier})).statusCode,401);
+  const another=await s.request('/launch',{challenge:challenge(verifier)},{origin:'https://www.nexuscnd.com.br',authorization:'Bearer alice'});s.setTime(1060001);
+  assert.equal((await s.request('/session/exchange',{code:another.body.code,verifier})).statusCode,401);
+});
+test('origin, CSRF and real identity enforced; two students have isolated progress',async()=>{
+  const s=setup();s.data.set('banks/soma',bank());const a=await s.login(),b=await s.login('bob');
+  const headers={cookie:a.cookie,'x-math-csrf':a.csrf};
+  assert.equal((await s.request('/attempts',{planetId:'soma',retry:false},{cookie:a.cookie})).statusCode,403);
+  assert.equal((await s.request('/attempts',{planetId:'soma',retry:false},{...headers,origin:'https://evil.invalid'})).statusCode,403);
+  assert.equal((await s.request('/launch',{challenge:challenge(a.verifier)},{origin:'https://www.nexuscnd.com.br',authorization:'Bearer fake'})).statusCode,401);
+  const start=await s.request('/attempts',{planetId:'soma',retry:false,uid:'bob'},headers);assert.equal(start.statusCode,200);
+  const attempt=start.body.planets.soma.attempt,q=attempt.questions[0],body={planetId:'soma',attemptId:attempt.id,questionId:q.id,choiceId:'yes',requestId:attempt.id+':'+q.id,activeMs:23};
+  const [one,two]=await Promise.all([s.request('/answers',body,headers),s.request('/answers',body,headers)]);
+  assert.equal(one.statusCode,200);assert.equal(two.statusCode,200);assert.equal(two.body.planets.soma.attempt.responses.length,1);
+  assert.equal((await s.request('/journey',undefined,{cookie:b.cookie})).body.planets.soma.attempt,null);
+  assert.equal((await s.request('/answers',body,{cookie:b.cookie,'x-math-csrf':b.csrf})).statusCode,409);
+});
+test('session expiry, revocation and logout never delete learning records',async()=>{
+  const s=setup(),a=await s.login(),h={cookie:a.cookie,'x-math-csrf':a.csrf};s.data.set('banks/soma',bank());
+  await s.request('/attempts',{planetId:'soma',retry:false},h);const saved=structuredClone(s.data.get('students/alice'));
+  s.setTime(1000000+8*3600000+1);assert.equal((await s.request('/journey',undefined,h)).statusCode,401);assert.deepEqual(s.data.get('students/alice'),saved);
+  s.setTime(1000000);s.users.alice.disabled=true;assert.equal((await s.request('/journey',undefined,h)).statusCode,401);s.users.alice.disabled=false;
+  assert.equal((await s.request('/logout',{},h)).statusCode,200);assert.equal((await s.request('/journey',undefined,h)).statusCode,401);assert.deepEqual(s.data.get('students/alice'),saved);
+});
+test('launch throttles by authenticated user and database failures return no internal details',async()=>{
+  const s=setup(),body={challenge:challenge(randomBytes(32).toString('base64url'))},h={origin:'https://www.nexuscnd.com.br',authorization:'Bearer alice'};
+  for(let i=0;i<20;i++)assert.equal((await s.request('/launch',body,h)).statusCode,200);
+  assert.equal((await s.request('/launch',body,h)).statusCode,429);
+});

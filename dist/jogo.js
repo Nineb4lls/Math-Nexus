@@ -3,10 +3,13 @@ const byId=id=>document.getElementById(id);
 const soundButton=byId("som"),sound=new JourneyAudio(soundButton);
 const answerResult=new AnswerResult(byId("answer-result"),sound);
 const storageKey="math-nexus.espacial.v1";
+const nexus=globalThis.MathNexusConnection||null;
+let nexusBusy=false;
 const visitKey=storageKey+".ultimo-planeta";
 const total=WORLDS.length;
 const fresh=(worlds=WORLDS)=>worlds.map(()=>0);
 function readState(key=storageKey,worlds=WORLDS){
+  if(nexus)return key===storageKey?nexus.state:emptyJourneyProgress(worlds);
   return readJourneyProgress(localStorage.getItem(key),worlds);
 }
 function galaxyProgress(state,worlds){return state.solved.map((n,i)=>state.completed[i]?worlds[i].perguntas.length:Math.min(n,worlds[i].perguntas.length-1));}
@@ -15,9 +18,11 @@ function progressIssue(){byId("storage-notice").hidden=false;}
 let {solved,completed,responses,attempts}=emptyJourneyProgress(WORLDS);
 try{({solved,completed,responses,attempts}=readState());}catch{progressIssue();}
 function mergeSavedProgress(saved){
+  if(nexus){({solved,completed,responses,attempts}=saved);return;}
   ({solved,completed,responses,attempts}=mergeJourneyProgress({solved,completed,responses,attempts},saved,WORLDS));
 }
 function persistProgress(){
+  if(nexus)return;
   try{localStorage.setItem(storageKey,serializeJourneyProgress(solved,completed,WORLDS,responses,attempts));}
   catch{progressIssue();}
 }
@@ -47,7 +52,7 @@ const complete=i=>completed[i]===true;
 const finished=i=>i<total&&solved[i]>=WORLDS[i].perguntas.length;
 const allComplete=()=>completed.every(Boolean);
 let lastPlanet=null;
-try{lastPlanet=localStorage.getItem(visitKey);}catch{progressIssue();}
+try{if(!nexus)lastPlanet=localStorage.getItem(visitKey);}catch{progressIssue();}
 function landingPlanet(){
   const last=WORLDS.findIndex(w=>w.id===lastPlanet),unlocked=firstIncomplete();
   return last>=0&&last<=unlocked?last:unlocked;
@@ -55,7 +60,7 @@ function landingPlanet(){
 function rememberLanding(i){
   if(!WORLDS[i])return;
   lastPlanet=WORLDS[i].id;
-  try{localStorage.setItem(visitKey,lastPlanet);}catch{progressIssue();}
+  try{if(!nexus)localStorage.setItem(visitKey,lastPlanet);}catch{progressIssue();}
 }
 let active=landingPlanet(),view="galaxy",quiz=null,mapTimer=0,flightValue=-1,activityPresentation=null;
 const hitButtons=[];
@@ -338,7 +343,8 @@ function positionLessonActions(swapped=false){
   byId("lesson-footer-actions").append(swapped?close:next);
   close.className=swapped?"primary":"activity-exit";next.className=swapped?"activity-exit":"primary quiz-next";
 }
-function openLesson(){
+function openLesson(prepared=false){
+  if(nexus&&!prepared&&active!==WORKSHOP_INDEX){prepareNexusLesson();return;}
   if(view!=="home"||quiz)return;
   if(active===WORKSHOP_INDEX){oficina.enter();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
@@ -348,7 +354,17 @@ function openLesson(){
   byId("quiz").showModal();sound.setView("quiz");
   if(finished(active))showLessonResult();else question();
 }
+async function prepareNexusLesson(){
+  if(nexusBusy||view!=="home"||quiz)return;
+  const target=active;nexusBusy=true;
+  try{
+    await nexus.attempt(WORLDS[target].id);mergeSavedProgress(nexus.refresh());
+    if(view==="home"&&active===target)openLesson(true);
+  }catch(error){announce(error.message);byId("storage-notice").textContent=error.message;byId("storage-notice").hidden=false;}
+  finally{nexusBusy=false;}
+}
 function beginLessonLanding(){
+  if(nexusBusy)return;
   if(view!=="home"||quiz||scene.lessonLanding||scene.lessonTakeoff)return;
   if(active===WORKSHOP_INDEX||finished(active)||scene.lessonDocked){openLesson();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
@@ -402,7 +418,7 @@ function question(){
     state.className="answer-state";state.setAttribute("aria-hidden","true");state.textContent="✓";
     b.append(letter,value,state);
     b.addEventListener("click",()=>{
-      if(!quiz||quiz.answered||quiz.review||b.disabled)return;
+      if(!quiz||quiz.answered||quiz.review||b.disabled||nexusBusy)return;
       quiz.selected={n,button:b};
       for(const item of choices.children)item.setAttribute("aria-pressed",String(item===b));
       byId("confirm-answer").disabled=false;
@@ -410,13 +426,14 @@ function question(){
   }
   if(quiz.review||quiz.step<solved[quiz.world])showAnswer(responses[quiz.world][quiz.step]);
   else byId("question").focus({preventScroll:true});
+  if(nexus)updateNexusClock();
 }
 function showAnswer(response){
   const w=WORLDS[quiz.world],q=w.perguntas[quiz.step],feedback=byId("feedback");
   quiz.answered=true;quiz.correct=response?.correct??false;quiz.selected=null;
   for(const [index,item] of [...byId("answers").children].entries()){
     item.disabled=true;item.setAttribute("aria-pressed",String(index===response?.choiceIndex));
-    if(q[1][index]===q[2])item.classList.add("right");
+    if(nexus?response?.correct&&index===response.choiceIndex:q[1][index]===q[2])item.classList.add("right");
     else if(index===response?.choiceIndex){
       item.classList.add("wrong");item.querySelector(".answer-state").textContent="×";
     }
@@ -454,17 +471,32 @@ function showLessonResult(){
   document.querySelector(".activity-scroll").scrollTop=0;
   byId("lesson-result-title").focus({preventScroll:true});
 }
-function answer(n,b){
-  if(!quiz||quiz.answered||quiz.review||b.disabled)return;
-  const q=WORLDS[quiz.world].perguntas[quiz.step],choiceIndex=q[1].indexOf(n);
+async function answer(n,b){
+  if(!quiz||quiz.answered||quiz.review||nexusBusy||(!nexus&&b.disabled))return;
+  const q=WORLDS[quiz.world].perguntas[quiz.step],choiceIndex=[...byId("answers").children].indexOf(b);
   if(choiceIndex<0)return;
+  if(nexus){
+    const current=quiz,planet=WORLDS[current.world].id,remote=nexus.journey.planets[planet].attempt.questions[current.step];
+    nexusBusy=true;byId("confirm-answer").disabled=true;
+    for(const item of byId("answers").children)item.disabled=true;
+    try{
+      await nexus.answer(planet,remote.id,remote.choices[choiceIndex].id);
+      mergeSavedProgress(nexus.refresh());
+      const response=responses[current.world][current.step];
+      if(!response)throw new Error("Resposta ainda não confirmada. Tente novamente.");
+      if(quiz===current){showAnswer(response);answerResult.show(response.correct?"right":"wrong");}
+    }catch(error){if(quiz===current){byId("feedback").textContent=error.message;byId("confirm-answer").disabled=false;}}
+    finally{nexusBusy=false;}
+    return;
+  }
   const response={choiceIndex,correct:n===q[2]};
   if(!remember(quiz.world,quiz.step+1,response,quiz.attempt)){syncQuizFromProgress();return;}
   showAnswer(response);
   answerResult.show(response.correct?"right":"wrong");
 }
 function closeQuiz(advance=false){
-  if(!quiz)return;
+  if(!quiz||nexusBusy)return;
+  nexus?.track(nexus.clockKey,false);
   answerResult.reset();
   const q=quiz;quiz=null;activityPresentation?.hide();byId("quiz").close();
   byId("nav").after(soundButton);
@@ -477,12 +509,20 @@ function closeQuiz(advance=false){
   }
   home(q.world,{instant:true,focus:false});byId("orbitar").focus({preventScroll:true});
 }
-byId("next").addEventListener("click",()=>{
+byId("next").addEventListener("click",async()=>{
+  if(nexusBusy)return;
   if(!quiz?.answered)return;
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(quiz.attempt!==attempts[quiz.world]){syncQuizFromProgress();return;}
   if(quiz.screen==="result"){
     if(complete(quiz.world)){closeQuiz(true);return;}
+    if(nexus){
+      nexusBusy=true;byId("next").disabled=true;
+      try{await nexus.attempt(WORLDS[quiz.world].id,true);mergeSavedProgress(nexus.refresh());quiz.attempt=attempts[quiz.world];quiz.step=0;quiz.review=false;question();}
+      catch(error){byId("feedback").textContent=error.message;}
+      finally{nexusBusy=false;byId("next").disabled=false;}
+      return;
+    }
     if(!restartLesson(quiz.world,quiz.attempt)){syncQuizFromProgress();return;}
     quiz.attempt=attempts[quiz.world];quiz.step=0;quiz.review=false;question();return;
   }
@@ -509,6 +549,7 @@ document.addEventListener("keydown",e=>{
   else if(view==="arrival"||view==="flight")scene.finishFlight(true);
 });
 window.addEventListener("storage",e=>{
+  if(nexus)return;
   if(e.key===visitKey||e.key===null)lastPlanet=e.newValue??null;
   if(e.key!==null&&!stages.some(stage=>stage.key===e.key))return;
   if(e.key===storageKey||e.key===null){
@@ -519,4 +560,17 @@ window.addEventListener("storage",e=>{
   if(view==="map")map();
   else if(view==="home"&&!quiz&&!oficina.phase)home(active,{instant:true,focus:false,record:false});
 });
+function updateNexusClock(){
+  if(!nexus)return;
+  const playing=quiz&&quiz.screen==="questions"&&!quiz.answered&&!quiz.review&&!nexus.pending;
+  const attempt=playing?nexus.journey.planets[WORLDS[quiz.world].id].attempt:null;
+  const key=attempt?attempt.id+":"+attempt.questions[quiz.step].id:nexus.clockKey;
+  nexus.track(key,Boolean(playing&&!document.hidden&&document.hasFocus()));
+}
+if(nexus){
+  document.addEventListener("visibilitychange",updateNexusClock);
+  window.addEventListener("focus",updateNexusClock);
+  window.addEventListener("blur",()=>nexus.track(nexus.clockKey,false));
+  window.addEventListener("pagehide",()=>nexus.track(nexus.clockKey,false));
+}
 showGalaxy(null,{focus:false});

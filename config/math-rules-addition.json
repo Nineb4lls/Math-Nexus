@@ -1,0 +1,20 @@
+{
+  "math_nexus": {
+    ".read": false,
+    ".write": false,
+    "banks": {
+      ".read": "auth != null && auth.uid == 'math-nexus-server' && auth.token.math_backend == true",
+      ".write": false
+    },
+    "students": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == 'math-nexus-server' && auth.token.math_backend == true",
+        ".write": "auth != null && auth.uid == 'math-nexus-server' && auth.token.math_backend == true"
+      }
+    },
+    "security": {
+      ".read": "auth != null && auth.uid == 'math-nexus-server' && auth.token.math_backend == true",
+      ".write": "auth != null && auth.uid == 'math-nexus-server' && auth.token.math_backend == true"
+    }
+  }
+}

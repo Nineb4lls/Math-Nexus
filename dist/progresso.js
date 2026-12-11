@@ -4,6 +4,7 @@ const LESSON_PASS_PERCENT=70;
 const questionSetVersions=worlds=>worlds.map(w=>w.questionVersion||"original-v1");
 const requiredLessonAnswers=total=>Math.ceil(total*LESSON_PASS_PERCENT/100);
 function lessonResult(world,responses=[]){
+  if(world.serverManaged)return {...world.serverResult};
   const total=world.perguntas.length;
   let answered=0,correct=0;
   for(const [step,question] of world.perguntas.entries()){

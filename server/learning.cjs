@@ -1,0 +1,65 @@
+'use strict';
+const {randomInt,randomUUID}=require('node:crypto');
+const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo'];
+class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
+function requireValue(condition,status,message){if(!condition)throw new ApiError(status,message);}
+const key=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
+function validateBank(bank){
+  requireValue(bank?.published===true&&key(bank.version)&&Array.isArray(bank.questions)&&bank.questions.length===150,503,'Banco de questões ainda não disponível.');
+  const ids=new Set();
+  const groups=Array.from({length:15},()=>[]);
+  for(const q of bank.questions){
+    requireValue(key(q.id)&&!ids.has(q.id)&&key(q.version)&&Number.isInteger(q.position)&&q.position>=1&&q.position<=15,503,'Banco de questões inválido.');
+    requireValue(q.difficulty===['easy','medium','hard'][Math.floor((q.position-1)/5)]&&typeof q.prompt==='string'&&q.prompt.length>0&&q.prompt.length<=4000&&Array.isArray(q.choices)&&q.choices.length>=2&&q.choices.length<=6,503,'Banco de questões inválido.');
+    const choices=q.choices.map(c=>c.id);
+    requireValue(new Set(choices).size===choices.length&&q.choices.every(c=>key(c.id)&&typeof c.text==='string'&&c.text.length<=1000)&&choices.includes(q.answerId),503,'Alternativas inválidas.');
+    ids.add(q.id);groups[q.position-1].push(q);
+  }
+  requireValue(groups.every(g=>g.length===10),503,'Cada posição precisa de dez variantes.');
+  return groups;
+}
+function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}={},now=Date.now(),pick=randomInt){
+  requireValue(PLANETS.includes(planetId),400,'Planeta inválido.');
+  record=record||{planets:{}};record.planets??={};
+  const index=PLANETS.indexOf(planetId);
+  requireValue(PLANETS.slice(0,index).every(id=>record.planets[id]?.completed===true),403,'Conclua o planeta anterior.');
+  const planet=record.planets[planetId]||{completed:false,attempts:{},currentId:null};
+  const current=planet.attempts?.[planet.currentId];
+  if(current&&!retry)return record;
+  if(retry){
+    requireValue(key(previousAttemptId),400,'Tentativa anterior inválida.');
+    if(current?.previousId===previousAttemptId)return record;
+    requireValue(current?.id===previousAttemptId&&current.result?.passed===false&&!planet.completed,409,'Esta tentativa não pode ser reiniciada.');
+  }
+  const groups=validateBank(bank);
+  const questions=groups.map((g,i)=>{const pool=g.filter(q=>q.id!==current?.questions[i]?.id);return structuredClone(pool[pick(pool.length)]);});
+  const attempt={id:randomUUID(),number:(current?.number||0)+1,previousId:current?.id||null,bankVersion:bank.version,title:bank.title||planetId,questions,responses:[],result:null,startedAt:now};
+  planet.attempts??={};planet.attempts[attempt.id]=attempt;planet.currentId=attempt.id;record.planets[planetId]=planet;
+  return record;
+}
+function submitAnswer(record,body,now=Date.now()){
+  const {planetId,attemptId,questionId,choiceId,activeMs,requestId}=body;
+  requireValue(PLANETS.includes(planetId)&&key(attemptId)&&key(questionId)&&key(choiceId)&&Number.isSafeInteger(activeMs)&&activeMs>=0&&activeMs<=86400000,400,'Resposta inválida.');
+  requireValue(requestId===attemptId+':'+questionId,400,'Identificador inválido.');
+  const planet=record?.planets?.[planetId],attempt=planet?.attempts?.[attemptId];
+  requireValue(attempt&&planet.currentId===attemptId,409,'A tentativa mudou. Reabra o desafio.');
+  const responses=attempt.responses||[],existing=responses.find(r=>r.questionId===questionId);
+  if(existing){requireValue(existing.choiceId===choiceId,409,'A resposta já foi registrada.');return record;}
+  const q=attempt.questions[responses.length];
+  requireValue(!attempt.result&&q?.id===questionId&&q.choices.some(c=>c.id===choiceId),409,'Responda à questão atual.');
+  responses.push({questionId,choiceId,correct:choiceId===q.answerId,activeMs,answeredAt:now});attempt.responses=responses;
+  if(responses.length===15){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:responses.reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
+  return record;
+}
+function publicJourney(record){
+  return {planets:Object.fromEntries(PLANETS.map(id=>{
+    const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
+    return [id,{completed:p?.completed===true,attempt:a?{
+      id:a.id,number:a.number,title:a.title,
+      questions:a.questions.map(q=>({id:q.id,version:q.version,position:q.position,difficulty:q.difficulty,story:typeof q.story==='string'?q.story:'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text}))})),
+      responses:(a.responses||[]).map((r,i)=>({questionId:r.questionId,choiceId:r.choiceId,correct:r.correct,...(r.correct&&typeof a.questions[i].explanation==='string'?{explanation:a.questions[i].explanation}:{})})),
+      result:a.result||null
+    }:null}];
+  }))};
+}
+module.exports={PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,publicJourney};

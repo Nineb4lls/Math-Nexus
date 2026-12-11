@@ -45,8 +45,11 @@ class ActivityPresentation{
     track.firstElementChild.style.width=((step+1)/world.perguntas.length*100)+"%";
     document.getElementById("quiz-progress").textContent="Questão "+(step+1)+" de "+world.perguntas.length;
     const figure=document.getElementById("activity-figure");
-    figure.setAttribute("aria-label",art.alt??art.groups.map(g=>g.label+", "+g.detail).join(". ")+".");
-    drawActivityIllustration(document.getElementById("activity-diagram"),art);
+    figure.hidden=art.kind==="remote";
+    if(art.kind!=="remote"){
+      figure.setAttribute("aria-label",art.alt??art.groups.map(g=>g.label+", "+g.detail).join(". ")+".");
+      drawActivityIllustration(document.getElementById("activity-diagram"),art);
+    }
     document.querySelector(".activity-scroll").scrollTop=0;
     return art;
   }

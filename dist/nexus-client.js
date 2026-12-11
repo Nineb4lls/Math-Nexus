@@ -1,0 +1,94 @@
+"use strict";
+
+// The server owns identity, question selection, grading and progression.
+// No Firebase admin credentials or answer keys belong in this client.
+class NexusClient {
+  constructor({fetcher=globalThis.fetch.bind(globalThis), now=()=>performance.now()}={}) {
+    this.fetcher=fetcher;this.now=now;this.session=null;this.journey=null;
+    this.started=null;this.elapsed=0;this.clockKey=null;this.pending=null;
+  }
+  async request(path,body) {
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+    try {
+      const response=await this.fetcher('/api/math'+path,{
+        method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',
+        headers:body===undefined?{}:{'Content-Type':'application/json','X-Math-CSRF':this.session?.csrfToken||''},
+        ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal
+      });
+      if(!response.ok)throw new Error(response.status===401?'Entre novamente pelo Nexus.':'Não foi possível conectar. Tente novamente.');
+      return await response.json();
+    } finally {clearTimeout(timer);}
+  }
+  async connect(code,verifier) {
+    const session=await this.request(code?'/session/exchange':'/session',code?{code,verifier}:undefined);
+    if(!session?.student?.uid||typeof session.csrfToken!=='string'||!session.csrfToken)throw new Error('Não foi possível identificar sua conta. Abra o Math pelo Nexus.');
+    this.session=session;
+    this.journey=await this.request('/journey');
+    return this.journey;
+  }
+  async attempt(planetId,retry=false) {
+    this.journey=await this.request('/attempts',{planetId,retry,previousAttemptId:retry?this.journey?.planets?.[planetId]?.attempt?.id:null});
+    return this.journey;
+  }
+  track(key,visible) {
+    if(key!==this.clockKey){this.clockKey=key;this.elapsed=0;this.started=null;}
+    if(visible&&key&&this.started===null)this.started=this.now();
+    else if(!visible&&this.started!==null){this.elapsed+=Math.max(0,this.now()-this.started);this.started=null;}
+  }
+  async answer(planetId,questionId,choiceId) {
+    const attempt=this.journey.planets[planetId].attempt;
+    const key=attempt.id+':'+questionId;
+    // Keep the exact request across network retries: a lost response must not
+    // become a second answer, nor let the student change the submitted choice.
+    if(!this.pending){
+      this.track(this.clockKey,false);
+      this.pending={planetId,attemptId:attempt.id,questionId,choiceId,
+        activeMs:Math.round(this.elapsed),requestId:key};
+    }
+    if(this.pending.requestId!==key)throw new Error('Confirme a resposta pendente antes de continuar.');
+    const journey=await this.request('/answers',this.pending);
+    this.journey=journey;this.pending=null;
+    return journey;
+  }
+}
+
+function applyNexusJourney(journey,worlds,content) {
+  if(!journey||!journey.planets)throw new Error('Progresso indisponível.');
+  const state={solved:[],completed:[],responses:[],attempts:[]};
+  const updates=[];
+  for(const world of worlds){
+    const entry=journey.planets[world.id],attempt=entry?.attempt;
+    if(!entry||typeof entry.completed!=='boolean')throw new Error('Progresso incompleto.');
+    let questions=[],responses=[],answered=0,correct=0;
+    if(attempt){
+      if(typeof attempt.id!=='string'||!Number.isSafeInteger(attempt.number)||attempt.number<1||attempt.questions?.length!==15||!Array.isArray(attempt.responses)||attempt.responses.length>15)throw new Error('Tentativa inválida.');
+      const ids=new Set();
+      questions=attempt.questions.map((q,i)=>{
+        if(!q.id||!q.version||ids.has(q.id)||q.position!==i+1||q.difficulty!==['easy','medium','hard'][Math.floor(i/5)]||typeof q.prompt!=='string'||!Array.isArray(q.choices)||q.choices.length<2||q.choices.length>6||q.choices.some(c=>typeof c.id!=='string'||typeof c.text!=='string')||new Set(q.choices.map(c=>c.id)).size!==q.choices.length)throw new Error('Questões inválidas.');
+        ids.add(q.id);
+        // Deliberately never import a correct answer from a question payload.
+        return [q.prompt,q.choices.map(c=>c.text),null,'',''];
+      });
+      responses=attempt.responses.map((r,i)=>{
+        const q=attempt.questions[i],choiceIndex=q.choices.findIndex(c=>c.id===r.choiceId);
+        if(r.questionId!==q.id||choiceIndex<0||typeof r.correct!=='boolean')throw new Error('Resposta inválida.');
+        if(r.correct)correct++;
+        questions[i][4]=r.correct&&typeof r.explanation==='string'?r.explanation:'';
+        return {choiceIndex,correct:r.correct};
+      });
+      answered=responses.length;
+      if(answered===15&&(!attempt.result||attempt.result.correct!==correct||attempt.result.passed!==(correct>=11)))throw new Error('Resultado indisponível.');
+    }
+    const result={total:15,answered,correct,required:11,percent:correct/15*100,finished:answered===15,passed:answered===15&&attempt.result.passed};
+    updates.push({world,attempt,questions,result});
+    state.solved.push(answered);state.completed.push(entry.completed);state.responses.push(responses);state.attempts.push(attempt?.number||0);
+  }
+  for(const {world,attempt,questions,result} of updates){
+    world.serverManaged=true;world.serverResult=result;
+    world.perguntas=attempt?questions:Array.from({length:15},()=>['',[],null,'','']);
+    if(attempt)content[world.id]={title:attempt.title||world.nome,items:attempt.questions.map(q=>({unit:'',kind:'remote',questionId:q.id,story:q.story||'',prompt:q.prompt,alt:''}))};
+  }
+  return state;
+}
+
+if(typeof module!=='undefined')module.exports={NexusClient,applyNexusJourney};

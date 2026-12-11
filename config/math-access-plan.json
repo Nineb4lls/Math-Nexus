@@ -1,0 +1,32 @@
+{
+  "status": "cloud-identity-rules-and-production-env-applied-2026-12-11",
+  "projectId": "portalcnd",
+  "projectNumber": "1080186158917",
+  "serviceAccountId": "math-nexus-server",
+  "serviceAccountEmail": "math-nexus-server@portalcnd.iam.gserviceaccount.com",
+  "customRoleId": "mathNexusBackend",
+  "customRole": {
+    "title": "Math Nexus backend",
+    "description": "Read Auth users for revocation checks and access RTDB. RTDB update is instance-wide; application uses limited rules override.",
+    "stage": "GA",
+    "includedPermissions": ["firebaseauth.users.get", "firebasedatabase.instances.get", "firebasedatabase.instances.update"]
+  },
+  "workloadIdentityPoolId": "math-nexus",
+  "providerId": "vercel",
+  "issuerUri": "https://oidc.vercel.com/nick-c85a",
+  "audience": "https://iam.googleapis.com/projects/1080186158917/locations/global/workloadIdentityPools/math-nexus/providers/vercel",
+  "attributeMapping": {"google.subject": "assertion.sub"},
+  "attributeCondition": "assertion.owner_id == 'team_74ZrK3hj065yaFEY86f6CzKj' && assertion.project_id == 'prj_AFJvXZTDzINXz3TmhUUCRKofu0VB' && assertion.environment == 'production'",
+  "serviceAccountBinding": {
+    "role": "roles/iam.workloadIdentityUser",
+    "member": "principal://iam.googleapis.com/projects/1080186158917/locations/global/workloadIdentityPools/math-nexus/subject/owner:nick-c85a:project:math-nexus:environment:production"
+  },
+  "vercelProjectId": "prj_AFJvXZTDzINXz3TmhUUCRKofu0VB",
+  "vercelEnvironment": "production",
+  "environmentVariables": {
+    "GCP_PROJECT_NUMBER": "1080186158917",
+    "GCP_WORKLOAD_IDENTITY_POOL_ID": "math-nexus",
+    "GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID": "vercel",
+    "GCP_SERVICE_ACCOUNT_EMAIL": "math-nexus-server@portalcnd.iam.gserviceaccount.com"
+  }
+}

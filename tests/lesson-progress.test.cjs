@@ -16,7 +16,7 @@ class Element{
 function setup(storage=new Map(),options={}){
   const nodes=new Proxy({}, {get:(o,k)=>o[k]??(o[k]=new Element())}),shown=[],travel=[];
   nodes['activity-track'].append(new Element());
-  const ctx=vm.createContext({WORLDS:worlds,WORKSHOP_INDEX:worlds.length,total:worlds.length,ACTIVITY_CONTENT:{},
+  const ctx=vm.createContext({MathNexusConnection:options.nexus||null,updateNexusClock(){},WORLDS:worlds,WORKSHOP_INDEX:worlds.length,total:worlds.length,ACTIVITY_CONTENT:{},
     localStorage:{getItem:k=>storage.get(k)??null,setItem(k,v){if(options.failWrite)throw Error('full');storage.set(k,v);}},
     byId:id=>nodes[id],activityText:String,document:{createElement:()=>new Element(),querySelector:()=>nodes.scroll},
     ActivityPresentation:class{show(){return {unit:''};}hide(){}},soundButton:{},sound:{setView(){}},
@@ -124,3 +124,25 @@ test('dragging a planet does not activate it; a fresh click and keyboard click d
 test('wrong answers hide the solution, including when reviewed',()=>{const app=setup();app.open();app.submit(0);assert.equal(app.nodes.feedback.textContent,'Resposta incorreta.');app.ctx.question();assert.equal(app.nodes.feedback.textContent,'Resposta incorreta.');});
 
 test('passed result places travel in header and return in footer',()=>{const app=setup();finishLesson(app,11);assert.equal(app.nodes['lesson-header-actions'].children.at(-1),app.nodes.next);assert.equal(app.nodes['lesson-footer-actions'].children.at(-1),app.nodes['close-quiz']);app.review();assert.equal(app.nodes['lesson-header-actions'].children.at(-1),app.nodes['close-quiz']);});
+
+test('integrated game waits for server correction and never writes academic progress locally',async()=>{
+  const {NexusClient,applyNexusJourney}=require('../dist/nexus-client.js');
+  const originals=worlds.map(w=>({...w}));let submitted=0,release;
+  const makeJourney=()=>({planets:Object.fromEntries(worlds.map(w=>[w.id,{completed:false,attempt:{id:w.id+'-a1',number:1,questions:Array.from({length:15},(_,i)=>({id:'q'+i,version:'v1',position:i+1,difficulty:['easy','medium','hard'][Math.floor(i/5)],prompt:'Questão',choices:[{id:'a',text:'1'},{id:'b',text:'2'}]})),responses:w.id===worlds[0].id&&submitted?[{questionId:'q0',choiceId:'a',correct:false}]:[]}}]))});
+  const nexus=new NexusClient({fetcher:async(url)=>{
+    if(url.endsWith('/answers')){await new Promise(r=>release=r);submitted++;}
+    return {ok:true,json:async()=>makeJourney()};
+  }});
+  nexus.session={csrfToken:'test'};nexus.journey=makeJourney();
+  nexus.refresh=()=>nexus.state=applyNexusJourney(nexus.journey,worlds,{});nexus.refresh();
+  try{
+    const storage=new Map(),app=setup(storage,{nexus});
+    await app.ctx.prepareNexusLesson();
+    const task=app.ctx.answer('1',app.nodes.answers.children[0]);
+    assert.equal(app.state().solved[0],0);assert.equal(app.nodes['confirm-answer'].disabled,true);
+    release();await task;
+    assert.equal(app.state().solved[0],1);assert.equal(app.state().responses[0][0].correct,false);
+    assert.equal(storage.size,0);assert.deepEqual(app.shown,['wrong']);
+    assert.equal(app.nodes.feedback.textContent,'Resposta incorreta.');
+  }finally{for(const [i,w] of worlds.entries()){delete w.serverManaged;delete w.serverResult;Object.assign(w,originals[i]);}}
+});
