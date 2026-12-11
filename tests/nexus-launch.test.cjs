@@ -16,3 +16,16 @@ test('launch verifier stays in Math tab and messages require exact portal, windo
   listener({origin:sent.origin,source:portal,data});const grant=await result;
   assert.equal(grant.code,'code');assert.equal(createHash('sha256').update(grant.verifier).digest('base64url'),sent.data.challenge);assert.equal(timerCleared,true);assert.equal(listener,null);
 });
+test('embedded launch accepts the parent message and preserves the refusal reason',async()=>{
+  let listener,ready;
+  const announced=new Promise(resolve=>{ready=resolve;});
+  const parent={postMessage:(data,origin)=>ready({data,origin})};
+  const sandbox={crypto:webcrypto,TextEncoder,Uint8Array,btoa:s=>Buffer.from(s,'binary').toString('base64'),
+    setTimeout:()=>1,clearTimeout:()=>{},window:{parent,opener:null,addEventListener:(_,fn)=>{listener=fn;},removeEventListener:()=>{}}};
+  const context=vm.createContext(sandbox);vm.runInContext(source,context);
+  const grant=context.receiveNexusLaunch(),{data,origin}=await announced;
+  const error={type:'math-nexus:error',requestId:data.requestId,message:'Turma fora das séries atendidas.'};
+  listener({source:{},origin,data:error});
+  listener({source:parent,origin,data:error});
+  await assert.rejects(grant,/Turma fora/);
+});

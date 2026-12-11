@@ -91,3 +91,23 @@ test('launch throttles by authenticated user and database failures return no int
   for(let i=0;i<20;i++)assert.equal((await s.request('/launch',body,h)).statusCode,200);
   assert.equal((await s.request('/launch',body,h)).statusCode,429);
 });
+
+test('embedded journey uses a memory token without cookies, resumes and preserves progress',async()=>{
+  const s=setup();s.data.set('banks/soma',bank());
+  async function open(){
+    const verifier=randomBytes(32).toString('base64url');
+    const launch=await s.request('/launch',{challenge:challenge(verifier)},{origin:'https://www.nexuscnd.com.br',authorization:'Bearer alice'});
+    const session=await s.request('/session/exchange',{code:launch.body.code,verifier,embedded:true});
+    assert.equal(session.statusCode,200);assert.equal(session.headers['Set-Cookie'],undefined);
+    assert.ok(session.body.frameToken);
+    return {authorization:'Bearer '+session.body.frameToken,'x-math-csrf':session.body.csrfToken};
+  }
+  const headers=await open();
+  assert.equal((await s.request('/attempts',{planetId:'soma',retry:false},{authorization:headers.authorization})).statusCode,403);
+  const attempt=(await s.request('/attempts',{planetId:'soma',retry:false},headers)).body.planets.soma.attempt;
+  const q=attempt.questions[0];
+  const answer=await s.request('/answers',{planetId:'soma',attemptId:attempt.id,questionId:q.id,choiceId:'yes',activeMs:100,requestId:attempt.id+':'+q.id},headers);
+  assert.equal(answer.statusCode,200);
+  const resumed=await s.request('/journey',undefined,await open());
+  assert.equal(resumed.body.planets.soma.attempt.responses[0].questionId,q.id);
+});

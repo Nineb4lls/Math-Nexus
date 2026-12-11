@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "headers": [{"source":"/(.*)","headers":[{"key":"Content-Security-Policy","value":"frame-ancestors 'self' https://www.nexuscnd.com.br"}]}],
   "installCommand": "npm ci --ignore-scripts",
   "buildCommand": "",
   "outputDirectory": "dist"

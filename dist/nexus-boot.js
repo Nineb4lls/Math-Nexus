@@ -5,7 +5,8 @@
   const handshake=params.has('connect');
   if(handshake){params.delete('connect');params.set('nexus','1');history.replaceState(null,'',location.pathname+location.search+'#'+params);}
   if(launch){params.delete('nexus_code');params.set('nexus','1');history.replaceState(null,'',location.pathname+location.search+'#'+params);}
-  const integrated=globalThis.MATH_NEXUS_CONFIG?.integrated===true||launch||handshake||params.has('nexus');
+  const embedded=Boolean(globalThis.parent && globalThis.parent!==globalThis);
+  const integrated=embedded||globalThis.MATH_NEXUS_CONFIG?.integrated===true||launch||handshake||params.has('nexus');
   if(integrated){
     const gate=document.createElement('section');gate.className='nexus-gate';gate.setAttribute('role','status');
     const title=document.createElement('h1'),message=document.createElement('p'),back=document.createElement('a');
@@ -18,13 +19,13 @@
       // Reloading the same tab resumes its established session.
       const fromCard=params.has('nexus')&&globalThis.opener&&
         globalThis.performance?.getEntriesByType('navigation')[0]?.type==='navigate';
-      const grant=handshake||fromCard?await receiveNexusLaunch():null;
-      const client=new NexusClient();await client.connect(grant?.code,grant?.verifier);
+      const grant=embedded||handshake||fromCard?await receiveNexusLaunch():null;
+      const client=new NexusClient({embedded});await client.connect(grant?.code,grant?.verifier);
       client.state=applyNexusJourney(client.journey,WORLDS,ACTIVITY_CONTENT);
       client.refresh=()=>client.state=applyNexusJourney(client.journey,WORLDS,ACTIVITY_CONTENT);
       globalThis.MathNexusConnection=client;
       gate.remove();document.getElementById('universo').inert=false;
-    }catch(error){message.textContent=error.name==='AbortError'?'A conexão demorou. Abra o Zenith novamente pelo Nexus.':error.message;back.hidden=false;return;}
+    }catch(error){message.textContent=error.name==='AbortError'?'A conexão demorou. Abra o Zenith novamente pelo Nexus.':error.message;back.hidden=embedded;return;}
   }
   const script=document.createElement('script');script.src='jogo.js';document.head.append(script);
 })();

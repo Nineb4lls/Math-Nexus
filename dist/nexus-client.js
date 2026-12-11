@@ -3,7 +3,8 @@
 // The server owns identity, question selection, grading and progression.
 // No Firebase admin credentials or answer keys belong in this client.
 class NexusClient {
-  constructor({fetcher=globalThis.fetch.bind(globalThis), now=()=>performance.now()}={}) {
+  constructor({fetcher=globalThis.fetch.bind(globalThis), now=()=>performance.now(),embedded=false}={}) {
+    this.embedded=embedded;
     this.fetcher=fetcher;this.now=now;this.session=null;this.journey=null;
     this.started=null;this.elapsed=0;this.clockKey=null;this.pending=null;
   }
@@ -11,8 +12,9 @@ class NexusClient {
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
     try {
       const response=await this.fetcher('/api/math'+path,{
-        method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',
-        headers:body===undefined?{}:{'Content-Type':'application/json','X-Math-CSRF':this.session?.csrfToken||''},
+        method:body===undefined?'GET':'POST',credentials:this.embedded?'omit':'same-origin',cache:'no-store',
+        headers:{...(body===undefined?{}:{'Content-Type':'application/json','X-Math-CSRF':this.session?.csrfToken||''}),
+          ...(this.embedded && this.session?.frameToken?{Authorization:'Bearer '+this.session.frameToken}:{})},
         ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal
       });
       if(!response.ok){
@@ -26,7 +28,7 @@ class NexusClient {
     } finally {clearTimeout(timer);}
   }
   async connect(code,verifier) {
-    const session=await this.request(code?'/session/exchange':'/session',code?{code,verifier}:undefined);
+    const session=await this.request(code?'/session/exchange':'/session',code?{code,verifier,...(this.embedded?{embedded:true}:{})}:undefined);
     if(!session?.student?.uid||typeof session.csrfToken!=='string'||!session.csrfToken)throw new Error('Não foi possível identificar sua conta. Abra o Zenith pelo Nexus.');
     this.session=session;
     this.journey=await this.request('/journey');

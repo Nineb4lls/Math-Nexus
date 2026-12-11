@@ -53,14 +53,17 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         const student=await services.profile(grant.uid),time=now(),secret=token(),csrfToken=token();
         const user=await services.auth.getUser(grant.uid);
         requireValue(!user.disabled&&(!user.tokensValidAfterTime||Date.parse(user.tokensValidAfterTime)<=grant.authTime),401,'Conta indisponível.');
-        await services.set('security/sessions/'+hash(secret),{uid:grant.uid,csrfToken,createdAt:time,expiresAt:time+8*3600000});
+        const embedded=body.embedded===true;
+        await services.set('security/sessions/'+hash(secret),{uid:grant.uid,csrfToken,embedded,createdAt:time,expiresAt:time+8*3600000});
+        if(embedded){send(200,{student,csrfToken,frameToken:secret});return;}
         res.setHeader('Set-Cookie',`${COOKIE}=${secret}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800`);
         send(200,{student,csrfToken});return;
       }
-      const secret=(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
+      const bearer=req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
+      const secret=bearer||(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
       requireValue(opaque(secret),401,'Entre novamente pelo Nexus.');
       const session=await services.get('security/sessions/'+hash(secret));
-      requireValue(session&&session.expiresAt>now(),401,'Entre novamente pelo Nexus.');
+      requireValue(session&&session.expiresAt>now()&&(session.embedded===true)===Boolean(bearer),401,'Entre novamente pelo Nexus.');
       const user=await services.auth.getUser(session.uid);
       requireValue(!user.disabled&&(!user.tokensValidAfterTime||Date.parse(user.tokensValidAfterTime)<=session.createdAt),401,'Entre novamente pelo Nexus.');
       const student=await services.profile(session.uid);
@@ -68,7 +71,8 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       if(route==='/api/math/session'){send(200,{student,csrfToken:session.csrfToken});return;}
       if(route==='/api/math/logout'){
         await services.set('security/sessions/'+hash(secret),null);
-        res.setHeader('Set-Cookie',`${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`);send(200,{ok:true});return;
+        if(!session.embedded)res.setHeader('Set-Cookie',`${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`);
+        send(200,{ok:true});return;
       }
       const path='students/'+session.uid;
       if(route==='/api/math/journey'){send(200,publicJourney(await services.get(path)));return;}
