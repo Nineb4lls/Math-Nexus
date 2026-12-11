@@ -14,3 +14,45 @@
   header #nav span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
 @media(max-height:520px) and (min-aspect-ratio:9/10){.marca{width:150px}}
+
+/* Zenith activity palette: midnight blue, violet and cyan on a quiet surface. */
+#quiz{--activity-blue:#10132f;--activity-ink:#252743;--activity-border:#d6d5e9;background:#fafaff;color:var(--activity-ink)}
+#quiz .activity-header{background:linear-gradient(110deg,#080e27 0%,#17153b 65%,#282052 100%);border-bottom:1px solid #7770ba55}
+#quiz #activity-breadcrumb{color:#e0def6}
+#quiz #som{color:#d5f5ff;border-color:#94bddd55}
+#quiz #som:hover{background:#82dcff15;border-color:#8fdfff}
+#quiz button:focus-visible{outline-color:#8a61d3}
+#quiz .activity-header button:focus-visible{outline-color:#76deff}
+#quiz #quiz-progress,#quiz .activity-caption span,#quiz .numeracy-order-name{color:#65647e}
+#quiz #activity-track{background:#e8e5f2}
+#quiz #activity-track i{background:linear-gradient(90deg,#1787ab,#5864cb 56%,#9360cf)}
+#quiz #activity-story{color:#44445f}
+#quiz .activity-caption strong,#quiz .numeracy-art{color:#37385f}
+#quiz #activity-diagram text{fill:#37385f}
+#quiz .answer:not(.right):not(.wrong){color:#30304e;background:#fff;border-color:#d4d0e6}
+#quiz .answer:not(.right):not(.wrong) .answer-letter{background:#595087;color:#fff}
+#quiz .answer:enabled:hover{background:#f1edfc;border-color:#8e76bd}
+#quiz .answer[aria-pressed="true"]:not(.right):not(.wrong){background:#ede7fb;border-color:#7454ab;box-shadow:0 0 0 1px #7454ab}
+#quiz .answer[aria-pressed="true"]:not(.right):not(.wrong) .answer-state{color:#69469f}
+#quiz .answer:disabled:not(.right):not(.wrong){color:#727084;background:#f3f2f8;border-color:#dedbe9}
+#quiz .answer:disabled:not(.right):not(.wrong) .answer-letter{background:#858096}
+#quiz .activity-footer{background:#eeecf7}
+#quiz .feedback{color:#514c6d}
+#quiz .feedback[data-kind="right"]{color:#28694e}
+#quiz .feedback[data-kind="wrong"]{color:#8b4b2c}
+#quiz .lesson-result{color:#292a4c}
+#quiz .lesson-result-eyebrow{color:#716887}
+#quiz .review-lesson{color:#61458e;border-color:#c8bce0}
+#quiz .review-lesson:hover{background:#e4ddf2}
+#quiz .primary{background:#67439b;color:#fff}
+#quiz .primary:enabled:hover{background:#52327f}
+#quiz .primary:disabled{background:#e3dfec;color:#746c84}
+#quiz .numeracy-orders,#quiz .numeracy-card,#quiz .numeracy-number,#quiz .numeracy-message{background:#f0eef9;border-color:#d4cee5}
+#quiz .numeracy-order{border-color:#d4cee5}
+#quiz .numeracy-order.is-highlighted{background:#fff0ce}
+#quiz .numeracy-card.is-missing{background:#fff6df;border-color:#ac8338;color:#796025}
+#quiz .numeracy-hundred{border-color:#b9acd3;background-color:#eae4f5;background-image:linear-gradient(to right,#c8bddc 1px,transparent 1px),linear-gradient(to bottom,#c8bddc 1px,transparent 1px)}
+#quiz .numeracy-hundred span{background:#faf7ff}
+#quiz .numeracy-rod{border-color:#a294bf}
+#quiz .numeracy-rod::before{background:#d2c9e1}
+#quiz .numeracy-bead{border-color:#8270a9;background:#d2c2ec}
