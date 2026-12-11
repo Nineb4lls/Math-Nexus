@@ -30,6 +30,11 @@ function getServices(){
   const db=getDatabase(app),auth=getAuth(app);
   services={
     auth,
+    directory:async path=>(await db.ref(path).get()).val(),
+    async roster(classId){
+      const lists=await Promise.all(['classId','turmaId'].map(field=>db.ref('usuarios').orderByChild(field).equalTo(classId).once('value')));
+      return Object.assign({},...lists.map(s=>s.val()));
+    },
     async profile(uid,identity){
       // Use the verified account's existing permission to read its own enrollment.
       const reader=initializeApp({...app.options,credential:app.options.credential,
