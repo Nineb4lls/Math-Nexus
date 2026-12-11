@@ -39,3 +39,13 @@ function planetScreenSphere(scene,body,cam){
     r:body.r*p.k/Math.sqrt(perspective)};
 }
 
+
+// Save the ship in planet-local coordinates, like the conquest flag.
+function anchorLandingPose(pose,body,rotation){
+  const inverse=[rotation[0],rotation[3],rotation[6],rotation[1],rotation[4],rotation[7],rotation[2],rotation[5],rotation[8]];
+  return {...pose,local:apply3(inverse,[(pose.pos.x-body.x)/body.r,(body.y-pose.pos.y)/body.r,(body.z-pose.pos.z)/body.r]),attitude:mul3(inverse,pose.rotation),scale:pose.size/body.r};
+}
+function dockedLandingPose(anchor,body,rotation){
+  const offset=apply3(rotation,anchor.local);
+  return {...anchor,pos:{x:body.x+offset[0]*body.r,y:body.y-offset[1]*body.r,z:body.z-offset[2]*body.r},rotation:mul3(rotation,anchor.attitude),size:anchor.scale*body.r};
+}

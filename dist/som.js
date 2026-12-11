@@ -167,7 +167,7 @@ class CabinSound {
     this.stopClip("feedback",.025);
     if(!this.answerBuffers.has(kind))this.answerBuffers.set(kind,answerRecording(this.ctx,kind));
     const buffer=this.answerBuffers.get(kind);
-    this.playClip("feedback",buffer,0,1,0,buffer.duration,ANSWER_MIX,this.ctx.currentTime);
+    this.playClip("feedback",buffer,0,1,0,buffer.duration,kind==="right"?ANSWER_MIX:{...ANSWER_MIX,level:.88},this.ctx.currentTime);
   }
   stopClip(slot,release=.38,when=this.ctx.currentTime){
     this.played.delete(slot);

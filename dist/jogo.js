@@ -333,7 +333,7 @@ function openLesson(){
 }
 function beginLessonLanding(){
   if(view!=="home"||quiz||scene.lessonLanding)return;
-  if(active===WORKSHOP_INDEX||finished(active)){openLesson();return;}
+  if(active===WORKSHOP_INDEX||finished(active)||scene.lessonDocked){openLesson();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(active>firstIncomplete())return;
   const target=active;
@@ -404,7 +404,7 @@ function showAnswer(response){
     }
   }
   feedback.dataset.kind=response?(response.correct?"right":"wrong"):"";
-  feedback.textContent=(response?(response.correct?"Isso mesmo! ":"Resposta incorreta. "):"Questão já respondida. ")+q[4];
+  feedback.textContent=response?.correct?"Isso mesmo! "+q[4]:"Resposta incorreta.";
   byId("confirm-answer").disabled=true;byId("confirm-answer").hidden=true;
   byId("next").textContent=quiz.step+1<w.perguntas.length?"Próximo desafio":"Ver resultado";
   byId("next").hidden=false;byId("next").focus({preventScroll:true});

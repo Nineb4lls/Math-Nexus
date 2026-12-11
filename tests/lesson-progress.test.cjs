@@ -120,3 +120,5 @@ test('dragging a planet does not activate it; a fresh click and keyboard click d
   assert.notEqual(scene.orbit.toYaw,0);zone.emit('pointerdown',pointer);zone.emit('pointerup',pointer);zone.emit('click',{detail:1});assert.equal(activations,1);
   zone.emit('click',{detail:0});assert.equal(activations,2);
 });
+
+test('wrong answers hide the solution, including when reviewed',()=>{const app=setup();app.open();app.submit(0);assert.equal(app.nodes.feedback.textContent,'Resposta incorreta.');app.ctx.question();assert.equal(app.nodes.feedback.textContent,'Resposta incorreta.');});

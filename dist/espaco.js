@@ -47,7 +47,7 @@ class StarJourney {
   enableOrbit(){
     const zone=document.getElementById("orbitar"),door=this.hangarDoor;let drag=null,blockedClick=null;
     const apply=(dx,dy)=>{
-      if(this.departure||this.lessonLanding||this.lessonDocked)return;
+      if(this.departure||this.lessonLanding)return;
       this.orbit.toYaw+=dx;this.orbit.toPitch=limit(this.orbit.toPitch+dy,-1.12,1.12);
       if(this.reduced.matches){this.orbit.yaw=this.orbit.toYaw;this.orbit.pitch=this.orbit.toPitch;}
     };
@@ -215,7 +215,7 @@ class StarJourney {
   }
   setView(mode,i=this.active,instant=false){
     if(this.lessonLanding){const cancel=this.lessonLanding.cancel;this.lessonLanding=null;cancel?.();}
-    this.lessonDocked=null;this.flagReveal=0;
+    if(mode!=="home"||i!==this.active)this.lessonDocked=null;this.flagReveal=0;
     const previous=this.active,start=this.viewMix??0,focus=mode==="map"?previous:i;
     this.cancelMapGesture?.();this.mapReturn=null;
     if(mode==="map"&&this.mode!=="map"){
@@ -223,7 +223,7 @@ class StarJourney {
       else this.restoreMapView();
     }
     if(mode!==this.mode||i!==previous){this.orbit.toYaw=0;this.orbit.toPitch=0;}
-    if(instant){this.orbit.yaw=0;this.orbit.pitch=0;}
+    if(instant&&!this.lessonDocked){this.orbit.yaw=0;this.orbit.pitch=0;}
     this.flight=null;this.mode=mode;this.active=i;
     const target=mode==="map"?1:0;
     this.tween=instant||this.reduced.matches||Math.abs(start-target)<.001?null:
@@ -243,7 +243,12 @@ class StarJourney {
   }
   finishLessonLanding(){
     const landing=this.lessonLanding;if(!landing)return;
-    landing.t=LESSON_LANDING_SECONDS;this.lessonDocked=landing;this.lessonLanding=null;landing.done();
+    landing.t=LESSON_LANDING_SECONDS;
+    const body=this.worlds[this.active],pose=lessonLandingPose(landing,body);
+    this.lessonDocked=anchorLandingPose(pose,body,this.surfaceRotation(this.active));this.lessonLanding=null;landing.done();
+  }
+  surfaceRotation(i){
+    const world=WORLDS[i];return mul3(this.mapAttitude(this.planetRotation(i)),mul3(rotZ(world.eixo),rotY((.5-world.rot)*TAU+this.clock*world.spin)));
   }
   planetRotation(i){
     if(this.mode==="map"||i!==this.active)return IDENTITY3;
@@ -370,7 +375,7 @@ class StarJourney {
   update(dt){
     this.frameSeconds=dt;
     const motion=this.reduced.matches?0:1;
-    if(!this.lessonLanding&&!this.lessonDocked)this.clock+=dt*motion;
+    if(!this.lessonLanding)this.clock+=dt*motion;
     if(this.lessonLanding){
       this.lessonLanding.t+=dt;
       if(this.reduced.matches||this.lessonLanding.t>=LESSON_LANDING_SECONDS)this.finishLessonLanding();
@@ -398,7 +403,7 @@ class StarJourney {
       if(f.percent>=1){this.finishFlight();return;}
       this.onFlightProgress(Math.round(f.percent*100),f.duration);
     }else{
-      if(!departure&&!this.workshopPhase&&!this.lessonLanding&&!this.lessonDocked&&!(this.mode==="map"&&this.mapHold&&!this.mapDragging))this.orbitalTime+=dt*motion;
+      if(!departure&&!this.workshopPhase&&!(this.mode==="map"&&this.mapHold&&!this.mapDragging))this.orbitalTime+=dt*motion*(this.lessonLanding?.25:1);
       if(this.tween){this.tween.t+=dt;if(this.tween.t>=this.tween.duration)this.tween=null;}
     }
     this.syncView();
@@ -478,7 +483,7 @@ class StarJourney {
   submitShip(cam,still=false){
     const landing=this.lessonLanding||this.lessonDocked;
     if(landing){
-      const pose=lessonLandingPose(landing,this.worlds[this.active]),pos=pose.pos;
+      const body=this.worlds[this.active],pose=this.lessonLanding?lessonLandingPose(landing,body):dockedLandingPose(landing,body,this.surfaceRotation(this.active)),pos=pose.pos;
       this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],pose.size,pose.rotation,pose.thrust,this.lightAt(pos),still,0,pose.gear,pose.suspension);
       this.lastShip=pose;return null;
     }

@@ -64,3 +64,9 @@ test('touchdown suspension compresses then settles with planted feet',()=>{
 const ctx=setup();const r=vm.runInContext(`(()=>{const body={x:0,y:0,z:0,r:1},l={offset:[-1,-2,-1],rotation:IDENTITY3,size:.205};return [4.3,4.5,5.4].map(t=>{const p=lessonLandingPose({...l,t},body);return {compression:p.suspension,foot:Math.hypot(p.pos.x,p.pos.y,p.pos.z)-p.size*(.64-p.suspension)};});})()`,ctx);
 assert.equal(r[0].compression,0);assert.ok(r[1].compression>r[2].compression);assert.ok(r[2].compression>0);for(const p of r)assert.ok(Math.abs(p.foot-1)<1e-8);
 });
+
+test('parked ship follows the surface rotation without changing contact altitude',()=>{
+ const ctx=setup();const r=vm.runInContext(`(()=>{const body={x:2,y:3,z:20,r:2},rotation=rotY(.8),p=lessonLandingPose({t:LESSON_LANDING_SECONDS,offset:[-1,-3,-1],rotation:IDENTITY3,size:.2},body),anchor=anchorLandingPose(p,body,rotation),same=dockedLandingPose(anchor,body,rotation),turned=dockedLandingPose(anchor,body,mul3(rotX(.6),rotation));return {p,same,turned,body};})()`,ctx);
+ for(const k of ['x','y','z'])assert.ok(Math.abs(r.p.pos[k]-r.same.pos[k])<1e-9);
+ const radius=p=>Math.hypot(p.x-r.body.x,p.y-r.body.y,p.z-r.body.z);assert.ok(Math.abs(radius(r.p.pos)-radius(r.turned.pos))<1e-9);assert.ok(Math.abs(r.p.pos.y-r.turned.pos.y)>.01);
+});
