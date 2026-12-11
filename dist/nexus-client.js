@@ -15,7 +15,13 @@ class NexusClient {
         headers:body===undefined?{}:{'Content-Type':'application/json','X-Math-CSRF':this.session?.csrfToken||''},
         ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal
       });
-      if(!response.ok)throw new Error(response.status===401?'Entre novamente pelo Nexus.':'Não foi possível conectar. Tente novamente.');
+      if(!response.ok){
+        if(response.status===403){
+          const detail=await response.json().catch(()=>({}));
+          throw new Error(detail.error||'Sua conta não tem acesso ao Zenith.');
+        }
+        throw new Error(response.status===401?'Entre novamente pelo cartão Zenith no Nexus.':'Não foi possível conectar. Tente novamente.');
+      }
       return await response.json();
     } finally {clearTimeout(timer);}
   }

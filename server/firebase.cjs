@@ -1,7 +1,9 @@
 'use strict';
 const {ExternalAccountClient}=require('google-auth-library');
 const {getVercelOidcToken}=require('@vercel/oidc');
-const {initializeApp}=require('firebase-admin/app');
+const {initializeApp,deleteApp}=require('firebase-admin/app');
+const {randomUUID}=require('node:crypto');
+const {zenithProfile}=require('./access.cjs');
 const {getDatabase}=require('firebase-admin/database');
 const {getAuth}=require('firebase-admin/auth');
 const {ApiError}=require('./learning.cjs');
@@ -29,10 +31,14 @@ function getServices(){
   services={
     auth,
     async profile(uid){
-      const ref=db.ref('usuarios').child(uid);
-      const [role,classId,turmaId]=await Promise.all(['role','classId','turmaId'].map(k=>ref.child(k).get().then(s=>s.val())));
-      if(role!=='student')throw new ApiError(403,'Acesso disponível para contas de aluno.');
-      return {uid,classId:classId||turmaId||null};
+      // Use the verified account's existing permission to read its own enrollment.
+      const reader=initializeApp({...app.options,credential:app.options.credential,
+        databaseAuthVariableOverride:{uid}},'zenith-profile-'+randomUUID());
+      try{
+        const scoped=getDatabase(reader),profile=scoped.ref('usuarios').child(uid);
+        return await zenithProfile(uid,k=>profile.child(k).get().then(s=>s.val()),
+          id=>scoped.ref('classes').child(id).child('grade').get().then(s=>s.val()));
+      }finally{await deleteApp(reader);}
     },
     get:async path=>(await db.ref('math_nexus/'+path).get()).val(),
     set:(path,value)=>db.ref('math_nexus/'+path).set(value),

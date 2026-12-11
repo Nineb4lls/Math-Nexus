@@ -8,7 +8,7 @@ async function receiveNexusLaunch(){
   const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
   const requestId=crypto.randomUUID();
   return new Promise((resolve,reject)=>{
-    const cleanup=()=>{clearTimeout(timer);window.removeEventListener('message',receive);};
+    const cleanup=()=>{clearTimeout(timer);clearTimeout(reminder);window.removeEventListener('message',receive);};
     const receive=event=>{
       if(event.origin!=='https://www.nexuscnd.com.br'||event.source!==portal||event.data?.requestId!==requestId)return;
       if(event.data.type==='math-nexus:error'){cleanup();reject(new Error('Entre novamente pelo Nexus.'));return;}
@@ -16,7 +16,9 @@ async function receiveNexusLaunch(){
       cleanup();resolve({code:event.data.code,verifier});
     };
     const timer=setTimeout(()=>{cleanup();reject(new Error('A conexão com o Nexus demorou. Abra o Zenith novamente.'));},30000);
+    const notify=()=>portal.postMessage({type:'math-nexus:ready',requestId,challenge},'https://www.nexuscnd.com.br');
+    const reminder=setTimeout(notify,750);
     window.addEventListener('message',receive);
-    portal.postMessage({type:'math-nexus:ready',requestId,challenge},'https://www.nexuscnd.com.br');
+    notify();
   });
 }

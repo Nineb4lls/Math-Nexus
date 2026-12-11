@@ -14,7 +14,11 @@
     try{
       if(launch&&(!code||code.length>2048))throw new Error('Link inválido. Abra o Zenith pelo Nexus.');
       if(launch)throw new Error('Este link não é mais válido. Abra o Zenith pelo módulo do Nexus.');
-      const grant=handshake?await receiveNexusLaunch():null;
+      // A newly opened module tab must bind to the portal's current account.
+      // Reloading the same tab resumes its established session.
+      const fromCard=params.has('nexus')&&globalThis.opener&&
+        globalThis.performance?.getEntriesByType('navigation')[0]?.type==='navigate';
+      const grant=handshake||fromCard?await receiveNexusLaunch():null;
       const client=new NexusClient();await client.connect(grant?.code,grant?.verifier);
       client.state=applyNexusJourney(client.journey,WORLDS,ACTIVITY_CONTENT);
       client.refresh=()=>client.state=applyNexusJourney(client.journey,WORLDS,ACTIVITY_CONTENT);

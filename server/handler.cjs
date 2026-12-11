@@ -78,7 +78,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         const bank=await services.get('banks/'+body.planetId);
         updated=await services.transaction(path,current=>{
           const record=startAttempt(current,body.planetId,bank,body,now());
-          record.student={uid:student.uid,classId:student.classId};return record;
+          record.student={uid:student.uid,classId:student.classId,role:student.role};return record;
         });
       }else if(route==='/api/math/answers'){
         updated=await services.transaction(path,current=>submitAnswer(current,body,now()));
