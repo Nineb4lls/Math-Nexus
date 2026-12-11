@@ -47,7 +47,7 @@ class StarJourney {
   enableOrbit(){
     const zone=document.getElementById("orbitar"),door=this.hangarDoor;let drag=null,blockedClick=null;
     const apply=(dx,dy)=>{
-      if(this.departure)return;
+      if(this.departure||this.lessonLanding||this.lessonDocked)return;
       this.orbit.toYaw+=dx;this.orbit.toPitch=limit(this.orbit.toPitch+dy,-1.12,1.12);
       if(this.reduced.matches){this.orbit.yaw=this.orbit.toYaw;this.orbit.pitch=this.orbit.toPitch;}
     };
@@ -214,6 +214,8 @@ class StarJourney {
     return {x:this.w/2+(world.x-cam.x)*scale,y:this.h/2+(world.y-cam.y)*scale,k:scale,depth};
   }
   setView(mode,i=this.active,instant=false){
+    if(this.lessonLanding){const cancel=this.lessonLanding.cancel;this.lessonLanding=null;cancel?.();}
+    this.lessonDocked=null;this.flagReveal=0;
     const previous=this.active,start=this.viewMix??0,focus=mode==="map"?previous:i;
     this.cancelMapGesture?.();this.mapReturn=null;
     if(mode==="map"&&this.mode!=="map"){
@@ -229,6 +231,17 @@ class StarJourney {
     this.syncView();
   }
   twistAt(i,t){const a=1.125-this.chart.layout.angleAt(i,t);return Math.atan2(Math.sin(a),Math.cos(a));}
+  landForLesson(done,cancel){
+    if(this.lessonLanding)return;
+    const body=this.worlds[this.active],berth=this.lastShip||{...this.berthPose(this.restPoint(this.active),1),size:SHIP_SCALE};
+    this.lessonLanding={t:0,offset:[berth.pos.x-body.x,berth.pos.y-body.y,berth.pos.z-body.z],rotation:berth.rotation,size:berth.size,done,cancel};
+    this.lessonDocked=null;
+    if(this.reduced.matches)this.finishLessonLanding();
+  }
+  finishLessonLanding(){
+    const landing=this.lessonLanding;if(!landing)return;
+    landing.t=2.95;this.lessonDocked=landing;this.lessonLanding=null;landing.done();
+  }
   planetRotation(i){
     if(this.mode==="map"||i!==this.active)return IDENTITY3;
     const f=this.flight,weight=f?1-ease(f.percent/.26):1-this.camera.map;
@@ -354,7 +367,11 @@ class StarJourney {
   update(dt){
     this.frameSeconds=dt;
     const motion=this.reduced.matches?0:1;
-    this.clock+=dt*motion;
+    if(!this.lessonLanding&&!this.lessonDocked)this.clock+=dt*motion;
+    if(this.lessonLanding){
+      this.lessonLanding.t+=dt;
+      if(this.reduced.matches||this.lessonLanding.t>=2.95)this.finishLessonLanding();
+    }
     const smoothing=1-Math.exp(-dt*4.2);
     this.parallax.x=mix(this.parallax.x,this.pointer.x*motion,smoothing);
     this.parallax.y=mix(this.parallax.y,this.pointer.y*motion,smoothing);
@@ -378,7 +395,7 @@ class StarJourney {
       if(f.percent>=1){this.finishFlight();return;}
       this.onFlightProgress(Math.round(f.percent*100),f.duration);
     }else{
-      if(!departure&&!this.workshopPhase&&!(this.mode==="map"&&this.mapHold&&!this.mapDragging))this.orbitalTime+=dt*motion;
+      if(!departure&&!this.workshopPhase&&!this.lessonLanding&&!this.lessonDocked&&!(this.mode==="map"&&this.mapHold&&!this.mapDragging))this.orbitalTime+=dt*motion;
       if(this.tween){this.tween.t+=dt;if(this.tween.t>=this.tween.duration)this.tween=null;}
     }
     this.syncView();
@@ -456,6 +473,12 @@ class StarJourney {
     return this.visibleMapRotation===IDENTITY3?attitude:mul3(this.visibleMapRotation,attitude);
   }
   submitShip(cam,still=false){
+    const landing=this.lessonLanding||this.lessonDocked;
+    if(landing){
+      const pose=lessonLandingPose(landing,this.worlds[this.active]),pos=pose.pos;
+      this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],pose.size,pose.rotation,pose.thrust,this.lightAt(pos),still,0);
+      this.lastShip=pose;return null;
+    }
     const f=this.flight,p=f?f.percent:0;
     const idx=this.mode==="map"?this.current:this.active;
     const t=f?this.courseFraction(p):0;
@@ -608,6 +631,15 @@ class StarJourney {
       this.planets.finish(!!still,frame);
     this.exteriorFrame=frame;this.exteriorShip=this.planets.ship;
     const c=this.top;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.clearRect(0,0,this.w,this.h);
+    this.flagReveal=Math.min(1,(this.flagReveal||0)+this.frameSeconds/.65);
+    if(!this.flight&&!this.departure){
+      for(let i=0;i<WORLDS.length;i++){
+        if(!this.isConquered?.(i)||(this.mode!=="map"&&i!==this.active))continue;
+        const sphere=planetScreenSphere(this,this.worlds[i],cam);if(!sphere)continue;
+        const obstacle=drawConquestFlag(c,sphere,this.reduced.matches?0:this.clock,this.mode==="map"||this.reduced.matches?1:this.flagReveal,this.mode==="map");
+        if(obstacle)labelObstacles.push(obstacle);
+      }
+    }
     if(this.flight){
       const pin=this.project(this.lastShip.pos,cam);
       if(this.flight.entry&&this.flight.wake&&!this.reduced.matches&&this.flight.t<JUMP_EXIT){
@@ -635,7 +667,7 @@ class StarJourney {
     requestAnimationFrame(this.tick);
     if(document.hidden||this.inGalaxy||this.workshopPhase){this.lastTime=0;return;}
     if((window.devicePixelRatio||1)!==this.displayDensity)this.resize();
-    const gap=this.planets.ready?(this.flight||this.departure||this.tween||this.mapDragging||this.mapReturn?14:30):40;
+    const gap=this.planets.ready?(this.flight||this.departure||this.lessonLanding||this.tween||this.mapDragging||this.mapReturn?14:30):40;
     if(this.lastTime&&now-this.lastTime<gap)return;
     const elapsed=this.lastTime?now-this.lastTime:0,dt=Math.min(elapsed/1000,.24);this.lastTime=now;
     this.planets.adapt(elapsed);

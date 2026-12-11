@@ -1,7 +1,9 @@
 /* The activity is a quiet, full-screen surface within the same expedition. */
 #quiz{--activity-blue:#315f7c;--activity-ink:#233d50;--activity-border:#bccdd9;color-scheme:light;position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#fcfdfe;color:var(--activity-ink);box-shadow:none;overflow:hidden}
-#quiz[open]{display:flex;flex-direction:column}
-#quiz::backdrop{background:#fcfdfe;backdrop-filter:none}
+#quiz[open]{display:flex;flex-direction:column;animation:lesson-open .32s ease-out both}
+#quiz::backdrop{background:transparent;backdrop-filter:none}
+@keyframes lesson-open{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#quiz[open]{animation:none}}
 #quiz button:focus-visible{outline:3px solid #d89d2b;outline-offset:4px}
 #quiz .activity-header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:68px;padding:10px clamp(20px,3vw,56px);padding-top:max(10px,env(safe-area-inset-top));background:var(--activity-blue);color:#fff}
 .activity-brand{display:flex;align-items:center;gap:14px;min-width:0}
@@ -60,8 +62,6 @@
 .lesson-result-score{font-size:clamp(4rem,9vw,6.6rem);font-weight:750;line-height:1.2;letter-spacing:-.06em;margin:14px 0 4px;color:#aa4957;font-variant-numeric:tabular-nums}
 .lesson-result[data-state="complete"] .lesson-result-score{color:#287c59}
 .lesson-result-count{font-size:clamp(1.05rem,1.5vw,1.3rem);font-weight:650}
-.lesson-result-goal{font-size:.95rem;color:#687f8e;margin-top:9px}
-.lesson-result-message{font-size:1.08rem;line-height:1.6;max-width:46ch;margin:23px auto 0}
 .review-lesson{border:1px solid #b9ccd9;border-radius:10px;background:transparent;color:#356888;font-weight:650;padding:12px 16px;min-height:48px;white-space:nowrap}
 .review-lesson:hover{background:#dce9f2}
 #quiz .primary{min-height:52px;padding:14px 24px;margin:0;border-radius:10px;background:#356888;color:#fff;font-size:1rem;font-weight:650;line-height:1.35}
@@ -119,4 +119,4 @@
 @media(max-height:800px) and (min-width:681px){#activity-diagram svg{max-height:190px}.activity-content{padding:22px 0 28px}}
 @media(max-height:650px) and (min-width:681px){.activity-progress{padding-top:14px;gap:10px}.activity-content{padding:22px 0 28px}#activity-diagram svg{max-height:150px}#activity-figure{margin:6px 0 14px}#activity-story,#quiz #question{font-size:1rem}.activity-footer{min-height:72px;margin-bottom:14px;padding:12px 18px}#quiz .answer{min-height:58px;padding:8px 12px}.activity-progress #activity-title{font-size:1.2rem}#quiz .answers{gap:10px}}
 @media(prefers-reduced-motion:reduce){#activity-track[data-animate="true"] i,#quiz .answer{transition:none}}
-@media(max-width:680px){.activity-submit{flex-wrap:wrap}.activity-submit .review-lesson{width:100%;min-height:44px}.lesson-result{padding:26px 0}.lesson-result-score{font-size:4.5rem}.lesson-result-message{font-size:1rem;margin-top:18px}}
+@media(max-width:680px){.activity-submit{flex-wrap:wrap}.activity-submit .review-lesson{width:100%;min-height:44px}.lesson-result{padding:26px 0}.lesson-result-score{font-size:4.5rem}}

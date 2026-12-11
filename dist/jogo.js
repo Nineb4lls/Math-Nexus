@@ -172,6 +172,7 @@ function enterFirstSystem(){
   const destination=[WORLDS[to].prefixo,WORLDS[to].nome].filter(Boolean).join(" ");
   if(!scene){
     scene=new StarJourney(to,placeMap,flightProgress);
+    scene.isConquered=complete;
     oficina=new ShipWorkshop(scene,sound,announce,progressIssue);
   }
   switchView("jump");nav("Pular voo","ir-icon");
@@ -236,6 +237,7 @@ function showGalaxy(selected=null,{focus=true,park=true}={}){
   if(focus)galaxy.buttons[galaxy.selected].focus({preventScroll:true});
 }
 function returnToGalaxy(){
+  if(scene?.lessonLanding)return;
   if(view!=="home"&&view!=="map")return;
   switchView("departure");nav("Pular voo","ir-icon");
   byId("nav").focus({preventScroll:true});announce("Preparando o salto de volta à galáxia.");
@@ -312,6 +314,7 @@ function launch(from,to){
   });
 }
 byId("nav").addEventListener("click",()=>{
+  if(scene?.lessonLanding)return;
   if(view==="jump")galaxy.exterior.finishJump(true);
   else if(view==="departure")scene.finishDeparture(true);
   else if(view==="arrival"||view==="flight")scene.finishFlight(true);
@@ -328,11 +331,28 @@ function openLesson(){
   byId("quiz").showModal();sound.setView("quiz");
   if(finished(active))showLessonResult();else question();
 }
-byId("desafio").addEventListener("click",openLesson);
-byId("orbitar").addEventListener("click",()=>{if(active!==WORKSHOP_INDEX)openLesson();});
+function beginLessonLanding(){
+  if(view!=="home"||quiz||scene.lessonLanding)return;
+  if(active===WORKSHOP_INDEX||finished(active)){openLesson();return;}
+  try{mergeSavedProgress(readState());}catch{progressIssue();}
+  if(active>firstIncomplete())return;
+  const target=active;
+  const busy=value=>{
+    byId("universo").classList.toggle("lesson-landing",value);
+    byId("orbitar").setAttribute("aria-disabled",String(value));
+    byId("nav").disabled=value;byId("voltar-galaxia").disabled=value;
+  };
+  busy(true);announce("Pousando no planeta "+WORLDS[target].nome+".");
+  scene.landForLesson(()=>{
+    busy(false);
+    if(view==="home"&&active===target)openLesson();
+  },()=>busy(false));
+}
+byId("desafio").addEventListener("click",beginLessonLanding);
+byId("orbitar").addEventListener("click",()=>{if(active!==WORKSHOP_INDEX)beginLessonLanding();});
 byId("orbitar").addEventListener("keydown",e=>{
   if(active===WORKSHOP_INDEX||e.altKey||e.ctrlKey||e.metaKey)return;
-  if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!e.repeat)openLesson();}
+  if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!e.repeat)beginLessonLanding();}
 });
 function syncQuizFromProgress(){
   if(!quiz)return;
@@ -406,8 +426,6 @@ function showLessonResult(){
   byId("lesson-result-title").textContent=result.passed?"Aula completa!":"Aula incompleta";
   byId("lesson-result-score").textContent=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1}).format(result.percent)+"%";
   byId("lesson-result-count").textContent=result.correct+" de "+result.total+" respostas corretas";
-  byId("lesson-result-goal").textContent="Meta: pelo menos 70% · "+result.required+" acertos";
-  byId("lesson-result-message").textContent=result.passed?(quiz.world<total-1?"Próximo planeta liberado: "+WORLDS[quiz.world+1].nome+".":"Você concluiu todos os planetas desta etapa!"):"Reveja as respostas e tente a aula novamente para liberar o próximo planeta.";
   byId("feedback").textContent="Uma resposta por questão em cada tentativa da aula.";
   byId("feedback").dataset.kind="";
   byId("confirm-answer").hidden=true;byId("confirm-answer").disabled=true;
