@@ -223,7 +223,8 @@ function switchView(next){
   byId("galaxia").hidden=!galactic;
   byId("galaxia").inert=next!=="galaxy";
   if(galaxy.exterior.visible!==galactic)galaxy.exterior.setVisible(galactic,oficina?.equipped);
-  byId("voltar-galaxia").hidden=next!=="home"&&next!=="map";
+  byId("voltar-galaxia").hidden=next!=="map";
+  byId("voltar-galaxia").disabled=next!=="map";
   byId("home").hidden=screen!=="home";byId("home").inert=departing;
   byId("mapa").hidden=screen!=="map"&&screen!=="arrival";byId("viagem").hidden=next!=="flight";
   byId("mapa").inert=next!=="map";
@@ -237,8 +238,8 @@ function showGalaxy(selected=null,{focus=true,park=true}={}){
   if(focus)galaxy.buttons[galaxy.selected].focus({preventScroll:true});
 }
 function returnToGalaxy(){
-  if(scene?.lessonLanding)return;
-  if(view!=="home"&&view!=="map")return;
+  if(scene?.lessonLanding||scene?.lessonTakeoff)return;
+  if(view!=="map")return;
   switchView("departure");nav("Pular voo","ir-icon");
   byId("nav").focus({preventScroll:true});announce("Preparando o salto de volta à galáxia.");
   scene.depart(galaxy.exterior.warp,(time,duration)=>{
@@ -282,7 +283,15 @@ function home(i,options={}){
   }
   if(focus)byId("world-title").focus({preventScroll:true});
 }
+function leaveLandedPlanet(done){
+  if(scene.lessonTakeoff)return;
+  if(!scene.lessonDocked){done();return;}
+  const root=byId("universo");root.classList.add("lesson-landing");byId("nav").disabled=true;
+  scene.takeOffFromLesson(()=>{root.classList.remove("lesson-landing");byId("nav").disabled=false;done();});
+}
 function map(){
+  if(scene.lessonTakeoff)return;
+  if(scene.lessonDocked){leaveLandedPlanet(map);return;}
   labelSizes=null;scene.mapHold=false;
   switchView("map");scene.setView("map",scene.current);
   nav(scene.current===WORKSHOP_INDEX?"Meu asteroide":"Meu planeta","voltar-icon");byId("mapa-title").focus({preventScroll:true});
@@ -305,6 +314,8 @@ function refreshMapLabels(inbound=false){
   }
 }
 function launch(from,to){
+  if(scene.lessonTakeoff)return;
+  if(scene.lessonDocked){leaveLandedPlanet(()=>launch(from,to));return;}
   switchView("flight");nav("Pular voo","ir-icon");
   byId("flight-title").textContent="Rumo "+DESTINATIONS[to].destino;
   byId("flight-title").focus({preventScroll:true});
@@ -314,25 +325,31 @@ function launch(from,to){
   });
 }
 byId("nav").addEventListener("click",()=>{
-  if(scene?.lessonLanding)return;
+  if(scene?.lessonLanding||scene?.lessonTakeoff)return;
   if(view==="jump")galaxy.exterior.finishJump(true);
   else if(view==="departure")scene.finishDeparture(true);
   else if(view==="arrival"||view==="flight")scene.finishFlight(true);
   else if(view==="map")home(scene.current);
   else if(view==="home")map();
 });
+function positionLessonActions(swapped=false){
+  const close=byId("close-quiz"),next=byId("next");
+  byId("lesson-header-actions").append(swapped?next:close);
+  byId("lesson-footer-actions").append(swapped?close:next);
+  close.className=swapped?"primary":"activity-exit";next.className=swapped?"activity-exit":"primary quiz-next";
+}
 function openLesson(){
   if(view!=="home"||quiz)return;
   if(active===WORKSHOP_INDEX){oficina.enter();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(active>firstIncomplete())return;
   quiz={world:active,attempt:attempts[active],step:solved[active],review:false,screen:"questions",answered:false,correct:false,selected:null};
-  byId("close-quiz").before(soundButton);
+  positionLessonActions();byId("close-quiz").before(soundButton);
   byId("quiz").showModal();sound.setView("quiz");
   if(finished(active))showLessonResult();else question();
 }
 function beginLessonLanding(){
-  if(view!=="home"||quiz||scene.lessonLanding)return;
+  if(view!=="home"||quiz||scene.lessonLanding||scene.lessonTakeoff)return;
   if(active===WORKSHOP_INDEX||finished(active)||scene.lessonDocked){openLesson();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(active>firstIncomplete())return;
@@ -365,6 +382,7 @@ function syncQuizFromProgress(){
   else question();
 }
 function question(){
+  positionLessonActions();
   answerResult.reset();
   quiz.screen="questions";quiz.answered=false;quiz.correct=false;quiz.selected=null;
   byId("activity-content").hidden=false;byId("lesson-result").hidden=true;byId("review-lesson").hidden=true;
@@ -413,6 +431,7 @@ function showLessonResult(){
   if(!quiz)return;
   const w=WORLDS[quiz.world],result=lessonResult(w,responses[quiz.world]);
   if(!result.finished){quiz.step=solved[quiz.world];quiz.review=false;question();return;}
+  positionLessonActions(result.passed&&quiz.world<total-1);
   answerResult.reset();activityPresentation?.hide();
   quiz.screen="result";quiz.review=false;quiz.answered=true;quiz.selected=null;
   byId("activity-content").hidden=true;byId("lesson-result").hidden=false;

@@ -49,3 +49,20 @@ function dockedLandingPose(anchor,body,rotation){
   const offset=apply3(rotation,anchor.local);
   return {...anchor,pos:{x:body.x+offset[0]*body.r,y:body.y-offset[1]*body.r,z:body.z-offset[2]*body.r},rotation:mul3(rotation,anchor.attitude),size:anchor.scale*body.r};
 }
+
+const LESSON_TAKEOFF_SECONDS=3.2;
+function lessonTakeoffPose(takeoff,body,target){
+  const t=takeoff.t,start=takeoff.start,origin=takeoff.body||body,offset=[start.pos.x-origin.x,start.pos.y-origin.y,start.pos.z-origin.z],normal=unit(offset);
+  let position,rotation=start.rotation,size=start.size;
+  if(t<1){const lift=smootherstep(t)*body.r*.45;position=offset.map((v,i)=>v+normal[i]*lift);}
+  else {
+    const u=smootherstep((t-1)/2.2),dest=[target.pos.x-body.x,target.pos.y-body.y,target.pos.z-body.z],end=unit(dest);
+    const cosine=limit(vdot(normal,end),-1,1),angle=Math.acos(cosine);
+    let tangent=unit(end.map((v,i)=>v-normal[i]*cosine));
+    if(Math.abs(cosine)>.9999)tangent=unit(vcross(normal,Math.abs(normal[1])>.9?[1,0,0]:[0,1,0]));
+    const radius=mix(Math.hypot(...offset)+body.r*.45,Math.hypot(...dest),u);
+    position=normal.map((v,i)=>(v*Math.cos(angle*u)+tangent[i]*Math.sin(angle*u))*radius);
+    rotation=blendRotation(start.rotation,target.rotation,u);size=mix(start.size,target.size,u);
+  }
+  return {pos:{x:body.x+position[0],y:body.y+position[1],z:body.z+position[2]},rotation,size,gear:1-smootherstep((t-.45)/1.25),suspension:mix(start.suspension||0,0,smootherstep(t/.35)),thrust:.25*smootherstep(t/.6)*(1-.6*smootherstep((t-2.5)/.7))};
+}

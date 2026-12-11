@@ -24,7 +24,7 @@ function setup(storage=new Map(),options={}){
   vm.runInContext(progress,ctx);
   vm.runInContext(game.slice(game.indexOf('const storageKey='),game.indexOf('let lastPlanet=')),ctx);
   vm.runInContext('let active=0,view="home",quiz=null,activityPresentation=null;globalThis.state=()=>({solved,completed,responses,attempts,quiz});',ctx);
-  vm.runInContext(game.slice(game.indexOf('function openLesson()'),game.indexOf('document.addEventListener("keydown"')),ctx);
+  vm.runInContext(game.slice(game.indexOf('function positionLessonActions('),game.indexOf('document.addEventListener("keydown"')),ctx);
   return {ctx,nodes,shown,travel,storage,state:()=>ctx.state(),open(){ctx.openLesson();},submit(index){nodes.answers.children[index].emit('click');nodes['confirm-answer'].emit('click');},next(){nodes.next.emit('click');},review(){nodes['review-lesson'].emit('click');}};
 }
 function finishLesson(app,right){app.open();for(let i=0;i<15;i++){app.submit(i<right?1:0);app.next();}}
@@ -122,3 +122,5 @@ test('dragging a planet does not activate it; a fresh click and keyboard click d
 });
 
 test('wrong answers hide the solution, including when reviewed',()=>{const app=setup();app.open();app.submit(0);assert.equal(app.nodes.feedback.textContent,'Resposta incorreta.');app.ctx.question();assert.equal(app.nodes.feedback.textContent,'Resposta incorreta.');});
+
+test('passed result places travel in header and return in footer',()=>{const app=setup();finishLesson(app,11);assert.equal(app.nodes['lesson-header-actions'].children.at(-1),app.nodes.next);assert.equal(app.nodes['lesson-footer-actions'].children.at(-1),app.nodes['close-quiz']);app.review();assert.equal(app.nodes['lesson-header-actions'].children.at(-1),app.nodes['close-quiz']);});

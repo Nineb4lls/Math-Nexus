@@ -47,7 +47,7 @@ class StarJourney {
   enableOrbit(){
     const zone=document.getElementById("orbitar"),door=this.hangarDoor;let drag=null,blockedClick=null;
     const apply=(dx,dy)=>{
-      if(this.departure||this.lessonLanding)return;
+      if(this.departure||this.lessonLanding||this.lessonTakeoff)return;
       this.orbit.toYaw+=dx;this.orbit.toPitch=limit(this.orbit.toPitch+dy,-1.12,1.12);
       if(this.reduced.matches){this.orbit.yaw=this.orbit.toYaw;this.orbit.pitch=this.orbit.toPitch;}
     };
@@ -247,6 +247,13 @@ class StarJourney {
     const body=this.worlds[this.active],pose=lessonLandingPose(landing,body);
     this.lessonDocked=anchorLandingPose(pose,body,this.surfaceRotation(this.active));this.lessonLanding=null;landing.done();
   }
+  takeOffFromLesson(done){
+    if(this.lessonTakeoff)return;
+    if(!this.lessonDocked||this.reduced.matches){this.lessonDocked=null;done();return;}
+    const body=this.worlds[this.active];
+    this.lessonTakeoff={t:0,body:{...body},start:dockedLandingPose(this.lessonDocked,body,this.surfaceRotation(this.active)),done};
+    this.lessonDocked=null;
+  }
   surfaceRotation(i){
     const world=WORLDS[i];return mul3(this.mapAttitude(this.planetRotation(i)),mul3(rotZ(world.eixo),rotY((.5-world.rot)*TAU+this.clock*world.spin)));
   }
@@ -375,7 +382,11 @@ class StarJourney {
   update(dt){
     this.frameSeconds=dt;
     const motion=this.reduced.matches?0:1;
-    if(!this.lessonLanding)this.clock+=dt*motion;
+    if(!this.lessonLanding&&!this.lessonTakeoff)this.clock+=dt*motion;
+    if(this.lessonTakeoff){
+      this.lessonTakeoff.t+=dt;
+      if(this.reduced.matches||this.lessonTakeoff.t>=LESSON_TAKEOFF_SECONDS){const done=this.lessonTakeoff.done;this.lessonTakeoff=null;done();}
+    }
     if(this.lessonLanding){
       this.lessonLanding.t+=dt;
       if(this.reduced.matches||this.lessonLanding.t>=LESSON_LANDING_SECONDS)this.finishLessonLanding();
@@ -403,7 +414,7 @@ class StarJourney {
       if(f.percent>=1){this.finishFlight();return;}
       this.onFlightProgress(Math.round(f.percent*100),f.duration);
     }else{
-      if(!departure&&!this.workshopPhase&&!(this.mode==="map"&&this.mapHold&&!this.mapDragging))this.orbitalTime+=dt*motion*(this.lessonLanding?.25:1);
+      if(!departure&&!this.workshopPhase&&!(this.mode==="map"&&this.mapHold&&!this.mapDragging))this.orbitalTime+=dt*motion*((this.lessonLanding||this.lessonTakeoff)?.25:1);
       if(this.tween){this.tween.t+=dt;if(this.tween.t>=this.tween.duration)this.tween=null;}
     }
     this.syncView();
@@ -481,6 +492,12 @@ class StarJourney {
     return this.visibleMapRotation===IDENTITY3?attitude:mul3(this.visibleMapRotation,attitude);
   }
   submitShip(cam,still=false){
+    if(this.lessonTakeoff){
+      const target={...this.berthPose(this.restPoint(this.active),1),size:SHIP_SCALE};
+      const pose=lessonTakeoffPose(this.lessonTakeoff,this.worlds[this.active],target),pos=pose.pos;
+      this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],pose.size,pose.rotation,pose.thrust,this.lightAt(pos),still,0,pose.gear,pose.suspension);
+      this.lastShip=pose;return null;
+    }
     const landing=this.lessonLanding||this.lessonDocked;
     if(landing){
       const body=this.worlds[this.active],pose=this.lessonLanding?lessonLandingPose(landing,body):dockedLandingPose(landing,body,this.surfaceRotation(this.active)),pos=pose.pos;
@@ -667,7 +684,7 @@ class StarJourney {
     requestAnimationFrame(this.tick);
     if(document.hidden||this.inGalaxy||this.workshopPhase){this.lastTime=0;return;}
     if((window.devicePixelRatio||1)!==this.displayDensity)this.resize();
-    const gap=this.planets.ready?(this.flight||this.departure||this.lessonLanding||this.tween||this.mapDragging||this.mapReturn?14:30):40;
+    const gap=this.planets.ready?(this.flight||this.departure||this.lessonLanding||this.lessonTakeoff||this.tween||this.mapDragging||this.mapReturn?14:30):40;
     if(this.lastTime&&now-this.lastTime<gap)return;
     const elapsed=this.lastTime?now-this.lastTime:0,dt=Math.min(elapsed/1000,.24);this.lastTime=now;
     this.planets.adapt(elapsed);
