@@ -1,0 +1,175 @@
+#galaxia {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 59% 42%, #0a0b1c, #03040a 51%, #010205 85%);
+  touch-action: manipulation;
+}
+#universo[data-view="galaxy"] { --borda-galactica: clamp(20px, 4vw, 88px); }
+#universo:is([data-view="galaxy"], [data-view="jump"]) #space { visibility: hidden; }
+#salto-estrelas, .trajeto-nave { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#universo[data-view="jump"] .nave-galactica { animation-play-state: paused; }
+#universo[data-view="jump"] :is(#sistemas-galacticos, .leitura-galactica) { opacity: 0; transition: opacity .35s ease-out; }
+#universo[data-view="jump"] .marca { visibility: hidden; }
+#universo[data-view="arrival"] :is(.marca, .map-heading, #mapa) { opacity: var(--chegada-hud, 0); }
+#universo[data-saindo] :is(#orbitar, #porta-oficina) { display: none; }
+#universo[data-saindo] :is(.marca, .map-heading, #mapa, #home) { opacity: calc(1 - var(--revelar-galaxia, 0)); }
+#universo[data-saindo][data-view="home"] :is(.marca, #home) { opacity: 0; transition: opacity .35s ease-out; }
+#universo[data-saindo] #galaxia { z-index: 3; opacity: var(--revelar-galaxia, 0); pointer-events: none; }
+#universo[data-saindo] .trajeto-nave { visibility: hidden; }
+#universo[data-view="galaxy"] :is(#nav, #porta-oficina) { display: none; }
+#universo:not([data-view="galaxy"]) .titulos-galacticos { display: none; }
+#universo[data-view="galaxy"] header {
+  top: max(env(safe-area-inset-top), clamp(18px, 4.4vh, 56px));
+  left: max(env(safe-area-inset-left), var(--borda-galactica));
+  right: max(env(safe-area-inset-right), var(--borda-galactica));
+  grid-template-columns: 1fr auto;
+  gap: clamp(8px, 1.35vh, 16px) 0;
+  align-items: start;
+}
+#universo[data-view="galaxy"] .marca { grid-area: 1 / 2; justify-self: end; width: clamp(160px, 14vw, 264px); aspect-ratio: auto; object-fit: contain; }
+#universo[data-view="galaxy"] #som { grid-area: 1 / 1; justify-self: start; color: #dce2ef; background: #0b102062; }
+.titulos-galacticos { grid-area: 2 / 2; text-align: right; text-shadow: 0 2px 16px #02030b; }
+#galaxia-titulo {
+  color: #f4f4ff;
+  font-size: clamp(1.75rem, 2.9vw, 3.5rem);
+  line-height: 1.06;
+  font-weight: 565;
+  letter-spacing: -.048em;
+}
+.titulos-galacticos p { margin-top: .34em; color: #c5cada; font-size: clamp(.94rem, 1.05vw, 1.2rem); }
+#estrelas-galacticas, #sistemas-galacticos {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.galaxia-espiral {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.galaxia-espiral canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.nave-galactica {
+  position: absolute;
+  left: 0;
+  bottom: -3%;
+  width: min(44vw, 85vh);
+  translate: -22% 0;
+  aspect-ratio: 1.5;
+  pointer-events: none;
+  animation: flutuar-na-galaxia 8.4s ease-in-out infinite alternate;
+}
+.nave-galactica canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+@keyframes flutuar-na-galaxia {
+  from { transform: translateY(2px); }
+  to { transform: translateY(-3px); }
+}
+#sistemas-galacticos { z-index: 1; }
+#sistemas-galacticos:not([data-pronto]) .sistema-galactico { opacity: 0; pointer-events: none; }
+.sistema-galactico {
+  --sinal: #c4dbf9;
+  --alvo: 44px;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--alvo);
+  height: var(--alvo);
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: #f4f6ff;
+  pointer-events: auto;
+  will-change: transform;
+}
+.sistema-galactico[data-estado="liberada"] { --sinal: #ffdc90; }
+.sistema-galactico[data-estado="concluida"] { --sinal: #a0ebd8; }
+.etiqueta-sistema {
+  position: absolute;
+  top: calc(50% + var(--legenda-y));
+  left: calc(50% + var(--legenda-x));
+  transform: translateX(-50%);
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 1px 4px 3px;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #01020a, 0 0 4px #01020a, 0 0 9px #020419;
+}
+.etiqueta-sistema::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -4px -9px;
+  background: radial-gradient(ellipse, #060913a8 0%, #05071178 45%, transparent 75%);
+  pointer-events: none;
+}
+.etiqueta-sistema strong {
+  font-size: clamp(.91rem, 1.03vw, 1.19rem);
+  font-weight: 640;
+  letter-spacing: -.018em;
+  line-height: 1.12;
+}
+.estado-sistema {
+  display: inline-flex;
+  align-items: center;
+  gap: .27em;
+  color: var(--sinal);
+  font-size: clamp(.78rem, .76vw, .89rem);
+  font-weight: 570;
+  line-height: 1.18;
+}
+.estado-sistema svg { width: .92em; height: .92em; }
+.sistema-galactico:focus-visible { outline: 2px solid var(--sinal); outline-offset: 2px; }
+.sistema-galactico:is(:hover, :focus-visible) .etiqueta-sistema strong,
+.sistema-galactico[data-selecionado="true"] .etiqueta-sistema strong { color: var(--sinal); }
+.leitura-galactica {
+  position: absolute;
+  right: max(env(safe-area-inset-right), var(--borda-galactica));
+  bottom: max(env(safe-area-inset-bottom), clamp(19px, 4.7vh, 56px));
+  width: max-content;
+  max-width: 48%;
+  text-align: right;
+  text-shadow: 0 1px 6px #000, 0 2px 12px #02030b;
+  pointer-events: none;
+}
+#leitura-titulo { color: #b9bdce; font-size: clamp(.85rem, .96vw, 1.07rem); font-weight: 510; }
+#leitura-detalhe { margin-top: .18em; color: #eff1fa; font-size: clamp(.97rem, 1.25vw, 1.45rem); font-weight: 585; line-height: 1.2; }
+#leitura-progresso { display: flex; justify-content: flex-end; gap: 5px; margin-top: .64em; }
+#leitura-progresso i { width: clamp(14px, 1.5vw, 28px); height: 3px; border-radius: 2px; background: #56576c; }
+#leitura-progresso i.terminado { background: #ffd887; }
+#voltar-galaxia {
+  position: absolute;
+  right: max(var(--gutter), calc(env(safe-area-inset-right) + 8px));
+  bottom: var(--margem-rodape);
+  z-index: 4;
+  min-height: 44px;
+}
+
+@media (max-aspect-ratio: 9/10), (max-width: 600px) and (max-aspect-ratio: 5/4) {
+  .nave-galactica { width: min(72vw, 64vh); translate: -24% 0; bottom: 6%; }
+  .leitura-galactica { max-width: 68%; }
+}
+@media (max-width: 760px) {
+  #universo:is([data-view="home"], [data-view="map"]) :is(.map-status, .storage-notice) { bottom: calc(var(--margem-rodape) + 56px); }
+}
+@media (max-height: 530px) and (min-aspect-ratio: 9/10) {
+  #universo[data-view="galaxy"] header { top: max(9px, env(safe-area-inset-top)); row-gap: 4px; }
+  #universo[data-view="galaxy"] .marca { width: clamp(112px, 17vw, 153px); }
+  #galaxia-titulo { font-size: clamp(1.25rem, 2.75vw, 1.8rem); }
+  .titulos-galacticos p { font-size: .82rem; margin-top: .15em; }
+  .leitura-galactica { bottom: max(10px, env(safe-area-inset-bottom)); }
+}
+@media (max-height: 420px) and (max-width: 600px) and (max-aspect-ratio: 5/4) {
+  .titulos-galacticos p { display: none; }
+  .nave-galactica { width: 47vw; bottom: -1%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nave-galactica { animation: none; }
+}

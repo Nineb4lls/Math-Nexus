@@ -1,0 +1,131 @@
+@font-face{font-family:"DM Sans";src:url("assets/dm-sans.ttf") format("truetype");font-style:normal;font-weight:100 1000;font-display:swap}
+:root{color-scheme:dark;--ink:#080d14;--text:#eff4fa;--muted:#b6c3d0;--accent:#bcdcf5;--line:#78889961;--waypoint:#ffc544;--gutter:clamp(22px,4.2vw,86px);font-family:"DM Sans",system-ui,sans-serif;font-optical-sizing:auto}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:var(--ink)}
+body{color:var(--text);overflow:hidden}
+button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+button:disabled{cursor:default}
+h1,h2,p{margin:0}
+h1:focus,h2:focus{outline:none}
+[hidden]{display:none!important}
+.symbols{position:absolute;width:0;height:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#universo{--margem-rodape:max(clamp(14px,3.3dvh,38px),calc(env(safe-area-inset-bottom) + 8px));position:relative;isolation:isolate;width:100%;height:100%;height:100dvh;min-height:280px;overflow:hidden;background:#070b1a}
+#space,#space canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#space{z-index:-1;background:#000}
+#universo[data-sky="preto"],#universo[data-sky="preto"] #space{background:#000}
+header{
+  position:absolute;
+  top:max(env(safe-area-inset-top),clamp(16px,3.3vh,38px));
+  left:var(--gutter);
+  right:var(--gutter);
+  z-index:4;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;
+  gap:clamp(5px,.9vh,12px) clamp(5px,.8vw,12px);
+  pointer-events:none;
+}
+/* The ringed planet occupies the first 434 pixels of the 1192 × 290 wordmark. */
+.marca{grid-area:1/1;display:block;width:clamp(60px,6.5vw,96px);max-width:100%;height:auto;aspect-ratio:434/290;object-fit:cover;object-position:left center;user-select:none}
+header #nav{grid-area:1/2;justify-self:end;pointer-events:auto;white-space:nowrap;min-height:44px}
+header #som{grid-area:1/3;pointer-events:auto}
+#som{color:#c6d5e2;background:#0d151dcc;border-color:var(--line)}
+#som:hover,#som:focus-visible{color:#fff;background:#1b2732;border-color:#96a8b8}
+#som[aria-pressed="true"] .som-mudo,#som[aria-pressed="false"] .som-ondas{display:none}
+.outline,.primary,.icon-button{display:inline-flex;align-items:center;justify-content:center;gap:.65em}
+.outline{background:#0d151dcc;border:1px solid var(--line);color:var(--text);border-radius:100px;padding:.49em 1.05em;font-size:clamp(.94rem,1.1vw,1.14rem);font-weight:570;line-height:1.35;min-height:44px;backdrop-filter:blur(8px)}
+.outline svg{width:1.4em;height:1.4em}
+.outline:hover{background:#1b2732;border-color:#96a8b8}
+.home{position:absolute;left:var(--gutter);top:50%;transform:translateY(-43%);width:max-content;max-width:42vw;text-shadow:0 2px 14px #000;z-index:2}
+.etapa{font-size:clamp(.9rem,.55vw + .57rem,1.06rem);font-weight:520;color:var(--muted);line-height:1.4;letter-spacing:.018em;font-variant-numeric:tabular-nums}
+.home h1{font-size:clamp(3.25rem,6.2vw,7.1rem);font-weight:580;letter-spacing:-.032em;line-height:1.04;margin:clamp(14px,2.1vh,24px) 0 clamp(24px,3.7vh,41px)}
+.home h1 span{display:block}
+.home .etapa[hidden]+h1{margin-top:0}
+#title-prefix{font-size:clamp(1.3rem,2.05vw,2.25rem);color:#c7d2de;font-weight:450;letter-spacing:-.015em;line-height:1.3;margin-bottom:.08em}
+#title-prefix:empty{display:none}
+.home.long h1{font-size:clamp(2.55rem,4.82vw,5.9rem)}
+.primary{border:1px solid transparent;border-radius:12px;padding:.75em 1.15em;min-height:48px;background:var(--accent);color:#112535;font-weight:650;font-size:clamp(1rem,1.16vw,1.18rem);line-height:1.22;transition:background .16s,transform .16s}
+.primary:hover{background:#d2e9fa;transform:translateY(-1px)}
+.primary:active{transform:translateY(1px)}
+.mapa{position:absolute;inset:0;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}
+#girar-sistema{position:absolute;inset:0;pointer-events:auto;touch-action:none;cursor:grab}
+#girar-sistema:focus-visible{outline:2px dashed var(--accent);outline-offset:-7px;border-radius:16px}
+.mapa.dragging #girar-sistema,.mapa.dragging .planet-hit{cursor:grabbing}
+#orbitar{position:absolute;z-index:1;inset:13% 1.5% 2.1% 44%;border-radius:48%;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#orbitar.dragging{cursor:grabbing}
+#orbitar:focus-visible{outline:2px dashed var(--accent);outline-offset:-6px}
+#universo:not([data-view="home"]) #orbitar{display:none}
+@media(max-aspect-ratio:9/10){#orbitar{inset:13% 2% 39% 2%}}
+.map-heading{grid-area:2/1/3/-1;justify-self:start;font-size:clamp(2rem,3.5vw,4rem);font-weight:590;line-height:1.08;letter-spacing:-.04em}
+#universo:not([data-view="map"]):not([data-view="arrival"]) .map-heading{display:none}
+.planet-hit{position:absolute;display:flex;align-items:center;flex-direction:column;background:none;border:0;padding:0;color:var(--text);font-weight:650;pointer-events:auto;line-height:1.15;transform:translate(-50%,0);text-shadow:0 2px 8px #060b1a;min-width:56px;justify-content:flex-end;border-radius:15px}
+.planet-hit .planet-name{font-size:clamp(.96rem,1.70vw,2.0rem);white-space:nowrap;position:relative}
+.planet-hit .where{position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:clamp(.75rem,.95vw,1rem);font-weight:650;white-space:nowrap;border-radius:30px;text-shadow:none;padding:.28em .8em;margin-top:.35em}
+.where.at{background:var(--waypoint);color:#241b13}
+.where.done{background:#122e30;color:#9de9dc}
+.where.future{color:#a7b5c9;background:transparent}
+.planet-hit:hover .planet-name,.planet-hit:focus-visible .planet-name{color:#d0eaff}
+.map-status,.storage-notice{position:absolute;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));border:1px solid #58617a;background:#10192aeb;border-radius:20px;padding:8px 16px;text-align:center;font-size:.9rem;font-weight:700;z-index:5;width:max-content;max-width:90vw}
+.map-status:empty{display:none}
+.storage-notice{font-size:.8rem}
+.viagem{position:absolute;bottom:max(6%,env(safe-area-inset-bottom));left:var(--gutter);text-shadow:0 2px 15px #080d20}
+.viagem{isolation:isolate}
+.viagem::before{content:"";position:absolute;z-index:-1;inset:-32% -20% -31% -31%;pointer-events:none;background:radial-gradient(ellipse at 34% 60%,rgba(0,0,0,.72),rgba(0,0,0,.33) 49%,transparent 75%)}
+.viagem .etapa{font-size:clamp(.95rem,1.2vw,1.25rem)}
+.viagem h1{font-size:clamp(1.8rem,3.7vw,4.1rem);font-weight:590;letter-spacing:-.04em;line-height:1.15;margin:5px 0 12px}
+.flight-progress{width:clamp(130px,17vw,220px);height:4px;border-radius:8px;background:#344452;overflow:hidden}
+.flight-progress i{display:block;background:var(--accent);height:100%;transform-origin:left;transform:scaleX(0)}
+dialog{padding:clamp(22px,3.2vw,42px);width:min(480px,92vw);max-height:min(90dvh,760px);overflow:auto;border:1px solid #526176;border-radius:26px;background:linear-gradient(145deg,#182940f9,#101b2ffb 60%);color:var(--text);box-shadow:0 24px 90px #02050ab3}
+dialog::backdrop{background:rgba(3,8,23,.60);backdrop-filter:blur(5px)}
+.dialog-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+.dialog-top .etapa{font-size:1rem}
+.dialog-actions{display:flex;align-items:center;gap:6px}
+.icon-button{width:44px;height:44px;border:1px solid #77869a7a;border-radius:50%;background:#0c192c;color:var(--text);flex:none}
+.icon-button svg{width:20px;height:20px}
+dialog h2{font-size:clamp(1.45rem,2.1vw,2rem);font-weight:620;line-height:1.24;letter-spacing:-.025em}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:22px 0 0}
+.answer{border:1px solid #67788e;color:var(--text);background:#1e3047;border-radius:14px;min-height:55px;font-size:1.33rem;font-weight:650}
+.answer:enabled:hover{background:#2c425d;border-color:#a7c1d5}
+.answer.wrong{border-color:#ffb49c;background:#4c3036}
+.answer.right{border-color:#87efdc;background:#1c4b49}
+.feedback{font-weight:700;line-height:1.4;font-size:1rem}
+.feedback:not(:empty){margin-top:16px}
+.feedback[data-kind="right"]{color:#a0eedf}
+.feedback[data-kind="wrong"]{color:#ffcfb7}
+.quiz-next{font-size:1rem;min-height:44px;margin-top:18px}
+noscript{position:absolute;inset:40% 15% auto;background:#14243a;color:white;padding:20px}
+@media(max-aspect-ratio:9/10){
+  :root{--gutter:clamp(18px,6.3vw,36px)}
+  header{top:max(env(safe-area-inset-top),19px)}
+  .home{top:auto;transform:none;bottom:max(6.1%,calc(var(--margem-rodape) + 60px));width:calc(100% - var(--gutter)*2);max-width:none}
+  .home h1{font-size:clamp(3rem,min(13vw,7.8dvh),5.6rem);margin:12px 0 clamp(17px,2.6dvh,28px)}
+  .home.long h1{font-size:clamp(2.25rem,min(10.6vw,6.5dvh),4.7rem)}
+  #title-prefix{font-size:clamp(1.2rem,4.5vw,1.7rem)}
+  .outline{min-height:40px;padding:.42em .8em;font-size:.88rem}
+  .primary{font-size:1rem;padding:.70em 1em}
+  .map-heading{font-size:clamp(1.65rem,7vw,3rem)}
+  .planet-hit .planet-name{font-size:clamp(.91rem,3.9vw,1.24rem)}
+  .planet-hit .where{font-size:.74rem}
+}
+@media(max-height:520px) and (min-aspect-ratio:9/10){
+  header{top:max(env(safe-area-inset-top),11px)}.marca{width:clamp(48px,6.5vw,66px)}.outline{min-height:35px;font-size:.82rem}
+  .home h1,.home.long h1{font-size:clamp(2.1rem,9.2vh,3rem);margin:8px 0 15px}.etapa{font-size:.9rem}
+  #title-prefix{font-size:1.15rem}
+  .primary{font-size:.95rem;min-height:44px}
+  .map-heading{font-size:1.45rem}.planet-hit .planet-name{font-size:.86rem}.planet-hit .where{font-size:.67rem}
+  dialog{max-height:94dvh}.dialog-top{margin-bottom:4px}.answers{margin-top:10px}
+}
+@media(max-width:350px) and (max-aspect-ratio:9/10){.map-heading{font-size:1.4rem}.primary{font-size:.96rem}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}.primary,.primary:hover,.primary:active{transition:none;transform:none}}
+
+.planet-hit{min-width:0;min-height:0;transform:translate(-50%,-50%);border-radius:50%}
+#destinos{position:absolute;inset:0;z-index:1;pointer-events:none}
+.planet-leader{position:absolute;left:50%;top:50%;height:1px;transform-origin:0 50%;background:#a7b8c48a;pointer-events:none}
+.planet-hit .planet-name{z-index:1}
+.planet-hit .planet-name{position:absolute;left:50%;top:50%;transform:translate(calc(-50% + var(--lx,0px)),var(--ly,20px));font-size:clamp(.86rem,1.38vw,1.38rem);text-shadow:0 1px 3px #000,0 2px 9px #000;background:#040609ba;border-radius:.48em;padding:.12em .42em;white-space:nowrap}
+.planet-hit .where{margin-top:2px;font-size:clamp(.66rem,.80vw,.86rem)}
+#sun-name{position:absolute;transform:translateX(-50%);color:#ffe4a4;font-size:clamp(.8rem,1.07vw,1.13rem);font-weight:850;text-shadow:0 1px 5px #431b05,0 1px 3px #000;letter-spacing:.02em}
+.map-status{pointer-events:none}
+@media(max-aspect-ratio:9/10){.planet-hit .planet-name{font-size:clamp(.75rem,3.45vw,1.05rem)}.planet-hit .where{font-size:.64rem;padding:.2em .52em}}

@@ -1,0 +1,22 @@
+/* Draw the circle, draw the mark, then breathe outward twice. */
+#answer-result{--result-color:#30c45f;position:fixed;inset:0;z-index:20;display:grid;place-items:center;pointer-events:none;background:#132b4514;border:0;box-shadow:none;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);animation:result-enter .18s ease both}
+#answer-result[hidden]{display:none}
+#answer-result[data-kind="wrong"]{--result-color:#df6870}
+#answer-result.is-leaving{animation:result-leave .16s ease both}
+.result-symbol{position:relative;display:grid;place-items:center;width:248px;height:248px;color:var(--result-color)}
+.result-symbol::before,.result-symbol::after{content:"";position:absolute;inset:37px;border:2px solid currentColor;border-radius:50%;opacity:0;animation:result-wave 1.05s cubic-bezier(.18,.62,.3,1) .64s both}
+.result-symbol::after{animation-delay:1.95s}
+.result-symbol svg{position:relative;width:198px;height:198px;overflow:visible;fill:none;stroke:currentColor;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;animation:result-pulse 2s ease-in-out .55s both}
+.result-circle{stroke-dasharray:1;stroke-dashoffset:1;transform:rotate(-90deg);transform-origin:80px 80px;animation:result-draw .42s cubic-bezier(.4,0,.25,1) .05s forwards}
+.result-fill{stroke:none;fill:currentColor;transform-origin:80px 80px;transform:scale(0);animation:result-fill .24s cubic-bezier(.2,.8,.3,1) .37s forwards}
+.result-mark{stroke:#fff;stroke-dasharray:1;stroke-dashoffset:1;animation:result-draw .32s cubic-bezier(.3,0,.2,1) .59s forwards}
+.result-cross-b{animation-delay:.73s}
+#answer-result[data-kind="right"] .result-cross,#answer-result[data-kind="wrong"] .result-check{display:none}
+@keyframes result-draw{to{stroke-dashoffset:0}}
+@keyframes result-fill{to{transform:scale(1)}}
+@keyframes result-pulse{0%,29%,52%,90%,100%{transform:scale(1)}12%{transform:scale(1.085)}22%{transform:scale(.985)}70%{transform:scale(1.075)}82%{transform:scale(.99)}}
+@keyframes result-wave{0%{transform:scale(.9);opacity:0}14%{opacity:.72}100%{transform:scale(1.44);opacity:0}}
+@keyframes result-enter{from{opacity:0}to{opacity:1}}
+@keyframes result-leave{to{opacity:0}}
+@media(max-height:480px){.result-symbol{width:172px;height:172px}.result-symbol svg{width:134px;height:134px}.result-symbol::before,.result-symbol::after{inset:28px}}
+@media(prefers-reduced-motion:reduce){#answer-result,#answer-result.is-leaving,.result-symbol svg,.result-circle,.result-fill,.result-mark{animation:none}.result-fill{transform:scale(1)}.result-circle,.result-mark{stroke-dashoffset:0}.result-symbol::before,.result-symbol::after{display:none}}

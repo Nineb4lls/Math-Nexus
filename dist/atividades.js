@@ -1,0 +1,54 @@
+"use strict";
+
+// Presentation metadata only. Questions, answers and saved progress remain in
+// WORLDS and jogo.js; the diagrams never calculate or reveal the answer.
+const ACTIVITY_CONTENT={
+  soma:{title:"Números até 9 999",items:PLANET_ONE_QUESTIONS.map(q=>({unit:"",kind:"numeracy",lesson:q.art,story:q.story,prompt:q.question,questionId:q.id,alt:q.art.alt}))},
+  subtracao:{title:"Subtração",items:[
+    {unit:"unidades",kind:"battery",groups:[{label:"63 unidades",detail:"energia inicial"},{label:"28 unidades",detail:"energia utilizada"}]},
+    {unit:"amostras",kind:"bins",groups:[{count:90,color:"blue",label:"90 amostras",detail:"ao todo"},{count:34,color:"blue",label:"34 amostras",detail:"enviadas para análise"}]},
+    {unit:"km",kind:"route",groups:[{label:"120 km",detail:"trajeto completo"},{label:"47 km",detail:"já percorridos"}]}
+  ]},
+  multiplicacao:{title:"Multiplicação",items:[
+    {unit:"cristais",kind:"bins",groups:Array.from({length:4},(_,i)=>({count:6,label:"6 cristais",detail:"caixa "+(i+1)}))},
+    {unit:"fotos",kind:"orbits",groups:[{label:"3 voltas",detail:"ao redor do planeta"},{label:"7 fotos",detail:"em cada volta"}]},
+    {unit:"sensores",kind:"matrix",groups:[{label:"5 fileiras",detail:"de sensores"},{label:"8 sensores",detail:"em cada fileira"}]}
+  ]},
+  divisao:{title:"Divisão",items:[
+    {unit:"sondas por rota",kind:"divide",prop:"routes",groups:[{count:24,label:"24 sondas",detail:"para distribuir"},{count:4,label:"4 rotas",detail:"com a mesma quantidade"}]},
+    {unit:"amostras por caixa",kind:"divide",prop:"boxes",groups:[{count:35,label:"35 amostras",detail:"para guardar"},{count:5,label:"5 caixas",detail:"com a mesma quantidade"}]},
+    {unit:"minutos por setor",kind:"sectors",groups:[{label:"32 minutos",detail:"de observação"},{label:"8 setores",detail:"com o mesmo tempo"}]}
+  ]},
+  nucleo:{title:"Desafio final",items:[
+    {unit:"cristais",kind:"bins",groups:[{count:8,label:"8 cristais",detail:"caixa 1"},{count:8,label:"8 cristais",detail:"caixa 2"},{count:8,label:"8 cristais",detail:"caixa 3"},{count:6,color:"blue",label:"6 cristais",detail:"encontrados depois"}]},
+    {unit:"sensores por sonda",kind:"probes",groups:[{label:"48 sensores",detail:"12 ficam na nave"},{label:"6 sondas",detail:"recebem os demais igualmente"}]},
+    {unit:"km",kind:"laps",groups:[{label:"4 voltas de 9 km",detail:"ao redor do planeta"},{label:"Mais 15 km",detail:"no trecho final"}]}
+  ]}
+};
+
+// Keep a number's thousands together when a sentence wraps on a narrow screen.
+const activityText=value=>String(value).replace(/(\d) (?=\d{3}\b)/g,"$1\u00a0");
+class ActivityPresentation{
+  show(world,step){
+    const content=ACTIVITY_CONTENT[world.id],art=content.items[step],q=world.perguntas[step];
+    document.getElementById("activity-title").textContent=activityText(content.title);
+    document.getElementById("activity-breadcrumb").textContent="· Etapa 1 · "+world.nome;
+    const divider=q[0].lastIndexOf(". ");
+    document.getElementById("activity-story").textContent=activityText(art.story??(divider<0?"":q[0].slice(0,divider+1)));
+    document.getElementById("question").textContent=activityText(art.prompt??(divider<0?q[0]:q[0].slice(divider+2)));
+    document.getElementById("quiz").dataset.questionId=art.questionId??world.id+"-"+(step+1);
+    const track=document.getElementById("activity-track");
+    track.dataset.animate=String(this.lastWorld===world.id);this.lastWorld=world.id;
+    track.setAttribute("aria-valuemax",String(world.perguntas.length));
+    track.setAttribute("aria-valuenow",String(step+1));
+    track.setAttribute("aria-valuetext","Questão "+(step+1)+" de "+world.perguntas.length);
+    track.firstElementChild.style.width=((step+1)/world.perguntas.length*100)+"%";
+    document.getElementById("quiz-progress").textContent="Questão "+(step+1)+" de "+world.perguntas.length;
+    const figure=document.getElementById("activity-figure");
+    figure.setAttribute("aria-label",art.alt??art.groups.map(g=>g.label+", "+g.detail).join(". ")+".");
+    drawActivityIllustration(document.getElementById("activity-diagram"),art);
+    document.querySelector(".activity-scroll").scrollTop=0;
+    return art;
+  }
+  hide(){this.lastWorld=null;}
+}

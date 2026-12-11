@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Math Nexus · Mapa estelar</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%230c1428'/%3E%3Cellipse cx='24' cy='24' rx='19' ry='8' transform='rotate(-28 24 24)' fill='none' stroke='%23ffd575' stroke-width='3'/%3E%3Ccircle cx='38' cy='14' r='4' fill='%2371ddd1'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="oficina.css">
+  <link rel="stylesheet" href="galaxia.css">
+  <link rel="stylesheet" href="atividades.css">
+  <link rel="stylesheet" href="resultado.css">
+  <link rel="preload" href="assets/super-salto.wav" as="fetch" type="audio/wav" crossorigin>
+  <script defer src="questoes-planeta1.js"></script>
+  <script defer src="planetas.js"></script>
+  <script defer src="progresso.js"></script>
+  <script defer src="modelos.js"></script>
+  <script defer src="asteroide.js"></script>
+  <script defer src="raster.js"></script>
+  <script defer src="superficies.js"></script>
+  <script defer src="estrelas.js"></script>
+  <script defer src="sistema.js"></script>
+  <script defer src="espaco.js"></script>
+  <script defer src="som.js"></script>
+  <script defer src="hangar.js"></script>
+  <script defer src="oficina.js"></script>
+  <script defer src="galaxia-modelo.js"></script>
+  <script defer src="galaxia-render.js"></script>
+  <script defer src="galaxia-volume.js"></script>
+  <script defer src="hiperespaco.js"></script>
+  <script defer src="nave-galactica.js"></script>
+  <script defer src="galaxia.js"></script>
+  <script defer src="atividades-ilustracoes.js"></script>
+  <script defer src="atividades.js"></script>
+  <script defer src="resultado.js"></script>
+  <script defer src="jogo.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="mapa-icon" viewBox="0 0 32 32">
+      <g transform="rotate(-24 16 16)">
+        <g fill="none" stroke="currentColor" stroke-width="1.35">
+          <ellipse cx="16" cy="16" rx="13.8" ry="10.1"/>
+          <ellipse cx="16" cy="16" rx="8.1" ry="5.8"/>
+        </g>
+        <g fill="currentColor"><circle cx="16" cy="16" r="2.9"/><circle cx="22.9" cy="13" r="1.85"/><circle cx="5.4" cy="22.5" r="2.15"/></g>
+      </g>
+    </symbol>
+    <symbol id="voltar-icon" viewBox="0 0 24 24"><path d="m10 5-7 7 7 7M4 12h16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></symbol>
+    <symbol id="ir-icon" viewBox="0 0 24 24"><path d="M3 12h16m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/></symbol>
+    <symbol id="fechar-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/></symbol>
+  </svg>
+  <main id="universo" data-view="galaxy" data-sky="preto">
+    <div id="space" aria-hidden="true">
+      <canvas id="ceu"></canvas>
+      <canvas id="planetas"></canvas>
+      <canvas id="alternativo" hidden></canvas>
+      <canvas id="frente"></canvas>
+    </div>
+    <header>
+      <img class="marca" src="assets/math-nexus.webp" width="1192" height="290" alt="Math Nexus" draggable="false">
+      <div class="titulos-galacticos">
+        <h1 id="galaxia-titulo" tabindex="-1">Mapa galáctico</h1>
+        <p>Selecione um sistema solar.</p>
+      </div>
+      <button id="nav" type="button" class="outline"><svg aria-hidden="true"><use id="nav-icon" href="#mapa-icon"></use></svg><span id="nav-text">Sistema solar</span></button>
+      <button id="som" type="button" class="icon-button" aria-label="Som do jogo" aria-pressed="false" title="Ativar som">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3z"/>
+          <path class="som-ondas" d="M15.4 8.7a4.8 4.8 0 0 1 0 6.6m2.7-9.4a8.6 8.6 0 0 1 0 12.2"/>
+          <path class="som-mudo" d="m16 10 4 4m0-4-4 4"/>
+        </svg>
+      </button>
+      <h1 class="map-heading" id="mapa-title" tabindex="-1">Sistema solar</h1>
+    </header>
+    <section id="galaxia" aria-labelledby="galaxia-titulo">
+      <canvas id="estrelas-galacticas" aria-hidden="true"></canvas>
+      <div class="galaxia-espiral" aria-hidden="true"></div>
+      <canvas id="salto-estrelas" aria-hidden="true" hidden></canvas>
+      <div class="trajeto-nave" aria-hidden="true">
+        <div class="nave-galactica">
+          <canvas id="nave-galactica-gl"></canvas><canvas id="nave-galactica-software" hidden></canvas>
+        </div>
+      </div>
+      <nav id="sistemas-galacticos" aria-label="Sistemas solares da galáxia"></nav>
+      <div class="leitura-galactica" role="status" aria-live="polite" aria-atomic="true">
+        <p id="leitura-titulo"></p>
+        <p id="leitura-detalhe"></p>
+        <span id="leitura-progresso" aria-hidden="true"></span>
+      </div>
+    </section>
+    <section id="home" class="home" aria-labelledby="world-title" hidden>
+      <p class="etapa" id="etapa" hidden></p>
+      <h1 id="world-title" tabindex="-1"><span id="title-prefix">Planeta da</span> <span id="title-name">Soma</span></h1>
+      <button id="desafio" class="primary"><span id="challenge-text">Começar desafio</span></button>
+    </section>
+    <span id="ajuda-giro" hidden>Arraste com o mouse ou com um dedo. Pelo teclado, use as setas para girar e a tecla Home para restaurar a vista.</span>
+    <div id="orbitar" tabindex="0" role="group" aria-label="Girar o planeta" aria-describedby="ajuda-giro" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
+    <button id="porta-oficina" type="button" aria-label="Entrar pelo hangar" hidden></button>
+    <section id="mapa" class="mapa" aria-labelledby="mapa-title" hidden>
+      <div id="girar-sistema" tabindex="0" role="group" aria-label="Girar o sistema solar" aria-describedby="ajuda-giro" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
+      <span id="sun-name">Sol</span>
+      <nav id="destinos" aria-label="Destinos do sistema solar"></nav>
+      <p id="map-status" class="map-status" role="status"></p>
+    </section>
+    <section id="viagem" class="viagem" aria-labelledby="flight-title" hidden>
+      <p class="etapa" id="flight-mode">Em voo</p>
+      <h1 id="flight-title" tabindex="-1"></h1>
+      <div id="flight-progress" class="flight-progress" role="progressbar" aria-label="Progresso do voo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    </section>
+    <button id="voltar-galaxia" class="outline" type="button" title="Voltar ao mapa galáctico" hidden><svg aria-hidden="true"><use href="#voltar-icon"></use></svg>Galáxia</button>
+    <dialog id="oficina" aria-labelledby="oficina-titulo">
+      <div id="transito-palco">
+        <div class="oficina-viagem">
+          <p id="oficina-estado" role="status"></p>
+          <button id="oficina-pular" type="button" class="outline">Pular animação <svg aria-hidden="true"><use href="#ir-icon"></use></svg></button>
+        </div>
+      </div>
+      <section class="oficina-painel">
+        <div id="bancada">
+          <div id="modelo-oficina" aria-hidden="true"><canvas id="oficina-gl"></canvas><canvas id="oficina-2d" hidden></canvas></div>
+          <div class="oficina-cabecalho">
+            <h2 id="oficina-titulo" tabindex="-1">Oficina da nave</h2>
+          </div>
+          <p class="sr-only" id="ajuda-camera">Arraste para olhar ao redor da nave. No teclado, use as setas para mover a câmera e Home para voltar à vista inicial.</p>
+          <div id="oficina-giro" role="group" tabindex="0" aria-label="Mover a câmera da oficina" aria-describedby="ajuda-camera" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
+        </div>
+        <div class="oficina-opcoes" id="oficina-opcoes" data-category="paint" role="group" aria-label="Personalizar a nave">
+          <div class="oficina-categorias" role="group" aria-label="Categoria de personalização">
+            <button type="button" data-category="paint" aria-pressed="true" aria-controls="grupo-pintura">Pintura</button>
+            <button type="button" data-category="wings" aria-pressed="false" aria-controls="grupo-asas">Asas</button>
+            <button type="button" data-category="engine" aria-pressed="false" aria-controls="grupo-motores">Motores</button>
+          </div>
+          <fieldset id="grupo-pintura" data-part="paint"><legend>Pintura <span id="nome-pintura"></span></legend><div class="amostras" id="tintas"></div></fieldset>
+          <fieldset id="grupo-asas" data-part="wings"><legend>Asas</legend><div class="pecas" id="asas"></div></fieldset>
+          <fieldset id="grupo-motores" data-part="engine"><legend>Motores</legend><div class="pecas" id="motores"></div></fieldset>
+          <button id="oficina-salvar" type="button" class="primary">Salvar e decolar</button>
+        </div>
+      </section>
+    </dialog>
+    <dialog id="quiz" aria-labelledby="activity-title" aria-describedby="quiz-progress">
+      <div class="activity-header">
+        <div class="activity-brand">
+          <img src="assets/math-nexus.webp" width="1192" height="290" alt="" draggable="false">
+          <p><strong>Math Nexus</strong><span id="activity-breadcrumb"></span></p>
+        </div>
+        <div class="activity-actions">
+          <button id="close-quiz" type="button" class="activity-exit">Voltar ao planeta</button>
+        </div>
+      </div>
+      <div class="activity-progress">
+        <h2 id="activity-title"></h2>
+        <p id="quiz-progress"></p>
+        <div id="activity-track" role="progressbar" aria-label="Questões do planeta" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1"><i></i></div>
+      </div>
+      <div class="activity-scroll">
+        <div class="activity-content">
+          <section class="activity-problem" aria-labelledby="question">
+            <p id="activity-story"></p>
+            <figure id="activity-figure" aria-label="">
+              <div id="activity-diagram" aria-hidden="true"></div>
+            </figure>
+            <h3 id="question" tabindex="-1"></h3>
+          </section>
+          <div id="answers" class="answers" role="group" aria-labelledby="question" aria-describedby="activity-story"></div>
+        </div>
+      </div>
+      <div class="activity-footer">
+        <div id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+        <div class="activity-submit">
+          <button id="confirm-answer" type="button" class="primary" disabled>Confirmar resposta</button>
+          <button id="next" type="button" class="primary quiz-next" hidden></button>
+        </div>
+      </div>
+    <div id="answer-result" hidden aria-hidden="true">
+      <div class="result-symbol" aria-hidden="true">
+        <svg viewBox="0 0 160 160">
+          <circle class="result-circle" cx="80" cy="80" r="62" pathLength="1"/>
+          <circle class="result-fill" cx="80" cy="80" r="66"/>
+          <path class="result-mark result-check" d="m48 80 21 22 43-45" pathLength="1"/>
+          <path class="result-mark result-cross result-cross-a" d="m58 58 44 44" pathLength="1"/>
+          <path class="result-mark result-cross result-cross-b" d="m102 58-44 44" pathLength="1"/>
+        </svg>
+      </div>
+    </div>
+    </dialog>
+    <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
+    <p id="storage-notice" class="storage-notice" hidden>Seu navegador permite jogar, mas o progresso desta visita só fica disponível enquanto a página estiver aberta.</p>
+    <noscript>Ative o JavaScript para explorar os planetas do Math Nexus.</noscript>
+  </main>
+</body>
+</html>
