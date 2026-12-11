@@ -30,27 +30,29 @@ function getServices(){
   const db=getDatabase(app),auth=getAuth(app);
   services={
     auth,
-    async profile(uid){
+    async profile(uid,identity){
       // Use the verified account's existing permission to read its own enrollment.
       const reader=initializeApp({...app.options,credential:app.options.credential,
         databaseAuthVariableOverride:{uid}},'zenith-profile-'+randomUUID());
       try{
         const scoped=getDatabase(reader),profile=scoped.ref('usuarios').child(uid);
         return await zenithProfile(uid,k=>profile.child(k).get().then(s=>s.val()),
-          id=>scoped.ref('classes').child(id).child('grade').get().then(s=>s.val()));
+          id=>scoped.ref('classes').child(id).child('grade').get().then(s=>s.val()),identity);
       }finally{await deleteApp(reader);}
     },
     get:async path=>(await db.ref('math_nexus/'+path).get()).val(),
     set:(path,value)=>db.ref('math_nexus/'+path).set(value),
     async transaction(path,update){
       const ref=db.ref('math_nexus/'+path);let problem;
-      // Populate SDK cache before update: a first null callback is not proof
-      // that a session/attempt is absent on the server.
-      await ref.get();
-      const result=await ref.transaction(value=>{problem=null;try{return update(value);}catch(error){problem=error;return;}},undefined,false);
-      if(problem)throw problem;
-      if(!result.committed)throw new ApiError(409,'Atualização não confirmada. Tente novamente.');
-      return result.snapshot.val();
+      // Keep the current snapshot in the RTDB cache until the transaction ends.
+      let listener;
+      try{
+        await new Promise((resolve,reject)=>{listener=ref.on('value',()=>resolve(),reject);});
+        const result=await ref.transaction(value=>{problem=null;try{return update(value);}catch(error){problem=error;return;}},undefined,false);
+        if(problem)throw problem;
+        if(!result.committed)throw new ApiError(409,'Atualização não confirmada. Tente novamente.');
+        return result.snapshot.val();
+      }finally{if(listener)ref.off('value',listener);}
     }
   };
   return services;

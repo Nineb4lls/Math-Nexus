@@ -8,7 +8,11 @@ function classIds(value){
   return id && !/[.#$\[\]/\x00-\x1f\x7f]/.test(id)?[id]:[];
 }
 
-async function zenithProfile(uid,readField,readGrade){
+async function zenithProfile(uid,readField,readGrade,identity={}){
+  // The portal also recognizes its designated administrator by email.
+  // Only use Firebase's verified identity for this exception.
+  if(identity.emailVerified===true && identity.email?.toLowerCase()==='gabrielbatista.cunha2006@gmail.com')
+    return {uid,role:'admin',classId:null};
   const role=await readField('role');
   if(role==='admin')return {uid,role,classId:null};
   if(role==='student'||role==='teacher'){

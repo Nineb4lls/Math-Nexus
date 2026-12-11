@@ -35,7 +35,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         requireValue(bearer&&bearer.length<8192&&opaque(body.challenge),400,'Autorização inválida.');
         let claims;try{claims=await services.auth.verifyIdToken(bearer,true);}catch{throw new ApiError(401,'Entre novamente pelo Nexus.');}
         requireValue(key(claims.uid),403,'Conta incompatível.');
-        await services.profile(claims.uid);
+        await services.profile(claims.uid,{email:claims.email,emailVerified:claims.email_verified});
         const time=now();
         await services.transaction('security/launchLimits/'+claims.uid,current=>{
           const limit=current&&time-current.start<60000?current:{start:time,count:0};
@@ -50,9 +50,10 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           requireValue(current&&!current.used&&current.expiresAt>now()&&equal(current.challenge,challenge(body.verifier)),401,'Link expirado ou inválido. Abra o Math pelo Nexus.');
           return {...current,used:true};
         });
-        const student=await services.profile(grant.uid),time=now(),secret=token(),csrfToken=token();
+        const time=now(),secret=token(),csrfToken=token();
         const user=await services.auth.getUser(grant.uid);
         requireValue(!user.disabled&&(!user.tokensValidAfterTime||Date.parse(user.tokensValidAfterTime)<=grant.authTime),401,'Conta indisponível.');
+        const student=await services.profile(grant.uid,user);
         const embedded=body.embedded===true;
         await services.set('security/sessions/'+hash(secret),{uid:grant.uid,csrfToken,embedded,createdAt:time,expiresAt:time+8*3600000});
         if(embedded){send(200,{student,csrfToken,frameToken:secret});return;}
@@ -66,7 +67,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       requireValue(session&&session.expiresAt>now()&&(session.embedded===true)===Boolean(bearer),401,'Entre novamente pelo Nexus.');
       const user=await services.auth.getUser(session.uid);
       requireValue(!user.disabled&&(!user.tokensValidAfterTime||Date.parse(user.tokensValidAfterTime)<=session.createdAt),401,'Entre novamente pelo Nexus.');
-      const student=await services.profile(session.uid);
+      const student=await services.profile(session.uid,user);
       if(req.method==='POST')requireValue(equal(req.headers['x-math-csrf'],session.csrfToken),403,'Sessão inválida. Reabra o Math.');
       if(route==='/api/math/session'){send(200,{student,csrfToken:session.csrfToken});return;}
       if(route==='/api/math/logout'){
