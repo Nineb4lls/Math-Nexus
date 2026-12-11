@@ -27,7 +27,7 @@ test('landing stays outside every planet and keeps a proportional hull in portra
       result.push({w,h,i,minimum,maxStep,scale:end.size/body.r,screenRatio:2.5*end.size*p.k/(2*sphere.r),thrust:end.thrust});
     }return result;
   })()`,ctx);
-  for(const p of paths){assert.ok(p.minimum>1,JSON.stringify(p));assert.ok(p.maxStep/(4.65/300)<5,JSON.stringify(p));assert.ok(Math.abs(p.scale-.115)<1e-9);assert.ok(p.screenRatio>.08&&p.screenRatio<.18,JSON.stringify(p));assert.equal(p.thrust,0);}
+  for(const p of paths){assert.ok(p.minimum>1,JSON.stringify(p));assert.ok(p.maxStep/(5.4/300)<5,JSON.stringify(p));assert.ok(Math.abs(p.scale-.115)<1e-9);assert.ok(p.screenRatio>.08&&p.screenRatio<.18,JSON.stringify(p));assert.equal(p.thrust,0);}
 });
 test('touchdown callback runs once, only after landing, and reduced motion skips the wait',()=>{
   const ctx=setup();
@@ -58,4 +58,9 @@ test('flag geometry waves while the mast and surface anchor stay fixed',()=>{
     return {samePole:Array.from(a.vertices.slice(0,18*12)).every((v,i)=>v===b.vertices[i]),moving:Array.from(a.vertices).some((v,i)=>v!==b.vertices[i]),finite:Array.from(b.vertices).every(Number.isFinite),radius:Math.hypot(...rotated),moved:Math.hypot(...rotated.map((v,i)=>v-n[i]))};
   })()`,ctx);
   assert.equal(result.samePole,true);assert.equal(result.moving,true);assert.equal(result.finite,true);assert.ok(Math.abs(result.radius-1)<1e-9);assert.ok(result.moved>.5);
+});
+
+test('touchdown suspension compresses then settles with planted feet',()=>{
+const ctx=setup();const r=vm.runInContext(`(()=>{const body={x:0,y:0,z:0,r:1},l={offset:[-1,-2,-1],rotation:IDENTITY3,size:.205};return [4.3,4.5,5.4].map(t=>{const p=lessonLandingPose({...l,t},body);return {compression:p.suspension,foot:Math.hypot(p.pos.x,p.pos.y,p.pos.z)-p.size*(.64-p.suspension)};});})()`,ctx);
+assert.equal(r[0].compression,0);assert.ok(r[1].compression>r[2].compression);assert.ok(r[2].compression>0);for(const p of r)assert.ok(Math.abs(p.foot-1)<1e-8);
 });

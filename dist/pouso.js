@@ -1,11 +1,13 @@
 "use strict";
-const LESSON_LANDING_SECONDS=4.65;
+const LESSON_LANDING_SECONDS=5.4;
 function lessonLandingPose(landing,body){
   const normal=unit([-.18,-.94,-.29]),size=body.r*.115;
-  const end=normal.map(v=>v*(body.r*(1+(landing.surface||0))+size*.94));
+  const end=normal.map(v=>v*(body.r*(1+(landing.surface||0))+size*.64));
   const hover=end.map((v,i)=>v+normal[i]*body.r*.30);
   const lifted=hover.map((v,i)=>v+normal[i]*body.r*.17);
   const t=landing.t,start=landing.offset;
+  const impact=Math.max(0,t-4.3);
+  const suspension=t<4.3?0:.045*(1-Math.exp(-impact*9))+.065*Math.exp(-impact*5)*Math.pow(Math.sin(impact*8),2);
   let offset;
   if(t<1.65){
     const u=smootherstep(t/1.65),v=1-u;
@@ -19,9 +21,14 @@ function lessonLandingPose(landing,body){
   }
   const up=[normal[0],-normal[1],-normal[2]],forward=unit([1-up[0]*up[0],-up[0]*up[1],-up[0]*up[2]]);
   const align=smootherstep(t/1.65);
+  // Gentle lateral corrections fade out before the feet touch the surface.
+  const flight=Math.sin(Math.PI*limit((t-1.1)/3.2,0,1));
+  const sway=.025*flight*Math.sin((t-1.1)*3.3);
+  offset=offset.map((v,i)=>v+forward[i]*body.r*sway-normal[i]*size*suspension);
+  const attitude=mul3([...forward,...up,...vcross(forward,up)],mul3(rotZ(.065*flight*Math.sin((t-1.1)*3.3)),rotX(.035*flight*Math.sin((t-1.1)*2.4))));
   return {pos:{x:body.x+offset[0],y:body.y+offset[1],z:body.z+offset[2]},
-    rotation:blendRotation(landing.rotation,[...forward,...up,...vcross(forward,up)],align),
-    size:mix(landing.size,size,align),gear:smootherstep((t-1.65)/.85),thrust:.16*(1-smootherstep(t/2.1))};
+    rotation:blendRotation(landing.rotation,attitude,align),
+    size:mix(landing.size,size,align),suspension,gear:smootherstep((t-1.65)/.85),thrust:.16*(1-smootherstep(t/2.1))};
 }
 
 function planetScreenSphere(scene,body,cam){

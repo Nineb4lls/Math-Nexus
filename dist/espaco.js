@@ -479,7 +479,7 @@ class StarJourney {
     const landing=this.lessonLanding||this.lessonDocked;
     if(landing){
       const pose=lessonLandingPose(landing,this.worlds[this.active]),pos=pose.pos;
-      this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],pose.size,pose.rotation,pose.thrust,this.lightAt(pos),still,0,pose.gear);
+      this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],pose.size,pose.rotation,pose.thrust,this.lightAt(pos),still,0,pose.gear,pose.suspension);
       this.lastShip=pose;return null;
     }
     const f=this.flight,p=f?f.percent:0;

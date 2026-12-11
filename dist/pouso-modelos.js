@@ -8,17 +8,17 @@ function landingRod(mesh,a,b,r,paint){
   },paint,{wrap:true});
 }
 const landingGearFrames=new Map();
-function landingGearGeometry(amount){
-  const step=Math.round(limit(amount,0,1)*40);if(landingGearFrames.has(step))return landingGearFrames.get(step);
-  const u=step/40,mesh=new MeshBuilder();
+function landingGearGeometry(amount,compression=0){
+  const deployment=Math.round(limit(amount,0,1)*40),squash=Math.round(limit(compression,0,.12)*200),step=deployment*32+squash;if(landingGearFrames.has(step))return landingGearFrames.get(step);
+  const u=deployment/40,c=squash/200,mesh=new MeshBuilder();
   for(const [x,z] of [[.67,0],[-.65,-.38],[-.65,.38]]){
-    const side=z===0?0:Math.sign(z),hip=[x,-.19,z],knee=[x+(.08*(x>0?1:-1))*u,-.23-.36*u,z+side*.17*u];
-    const foot=[x+(.13*(x>0?1:-1))*u,-.25-.69*u,z+side*.27*u];
-    landingRod(mesh,hip,knee,.047,[.19,.24,.28,.55]);landingRod(mesh,knee,foot,.027,[.68,.73,.75,.72]);
+    const side=z===0?0:Math.sign(z),hip=[x,-.19,z],knee=[x+(.08*(x>0?1:-1))*u,-.23-.20*u+c*.5,z+side*.10*u];
+    const foot=[x+(.13*(x>0?1:-1))*u,-.25-.39*u+c,z+side*.18*u];
+    landingRod(mesh,hip,knee,.035,[.19,.24,.28,.55]);landingRod(mesh,knee,foot,.022,[.68,.73,.75,.72]);
     mesh.grid(6,10,(row,col)=>{
       const phi=-Math.PI/2+row*Math.PI/6,theta=col*TAU/10;
       const n=[Math.cos(phi)*Math.cos(theta),Math.sin(phi),Math.cos(phi)*Math.sin(theta)];
-      const point=[foot[0]+.17*n[0],foot[1]+.035*n[1],foot[2]+.12*n[2]];point.normal=unit([n[0]/.17,n[1]/.035,n[2]/.12]);return point;
+      const point=[foot[0]+.115*n[0],foot[1]+.035*n[1],foot[2]+.085*n[2]];point.normal=unit([n[0]/.115,n[1]/.035,n[2]/.085]);return point;
     },[.16,.20,.23,.32],{wrap:true,flip:true});
   }
   const result=mesh.finish();landingGearFrames.set(step,result);return result;

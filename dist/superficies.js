@@ -306,12 +306,12 @@ class OrbitRenderer {
     if(!world.airless)this.transparent.push({...base,kind:MATERIAL.air,mesh:this.atmosphere,orientation});
     if(world.rings)this.transparent.push({...base,kind:MATERIAL.ring,mesh:this.rings,orientation:ringRotation});
   }
-  shuttle(center,size,orientation,thrust,light,still=false,heat=0,gear=0){
+  shuttle(center,size,orientation,thrust,light,still=false,heat=0,gear=0,suspension=0){
     const cmd={center,size,orientation,thrust,shuttle:true,i:0,alpha:1,tint:[.4,.8,1],ringAxis:[0,1,0],light};
     const model=(this.ready||still)&&size*this.focal/Math.max(.11,-center[2])>32?this.ship:this.distantShip;
     // The hull draw uses this channel for the emissive nozzle faces, the jet draw for exhaust length.
     this.solid.push({...cmd,thrust:heat,kind:MATERIAL.ship,mesh:model.hull});
-    if(gear>0)this.solid.push({...cmd,thrust:0,kind:MATERIAL.ship,mesh:landingGearGeometry(gear)});
+    if(gear>0)this.solid.push({...cmd,thrust:0,kind:MATERIAL.ship,mesh:landingGearGeometry(gear,suspension)});
     if(thrust>0)this.transparent.push({...cmd,kind:MATERIAL.jet,mesh:model.exhaust});
   }
   paintedModel(mesh,center,orientation,light,size=1,shade=1){
