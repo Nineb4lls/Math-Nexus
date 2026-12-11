@@ -28,8 +28,8 @@
   gap: clamp(8px, 1.35vh, 16px) 0;
   align-items: start;
 }
-#universo[data-view="galaxy"] .marca { grid-area: 1 / 2; justify-self: end; width: clamp(160px, 14vw, 264px); aspect-ratio: auto; object-fit: contain; }
-#universo[data-view="galaxy"] #som { grid-area: 1 / 1; justify-self: start; color: #dce2ef; background: #0b102062; }
+#universo[data-view="galaxy"] .marca { grid-area: 1 / 1; justify-self: start; width: clamp(160px, 14vw, 264px); aspect-ratio: auto; object-fit: contain; }
+#universo[data-view="galaxy"] #som { grid-area: 1 / 2; justify-self: end; color: #dce2ef; background: #0b102062; }
 .titulos-galacticos { grid-area: 2 / 2; text-align: right; text-shadow: 0 2px 16px #02030b; }
 #galaxia-titulo {
   color: #f4f4ff;
