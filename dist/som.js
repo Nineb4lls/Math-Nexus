@@ -226,7 +226,9 @@ class JourneyAudio {
     this.enabled=true;this.pageAway=false;this.started=false;
     this.loading=new Set();
     this.Context=window.AudioContext||window.webkitAudioContext;
-    try{this.enabled=localStorage.getItem("math-nexus-som")!=="off";}catch{}
+    const uid=globalThis.MathNexusConnection?.session?.student?.uid;
+    this.preferenceKey=uid?"math-nexus-som."+uid:"math-nexus-som";
+    try{this.enabled=localStorage.getItem(this.preferenceKey)!=="off";}catch{}
     if(!this.Context){button.hidden=true;return;}
     this.showState();
     const gesture=event=>{
@@ -240,7 +242,7 @@ class JourneyAudio {
     },true);
     button.addEventListener("click",()=>{
       this.enabled=!(this.enabled&&this.ctx?.state==="running");
-      try{localStorage.setItem("math-nexus-som",this.enabled?"on":"off");}catch{}
+    try{localStorage.setItem(this.preferenceKey,this.enabled?"on":"off");}catch{}
       if(this.enabled)this.play();else this.pause();
       this.showState();
     });

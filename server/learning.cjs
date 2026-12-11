@@ -52,7 +52,7 @@ function submitAnswer(record,body,now=Date.now()){
   return record;
 }
 function publicJourney(record){
-  return {planets:Object.fromEntries(PLANETS.map(id=>{
+  return {outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
       id:a.id,number:a.number,title:a.title,

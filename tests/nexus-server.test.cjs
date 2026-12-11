@@ -92,6 +92,34 @@ test('launch throttles by authenticated user and database failures return no int
   assert.equal((await s.request('/launch',body,h)).statusCode,429);
 });
 
+test('ship and lesson survive reopening and stay isolated across user switches without a database bank',async()=>{
+  const s=setup();
+  async function headers(uid){const login=await s.login(uid);return {cookie:login.cookie,'x-math-csrf':login.csrf};}
+  const a=await headers('alice'),outfit={paint:'menta',wings:'arco',engine:'central'};
+  assert.equal((await s.request('/outfit',outfit,a)).statusCode,200);
+  const start=await s.request('/attempts',{planetId:'soma',retry:false},a);
+  assert.equal(start.statusCode,200);
+  const attempt=start.body.planets.soma.attempt,q=attempt.questions[0];
+  const answer=await s.request('/answers',{planetId:'soma',attemptId:attempt.id,questionId:q.id,choiceId:q.choices[0].id,requestId:attempt.id+':'+q.id,activeMs:50},a);
+  assert.equal(answer.statusCode,200);
+  const b=(await s.request('/journey',undefined,await headers('bob'))).body;
+  assert.equal(b.outfit,null);assert.equal(b.planets.soma.attempt,null);
+  const again=(await s.request('/journey',undefined,await headers('alice'))).body;
+  assert.deepEqual(again.outfit,outfit);
+  assert.equal(again.planets.soma.attempt.id,attempt.id);
+  assert.equal(again.planets.soma.attempt.responses[0].questionId,q.id);
+});
+
+test('every bundled planet supplies ten playable variants at each of fifteen positions',()=>{
+  const {builtInBank}=require('../server/planet-banks.cjs');
+  for(const planet of require('../server/learning.cjs').PLANETS){
+    for(const group of validateBank(builtInBank(planet))){
+      assert.equal(new Set(group.map(q=>q.prompt)).size,10);
+      for(const q of group)assert.equal(new Set(q.choices.map(c=>c.text)).size,4);
+    }
+  }
+});
+
 test('embedded journey uses a memory token without cookies, resumes and preserves progress',async()=>{
   const s=setup();s.data.set('banks/soma',bank());
   async function open(){

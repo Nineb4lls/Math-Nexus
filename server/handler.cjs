@@ -1,6 +1,7 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {ApiError,requireValue,key,startAttempt,submitAnswer,publicJourney}=require('./learning.cjs');
+const {PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,publicJourney}=require('./learning.cjs');
+const {builtInBank}=require('./planet-banks.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
 const COOKIE='__Host-math_session';
 const token=()=>randomBytes(32).toString('base64url');
@@ -18,6 +19,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
     try{
       if(req.method==='OPTIONS'){requireValue(launch&&incoming===PORTAL,403,'Origem não permitida.');res.statusCode=204;res.end();return;}
       const methods={'/api/math/launch':'POST','/api/math/session/exchange':'POST','/api/math/session':'GET','/api/math/journey':'GET','/api/math/attempts':'POST','/api/math/answers':'POST','/api/math/logout':'POST'};
+      methods['/api/math/outfit']='POST';
       requireValue(methods[route],404,'Rota não encontrada.');requireValue(req.method===methods[route],405,'Método não permitido.');
       if(req.method==='POST')requireValue(incoming===(launch?PORTAL:origin),403,'Origem não permitida.');
       else requireValue(!incoming||incoming===origin,403,'Origem não permitida.');
@@ -76,11 +78,20 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         send(200,{ok:true});return;
       }
       const path='students/'+session.uid;
+      if(route==='/api/math/outfit'){
+        const {paint,wings,engine}=body;
+        requireValue(['solar','azul','menta','violeta','coral','grafite'].includes(paint)&&
+          ['delta','flecha','arco'].includes(wings)&&['duplo','central','triplo'].includes(engine),400,'Personalização inválida.');
+        const outfit={paint,wings,engine};
+        await services.transaction(path,current=>({...current,outfit}));
+        send(200,{outfit});return;
+      }
       if(route==='/api/math/journey'){send(200,publicJourney(await services.get(path)));return;}
       let updated;
       if(route==='/api/math/attempts'){
         requireValue(key(body.planetId)&&typeof body.retry==='boolean',400,'Tentativa inválida.');
-        const bank=await services.get('banks/'+body.planetId);
+        requireValue(PLANETS.includes(body.planetId),400,'Planeta inválido.');
+        const bank=await services.get('banks/'+body.planetId)??builtInBank(body.planetId);
         updated=await services.transaction(path,current=>{
           const record=startAttempt(current,body.planetId,bank,body,now());
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;

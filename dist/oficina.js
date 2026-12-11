@@ -3,6 +3,7 @@
 const OUTFIT_KEY="math-nexus.espacial.nave.v1";
 
 function equippedOutfit(){
+  if(globalThis.MathNexusConnection)return shipOutfit(globalThis.MathNexusConnection.journey?.outfit);
   try{
     const saved=JSON.parse(localStorage.getItem(OUTFIT_KEY));
     return shipOutfit(saved?.v===1?saved.outfit:null);
@@ -83,7 +84,7 @@ class ShipWorkshop {
         }
         label.append(input,card);boxes[part].append(label);
         input.addEventListener("change",()=>{
-          if(this.phase!=="edit"||!input.checked)return;
+          if(this.phase!=="edit"||this.saving||!input.checked)return;
           this.draft[part]=item.id;this.syncControls();
           this.renderer.setShuttle(this.draft);this.preview();
         });
@@ -203,13 +204,27 @@ class ShipWorkshop {
       this.announce(this.saved?"Nave personalizada. Você está na órbita da oficina.":"Você está na órbita da oficina.");
     }
   }
-  depart(save){
-    if(this.phase!=="edit")return;
+  async depart(save){
+    if(this.phase!=="edit"||this.saving)return;
+    const connection=globalThis.MathNexusConnection;
+    if(save&&connection){
+      const button=byId("oficina-salvar");
+      this.saving=true;button.disabled=true;button.textContent="Salvando…";
+      try{
+        const result=await connection.request('/outfit',{...this.draft});
+        connection.journey.outfit=result.outfit;
+      }catch(error){
+        byId("oficina-erro").textContent=error.message;this.syncControls();return;
+      }finally{
+        this.saving=false;button.disabled=false;button.textContent="Salvar e decolar";
+      }
+    }
+    byId("oficina-erro").textContent="";
     this.stopCamera();
     this.saved=save;
     if(save){
       this.equipped={...this.draft};
-      try{localStorage.setItem(OUTFIT_KEY,JSON.stringify({v:1,outfit:this.equipped}));}catch{this.storageIssue();}
+      if(!connection)try{localStorage.setItem(OUTFIT_KEY,JSON.stringify({v:1,outfit:this.equipped}));}catch{this.storageIssue();}
       this.scene.planets.setShuttle(this.equipped);
     }
     this.renderer.setShuttle(this.equipped);
