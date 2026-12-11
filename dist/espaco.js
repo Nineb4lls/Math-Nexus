@@ -556,16 +556,14 @@ class StarJourney {
   stationPose(cam=this.camera){return asteroidPose(this,cam);}
   placePlanetTarget(cam){
     const zone=document.getElementById("orbitar");
-    if(this.active===WORKSHOP_INDEX){
-      for(const name of ["left","top","width","height"])zone.style.removeProperty(name);
-      return;
-    }
+    const workshop=this.active===WORKSHOP_INDEX;
+    zone.hidden=workshop&&Boolean(this.workshopPhase);
     if(this.mode!=="home")return;
     const world=this.worlds[this.active],p=this.project(world,cam);
     if(!p||p.depth<=world.r)return;
     const perspective=1-world.r*world.r/(p.depth*p.depth);
     const x=this.w/2+(p.x-this.w/2)/perspective,y=this.h/2+(p.y-this.h/2)/perspective;
-    const radius=world.r*p.k/Math.sqrt(perspective)*(DESTINATIONS[this.active].rings?1.75:1.025);
+    const radius=world.r*p.k/Math.sqrt(perspective)*(workshop?1.10:DESTINATIONS[this.active].rings?1.75:1.025);
     zone.style.left=x.toFixed(1)+"px";zone.style.top=y.toFixed(1)+"px";
     zone.style.width=zone.style.height=Math.max(44,2*radius).toFixed(1)+"px";
   }

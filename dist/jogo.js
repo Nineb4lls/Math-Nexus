@@ -269,17 +269,13 @@ function home(i,options={}){
   switchView("home");scene.setView("home",i,instant);nav("Sistema solar","mapa-icon");
   const world=DESTINATIONS[i],workshop=i===WORKSHOP_INDEX,final=i===total-1;
   const planet=byId("orbitar");
-  planet.dataset.interactive=String(!workshop);
-  planet.setAttribute("role",workshop?"group":"button");
-  planet.setAttribute("aria-describedby",workshop?"ajuda-giro":"ajuda-planeta");
-  planet.setAttribute("aria-keyshortcuts",workshop?"ArrowLeft ArrowRight ArrowUp ArrowDown Home":"Enter Space ArrowLeft ArrowRight ArrowUp ArrowDown Home");
-  planet.setAttribute("aria-label",workshop?"Girar o asteroide":"Abrir aula: "+world.nome);
+  planet.setAttribute("aria-describedby",workshop?"ajuda-oficina":"ajuda-planeta");
+  planet.setAttribute("aria-label",workshop?"Entrar na oficina":"Abrir aula: "+world.nome);
   byId("title-prefix").textContent=world.prefixo;byId("title-name").textContent=world.nome;
   byId("home").classList.toggle("long",world.nome.length>8);
   const status=byId("etapa");
   status.textContent=final&&allComplete()?"Expedição concluída":"";
   status.hidden=!status.textContent;
-  byId("desafio").hidden=!workshop;
   byId("lesson-status").hidden=workshop;
   if(!workshop){
     const result=lessonResult(world,responses[i]),state=result.passed?"complete":result.finished?"incomplete":"pending";
@@ -381,10 +377,9 @@ function beginLessonLanding(){
     if(view==="home"&&active===target)openLesson();
   },()=>busy(false));
 }
-byId("desafio").addEventListener("click",beginLessonLanding);
-byId("orbitar").addEventListener("click",()=>{if(active!==WORKSHOP_INDEX)beginLessonLanding();});
+byId("orbitar").addEventListener("click",beginLessonLanding);
 byId("orbitar").addEventListener("keydown",e=>{
-  if(active===WORKSHOP_INDEX||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
   if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!e.repeat)beginLessonLanding();}
 });
 function syncQuizFromProgress(){

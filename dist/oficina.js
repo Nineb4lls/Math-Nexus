@@ -200,7 +200,7 @@ class ShipWorkshop {
       this.dialog.close();this.setPhase(null);
       this.scene.workshopGate=null;this.scene.lastTime=0;this.scene.render();
       this.sound.setView("home");
-      (this.door.hidden?byId("desafio"):this.door).focus({preventScroll:true});
+      byId("orbitar").focus({preventScroll:true});
       this.announce(this.saved?"Nave personalizada. Você está na órbita da oficina.":"Você está na órbita da oficina.");
     }
   }
