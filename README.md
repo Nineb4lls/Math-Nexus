@@ -11,7 +11,7 @@ Jogo educativo de matemática com exploração espacial, planetas, desafios e um
 
 ## Feedback das respostas
 
-Ao responder, o estudante vê uma animação de acerto ou erro diretamente sobre a tela, com pulso, som correspondente e desfoque do conteúdo ao fundo. A animação não exige fechar uma janela. O controle de som do jogo também controla esses efeitos.
+Ao responder, o estudante vê uma animação de acerto ou erro diretamente sobre a tela, com um único pulso, som correspondente e desfoque do conteúdo ao fundo. A animação não exige fechar uma janela. O controle de som do jogo também controla esses efeitos.
 
 Cada questão aceita uma resposta por tentativa da aula. As alternativas ficam bloqueadas após o envio, a correção aparece e o estudante pode seguir para a próxima questão, mesmo quando erra. A revisão não permite alterar respostas.
 

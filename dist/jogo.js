@@ -272,13 +272,11 @@ function home(i,options={}){
   status.textContent=final&&allComplete()?"Expedição concluída":"";
   status.hidden=!status.textContent;
   byId("desafio").hidden=!workshop;
-  byId("lesson-status").hidden=workshop;byId("planet-hint").hidden=workshop;byId("lesson-goal").hidden=workshop;
+  byId("lesson-status").hidden=workshop;
   if(!workshop){
     const result=lessonResult(world,responses[i]),state=result.passed?"complete":result.finished?"incomplete":"pending";
     byId("lesson-status").dataset.state=state;
     byId("lesson-status-text").textContent=state==="complete"?"Completo":state==="incomplete"?"Incompleto":"Pendente";
-    byId("planet-hint").textContent=result.finished?"Clique no planeta para ver o resultado.":solved[i]>0?"Clique no planeta para continuar a aula.":"Clique no planeta para começar a aula.";
-    byId("lesson-goal").textContent="Meta: 70% · "+result.required+" de "+result.total+" acertos";
   }
   if(focus)byId("world-title").focus({preventScroll:true});
 }

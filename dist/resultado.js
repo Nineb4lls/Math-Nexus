@@ -18,7 +18,7 @@ class AnswerResult {
     void this.root.offsetWidth;
     this.root.hidden=false;
     this.audio.answer(kind);
-    this.timer=setTimeout(()=>this.dismiss(),2850);
+    this.timer=setTimeout(()=>this.dismiss(),1850);
   }
   dismiss(){
     if(!this.open||this.root.classList.contains("is-leaving"))return;
