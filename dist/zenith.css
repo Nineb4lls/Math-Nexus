@@ -56,3 +56,9 @@
 #quiz .numeracy-rod{border-color:#a294bf}
 #quiz .numeracy-rod::before{background:#d2c9e1}
 #quiz .numeracy-bead{border-color:#8270a9;background:#d2c2ec}
+
+/* The title spans the whole header, independently of the side controls. */
+#universo header :is(.map-heading,.titulos-galacticos){grid-area:1/1/2/-1;justify-self:center;align-self:center;text-align:center;pointer-events:none}
+@media(max-width:760px){
+  #universo header :is(.map-heading,.titulos-galacticos){grid-row:2}
+}
