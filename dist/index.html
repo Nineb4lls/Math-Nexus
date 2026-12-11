@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="galaxia.css">
   <link rel="stylesheet" href="atividades.css">
   <link rel="stylesheet" href="resultado.css">
+  <link rel="stylesheet" href="videoaula.css">
   <link rel="stylesheet" href="nexus.css">
   <link rel="stylesheet" href="zenith.css">
   <meta name="referrer" content="no-referrer">
@@ -39,6 +40,7 @@
   <script defer src="atividades-ilustracoes.js"></script>
   <script defer src="atividades.js"></script>
   <script defer src="resultado.js"></script>
+  <script defer src="videoaula.js"></script>
   <script defer src="nexus-config.js"></script>
   <script defer src="nexus-client.js"></script>
   <script defer src="nexus-launch.js"></script>
@@ -202,6 +204,13 @@
         </svg>
       </div>
     </div>
+    </dialog>
+    <dialog id="planet-video" aria-labelledby="planet-video-title">
+      <h2 id="planet-video-title">Videoaula · Planeta dos Números</h2>
+      <p role="status"></p>
+      <video controls playsinline preload="metadata" aria-label="Videoaula sobre o sistema de numeração decimal"></video>
+      <button type="button" class="video-reload" hidden>Recarregar vídeo</button>
+      <button type="button" class="primary video-action"></button>
     </dialog>
     <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
     <p id="storage-notice" class="storage-notice" hidden>Seu navegador permite jogar, mas o progresso desta visita só fica disponível enquanto a página estiver aberta.</p>

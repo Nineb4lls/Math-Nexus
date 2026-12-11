@@ -1,0 +1,6 @@
+#planet-video{box-sizing:border-box;width:min(92vw,790px);max-height:94dvh;padding:clamp(16px,3vw,30px);border:1px solid #ded7ec;border-radius:18px;color:#29213e;background:#fcfbff}
+#planet-video::backdrop{background:#151025bb;backdrop-filter:blur(5px)}
+#planet-video h2{margin:0 0 .5em;font-size:clamp(20px,4vw,30px)}
+#planet-video video{display:block;width:100%;max-height:60dvh;aspect-ratio:910/512;background:#17132b;border-radius:9px}
+#planet-video p{margin:12px 0}#planet-video .video-action{display:block;margin:15px 0 0 auto}
+#planet-video button:disabled{opacity:.55}

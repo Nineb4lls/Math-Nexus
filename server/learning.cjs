@@ -55,7 +55,7 @@ function publicJourney(record){
   return {outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
-      id:a.id,number:a.number,title:a.title,
+      id:a.id,number:a.number,title:a.title,videoDue:a.videoDue||0,
       questions:a.questions.map(q=>({id:q.id,version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:typeof q.story==='string'?q.story:'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text}))})),
       responses:(a.responses||[]).map((r,i)=>({questionId:r.questionId,choiceId:r.choiceId,correct:r.correct,...(r.correct&&typeof a.questions[i].explanation==='string'?{explanation:a.questions[i].explanation}:{})})),
       result:a.result||null

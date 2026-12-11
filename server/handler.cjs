@@ -9,6 +9,11 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const challenge=value=>createHash('sha256').update(value).digest('base64url');
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const opaque=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
+function trailingErrors(responses){
+  let count=0;
+  for(let i=responses.length-1;i>=0&&!responses[i].correct;i--)count++;
+  return count;
+}
 function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',now=Date.now}){
   return async function handler(req,res){
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
@@ -19,7 +24,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
     try{
       if(req.method==='OPTIONS'){requireValue(launch&&incoming===PORTAL,403,'Origem não permitida.');res.statusCode=204;res.end();return;}
       const methods={'/api/math/launch':'POST','/api/math/session/exchange':'POST','/api/math/session':'GET','/api/math/journey':'GET','/api/math/attempts':'POST','/api/math/answers':'POST','/api/math/logout':'POST'};
-      methods['/api/math/outfit']='POST';
+      methods['/api/math/outfit']='POST';methods['/api/math/lesson-video']='POST';
       requireValue(methods[route],404,'Rota não encontrada.');requireValue(req.method===methods[route],405,'Método não permitido.');
       if(req.method==='POST')requireValue(incoming===(launch?PORTAL:origin),403,'Origem não permitida.');
       else requireValue(!incoming||incoming===origin,403,'Origem não permitida.');
@@ -97,7 +102,27 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;
         });
       }else if(route==='/api/math/answers'){
-        updated=await services.transaction(path,current=>submitAnswer(current,body,now()));
+        updated=await services.transaction(path,current=>{
+          const p=current?.planets?.soma,a=p?.attempts?.[p.currentId];
+          const first=body.planetId==='soma'&&a?.id===body.attemptId;
+          const count=a?.responses?.length||0;
+          if(first&&a.videoDue&&!a.responses.some(r=>r.questionId===body.questionId))
+            throw new ApiError(409,'Assista à videoaula antes de continuar.');
+          const record=submitAnswer(current,body,now());
+          if(first&&!a.result&&a.responses.length>count){
+            a.wrongStreak=a.responses.at(-1).correct?0:(a.wrongStreak??trailingErrors(a.responses.slice(0,-1)))+1;
+            if(a.wrongStreak>=3){a.videoDue=a.responses.length;a.videoDueAt=now();}
+          }
+          return record;
+        });
+      }else if(route==='/api/math/lesson-video'){
+        updated=await services.transaction(path,current=>{
+          const p=current?.planets?.soma,a=p?.attempts?.[p.currentId];
+          requireValue(a&&a.id===body.attemptId&&Number.isInteger(body.checkpoint)&&body.checkpoint>=3,409,'Tentativa inválida.');
+          if(a.videoCleared===body.checkpoint&&!a.videoDue)return current;
+          requireValue(a.videoDue===body.checkpoint&&now()-a.videoDueAt>=84000,409,'Conclua a videoaula para continuar.');
+          a.videoCleared=a.videoDue;a.videoDue=0;a.wrongStreak=0;return current;
+        });
       }
       send(200,publicJourney(updated));
     }catch(error){
