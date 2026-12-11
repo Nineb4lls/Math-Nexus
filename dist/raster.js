@@ -137,6 +137,7 @@ class OrbitRaster {
           r=mix(inData[p+8],.94,heat);g=mix(inData[p+9],.99,heat);bl=mix(inData[p+10],1,heat);
         }
         if(this.chartFill<0){const gain=gloss>1.4?.72:.93;r*=gain;g*=gain;bl*=gain;}
+        const shade=cmd.shade??1;r*=shade;g*=shade;bl*=shade;
       }else if(ring){
         const front=lx*sx+ly*sy+lz*sz,perp=Math.hypot(lx-sx*front,ly-sy*front,lz-sz*front);
         const light=front<0?.42+.58*smooth(.91,1.035,perp):1,t=.48+.35*Math.cos(34*u);

@@ -21,7 +21,7 @@ Na tela do planeta, o status é amarelo (Pendente) antes de terminar a tentativa
 
 Os registros da versão anterior com respostas individuais são reavaliados pela nova meta. Registros antigos sem respostas verificáveis, ou de outra versão das questões, não comprovam aproveitamento e iniciam a aula pendente.
 
-Ao abrir uma aula em andamento, a nave faz uma aproximação em curva e pousa antes de exibir a primeira questão pendente. O pouso usa a nave 3D equipada e escala proporcional ao planeta; movimento reduzido abre a atividade sem espera. Planetas aprovados exibem uma bandeira de conquista, também recuperada do progresso salvo. O resultado mostra a nota e a quantidade de acertos, sem os textos adicionais de meta e próximo planeta.
+Ao abrir uma aula em andamento, a nave faz uma aproximação em curva, sobe suavemente, abre três apoios e desce lentamente até pousar antes de exibir a primeira questão pendente. O pouso usa a nave 3D equipada e escala proporcional ao planeta; movimento reduzido abre a atividade sem espera. Planetas aprovados exibem uma bandeira 3D presa à superfície, também recuperada do progresso salvo. A bandeira acompanha a rotação completa do planeta, recebe a iluminação da cena e a sombra do lado noturno, desaparece atrás do globo e ondula com o mastro fixo. O resultado mostra a nota e a quantidade de acertos, sem os textos adicionais de meta e próximo planeta.
 
 O progresso é salvo no armazenamento local do navegador. Esta versão não tem autenticação nem registro de tentativas em servidor: outro navegador, outro endereço do site ou a limpeza dos dados do navegador inicia um progresso separado.
 

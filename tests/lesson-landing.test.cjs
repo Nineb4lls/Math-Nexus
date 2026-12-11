@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.resolve(__dirname,'../dist');
 function setup(){
   const ctx=vm.createContext({});
-  for(const file of ['questoes-planeta1.js','planetas.js','modelos.js','sistema.js','pouso.js','espaco.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx);
+  for(const file of ['questoes-planeta1.js','planetas.js','modelos.js','sistema.js','pouso.js','pouso-modelos.js','espaco.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx);
   return ctx;
 }
 test('landing stays outside every planet and keeps a proportional hull in portrait and landscape',()=>{
@@ -17,7 +17,7 @@ test('landing stays outside every planet and keeps a proportional hull in portra
       const landing={offset:[start.pos.x-body.x,start.pos.y-body.y,start.pos.z-body.z],rotation:start.rotation,size:SHIP_SCALE,t:0};
       let minimum=Infinity,previous=null,maxStep=0;
       for(let step=0;step<=300;step++){
-        landing.t=step*2.95/300;const p=lessonLandingPose(landing,body);
+        landing.t=step*LESSON_LANDING_SECONDS/300;const p=lessonLandingPose(landing,body);
         const distance=Math.hypot(p.pos.x-body.x,p.pos.y-body.y,p.pos.z-body.z)/body.r;
         minimum=Math.min(minimum,distance);
         if(previous)maxStep=Math.max(maxStep,Math.hypot(p.pos.x-previous.x,p.pos.y-previous.y,p.pos.z-previous.z)/body.r);
@@ -27,17 +27,35 @@ test('landing stays outside every planet and keeps a proportional hull in portra
       result.push({w,h,i,minimum,maxStep,scale:end.size/body.r,screenRatio:2.5*end.size*p.k/(2*sphere.r),thrust:end.thrust});
     }return result;
   })()`,ctx);
-  for(const p of paths){assert.ok(p.minimum>1,JSON.stringify(p));assert.ok(p.maxStep<.05,JSON.stringify(p));assert.ok(Math.abs(p.scale-.09)<1e-9);assert.ok(p.screenRatio>.08&&p.screenRatio<.18,JSON.stringify(p));assert.equal(p.thrust,0);}
+  for(const p of paths){assert.ok(p.minimum>1,JSON.stringify(p));assert.ok(p.maxStep/(4.65/300)<5,JSON.stringify(p));assert.ok(Math.abs(p.scale-.115)<1e-9);assert.ok(p.screenRatio>.08&&p.screenRatio<.18,JSON.stringify(p));assert.equal(p.thrust,0);}
 });
 test('touchdown callback runs once, only after landing, and reduced motion skips the wait',()=>{
   const ctx=setup();
   const result=vm.runInContext(`(()=>{
     const scene=Object.create(StarJourney.prototype),body={x:0,y:0,z:20,r:1};let done=0;
-    Object.assign(scene,{worlds:[body],active:0,lastShip:{pos:{x:-1,y:-2,z:19},rotation:IDENTITY3,size:SHIP_SCALE},reduced:{matches:false}});
+    Object.assign(scene,{worlds:[body],active:0,clock:0,planetRotation:()=>IDENTITY3,mapAttitude:r=>r,lastShip:{pos:{x:-1,y:-2,z:19},rotation:IDENTITY3,size:SHIP_SCALE},reduced:{matches:false}});
     scene.landForLesson(()=>done++);scene.landForLesson(()=>done+=100);
     const before=done;scene.finishLessonLanding();scene.finishLessonLanding();const after=done;
     scene.reduced.matches=true;scene.landForLesson(()=>done++);
     return {before,after,reduced:done,docked:!!scene.lessonDocked,pending:!!scene.lessonLanding};
   })()`,ctx);
   assert.equal(result.before,0);assert.equal(result.after,1);assert.equal(result.reduced,2);assert.equal(result.docked,true);assert.equal(result.pending,false);
+});
+
+test('arrival lifts before the slow descent and deploys the tripod before touchdown',()=>{
+  const ctx=setup();const r=vm.runInContext(`(()=>{
+    const body={x:0,y:0,z:20,r:1},l={offset:[-1,-2,-1],rotation:IDENTITY3,size:.205};
+    const at=t=>lessonLandingPose({...l,t},body);
+    return {approach:at(1.65),lift:at(2.25),descent:at(3.3),end:at(4.3)};
+  })()`,ctx);
+  assert.ok(r.lift.pos.y<r.approach.pos.y);assert.ok(r.descent.pos.y>r.lift.pos.y);assert.ok(r.end.pos.y>r.descent.pos.y);
+  assert.equal(r.approach.gear,0);assert.equal(r.end.gear,1);assert.ok(r.descent.gear===1);assert.equal(r.end.thrust,0);
+});
+test('flag geometry waves while the mast and surface anchor stay fixed',()=>{
+  const ctx=setup();const result=vm.runInContext(`(()=>{
+    const a=conquestFlagGeometry(0),b=conquestFlagGeometry(1),n=conquestFlagAnchor(WORLDS[0]);
+    const rotated=apply3(rotX(1.2),n);
+    return {samePole:Array.from(a.vertices.slice(0,18*12)).every((v,i)=>v===b.vertices[i]),moving:Array.from(a.vertices).some((v,i)=>v!==b.vertices[i]),finite:Array.from(b.vertices).every(Number.isFinite),radius:Math.hypot(...rotated),moved:Math.hypot(...rotated.map((v,i)=>v-n[i]))};
+  })()`,ctx);
+  assert.equal(result.samePole,true);assert.equal(result.moving,true);assert.equal(result.finite,true);assert.ok(Math.abs(result.radius-1)<1e-9);assert.ok(result.moved>.5);
 });
