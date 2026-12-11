@@ -1,35 +1,58 @@
 "use strict";
 
-// A revised question set starts at question 1 without revoking destinations
-// earned in an earlier set. Historical completion is distinct from new answers.
+const LESSON_PASS_PERCENT=70;
 const questionSetVersions=worlds=>worlds.map(w=>w.questionVersion||"original-v1");
+const requiredLessonAnswers=total=>Math.ceil(total*LESSON_PASS_PERCENT/100);
+function lessonResult(world,responses=[]){
+  const total=world.perguntas.length;
+  let answered=0,correct=0;
+  for(const [step,question] of world.perguntas.entries()){
+    const choice=responses[step]?.choiceIndex;
+    if(!Number.isInteger(choice)||choice<0||choice>=question[1].length)break;
+    answered++;
+    if(question[1][choice]===question[2])correct++;
+  }
+  const finished=total>0&&answered===total;
+  return {total,answered,correct,required:requiredLessonAnswers(total),percent:total?correct/total*100:0,
+    finished,passed:finished&&correct*100>=total*LESSON_PASS_PERCENT};
+}
+function emptyJourneyProgress(worlds){
+  return {solved:worlds.map(()=>0),completed:worlds.map(()=>false),
+    responses:worlds.map(w=>w.perguntas.map(()=>null)),attempts:worlds.map(()=>0)};
+}
 function readJourneyProgress(raw,worlds){
-  const state={solved:worlds.map(()=>0),completed:worlds.map(()=>false),responses:worlds.map(w=>w.perguntas.map(()=>null))};
+  const state=emptyJourneyProgress(worlds);
   if(!raw)return state;
   let data;try{data=JSON.parse(raw);}catch{return state;}
-  if(![1,2,3].includes(data?.v)||!Array.isArray(data.solved))return state;
+  if(![1,2,3,4].includes(data?.v)||!Array.isArray(data.solved))return state;
   const versions=questionSetVersions(worlds);
-  let unlocked=true;
   for(const [i,world] of worlds.entries()){
-    if(!unlocked)break;
-    const previousLimit=data.v===1?(world.legacyQuestionCount??world.perguntas.length):world.perguntas.length;
-    const count=Number.isInteger(data.solved[i])?Math.max(0,Math.min(previousLimit,data.solved[i])):0;
-    const sameSet=data.v===1?!world.questionVersion:data.versions?.[i]===versions[i];
-    state.solved[i]=sameSet?Math.min(count,world.perguntas.length):0;
-    state.completed[i]=(data.v>=2&&data.completed?.[i]===true)||count>=previousLimit;
-    if(sameSet&&data.v===3){
-      state.responses[i]=world.perguntas.map((question,step)=>{
-        const response=data.responses?.[i]?.[step],choiceIndex=response?.choiceIndex;
-        if(step>=count||!Number.isInteger(choiceIndex)||choiceIndex<0||choiceIndex>=question[1].length)return null;
-        return {choiceIndex,correct:question[1][choiceIndex]===question[2]};
-      });
+    // A score needs recorded answers to this question set, not an old completion flag.
+    if(data.versions?.[i]!==versions[i]||data.v<3)continue;
+    state.attempts[i]=data.v===4&&Number.isSafeInteger(data.attempts?.[i])&&data.attempts[i]>=0?data.attempts[i]:0;
+    const count=Number.isInteger(data.solved[i])?Math.max(0,Math.min(world.perguntas.length,data.solved[i])):0;
+    for(let step=0;step<count;step++){
+      const choiceIndex=data.responses?.[i]?.[step]?.choiceIndex,question=world.perguntas[step];
+      if(!Number.isInteger(choiceIndex)||choiceIndex<0||choiceIndex>=question[1].length)break;
+      state.responses[i][step]={choiceIndex,correct:question[1][choiceIndex]===question[2]};
     }
-    unlocked=state.completed[i];
+    const result=lessonResult(world,state.responses[i]);
+    state.solved[i]=result.answered;state.completed[i]=result.passed;
   }
   return state;
 }
-function serializeJourneyProgress(solved,completed,worlds,responses=worlds.map(w=>w.perguntas.map(()=>null))){
-  // The legacy field "solved" now counts submitted questions, not just hits.
-  // Keep each first answer so review never grants another attempt.
-  return JSON.stringify({v:3,versions:questionSetVersions(worlds),solved,completed,responses});
+function mergeJourneyProgress(current,saved,worlds){
+  const state=emptyJourneyProgress(worlds);
+  for(const [i,world] of worlds.entries()){
+    const local=current.attempts[i],remote=saved.attempts[i];
+    state.attempts[i]=Math.max(local,remote);
+    state.responses[i]=world.perguntas.map((_,step)=>remote>local?saved.responses[i][step]:
+      local>remote?current.responses[i][step]:saved.responses[i][step]??current.responses[i][step]);
+    const result=lessonResult(world,state.responses[i]);
+    state.solved[i]=result.answered;state.completed[i]=result.passed;
+  }
+  return state;
+}
+function serializeJourneyProgress(solved,completed,worlds,responses,attempts=worlds.map(()=>0)){
+  return JSON.stringify({v:4,versions:questionSetVersions(worlds),solved,completed,responses,attempts});
 }

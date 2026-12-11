@@ -45,7 +45,7 @@ class StarJourney {
     this.tick=this.tick.bind(this);requestAnimationFrame(this.tick);
   }
   enableOrbit(){
-    const zone=document.getElementById("orbitar"),door=this.hangarDoor;let drag=null,blockDoorClick=false;
+    const zone=document.getElementById("orbitar"),door=this.hangarDoor;let drag=null,blockedClick=null;
     const apply=(dx,dy)=>{
       if(this.departure)return;
       this.orbit.toYaw+=dx;this.orbit.toPitch=limit(this.orbit.toPitch+dy,-1.12,1.12);
@@ -54,23 +54,23 @@ class StarJourney {
     for(const target of [zone,door]){
       target.addEventListener("pointerdown",e=>{
         if(!e.isPrimary||e.button!==0||this.mode!=="home"||this.workshopPhase)return;
-        blockDoorClick=false;
+        blockedClick=null;
         drag={id:e.pointerId,x:e.clientX,y:e.clientY,turning:false};target.setPointerCapture(e.pointerId);
       });
       target.addEventListener("pointermove",e=>{
         if(drag?.id!==e.pointerId)return;
         const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
         if(!drag.turning&&Math.hypot(dx,dy)<(e.pointerType==="touch"?8:4))return;
-        drag.turning=true;blockDoorClick=target===door;zone.classList.add("dragging");
+        drag.turning=true;blockedClick=target;zone.classList.add("dragging");
         const gain=this.portrait?.010:.0067;apply(dx*gain,dy*gain);
         drag.x=e.clientX;drag.y=e.clientY;
       });
-      const release=e=>{if(drag?.id===e.pointerId){drag=null;zone.classList.remove("dragging");}};
+      const release=e=>{if(drag?.id===e.pointerId){if(e.type==="pointercancel")blockedClick=target;drag=null;zone.classList.remove("dragging");}};
       for(const event of ["pointerup","pointercancel","lostpointercapture"])target.addEventListener(event,release);
+      target.addEventListener("click",e=>{
+        if(blockedClick===target&&e.detail>0){e.preventDefault();e.stopImmediatePropagation();blockedClick=null;}
+      },true);
     }
-    door.addEventListener("click",e=>{
-      if(blockDoorClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();}
-    },true);
     zone.addEventListener("keydown",e=>{
       const directions={ArrowLeft:[-.24,0],ArrowRight:[.24,0],ArrowUp:[0,-.20],ArrowDown:[0,.20]};
       if(e.key==="Home"){e.preventDefault();apply(-this.orbit.toYaw,-this.orbit.toPitch);}
@@ -506,6 +506,21 @@ class StarJourney {
   }
   lightAt(p){return unit([SOL.x-p.x,p.y-SOL.y,p.z-SOL.z]);}
   stationPose(cam=this.camera){return asteroidPose(this,cam);}
+  placePlanetTarget(cam){
+    const zone=document.getElementById("orbitar");
+    if(this.active===WORKSHOP_INDEX){
+      for(const name of ["left","top","width","height"])zone.style.removeProperty(name);
+      return;
+    }
+    if(this.mode!=="home")return;
+    const world=this.worlds[this.active],p=this.project(world,cam);
+    if(!p||p.depth<=world.r)return;
+    const perspective=1-world.r*world.r/(p.depth*p.depth);
+    const x=this.w/2+(p.x-this.w/2)/perspective,y=this.h/2+(p.y-this.h/2)/perspective;
+    const radius=world.r*p.k/Math.sqrt(perspective)*(DESTINATIONS[this.active].rings?1.75:1.025);
+    zone.style.left=x.toFixed(1)+"px";zone.style.top=y.toFixed(1)+"px";
+    zone.style.width=zone.style.height=Math.max(44,2*radius).toFixed(1)+"px";
+  }
   placeHangarDoor(pose){
     const door=this.hangarDoor;
     if(!pose||!hangarFacesViewer(pose)){
@@ -577,7 +592,7 @@ class StarJourney {
       const ring=mul3(group,RING_ORIENTATION);
       this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,this.lightAt(body));
     }
-    this.placeHangarDoor(exterior);
+    this.placeHangarDoor(exterior);this.placePlanetTarget(cam);
     // The rock can be cached in software at full resolution while the shuttle hovers.
     const orbit=this.orbit,still=exterior&&!enteringTunnel&&!this.planets.ready&&this.planets.textures.at(-1).naturalWidth>0
       &&this.planets.materials.at(-1).naturalWidth>0&&Math.abs(orbit.toYaw-orbit.yaw)+Math.abs(orbit.toPitch-orbit.pitch)<.0004;

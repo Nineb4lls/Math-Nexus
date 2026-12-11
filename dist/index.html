@@ -93,10 +93,14 @@
     <section id="home" class="home" aria-labelledby="world-title" hidden>
       <p class="etapa" id="etapa" hidden></p>
       <h1 id="world-title" tabindex="-1"><span id="title-prefix">Planeta da</span> <span id="title-name">Soma</span></h1>
-      <button id="desafio" class="primary"><span id="challenge-text">Começar desafio</span></button>
+      <p id="lesson-status" class="lesson-status" data-state="pending" role="status"><span class="status-dot" aria-hidden="true"></span><span id="lesson-status-text">Pendente</span></p>
+      <p id="planet-hint" class="planet-hint">Clique no planeta para começar a aula.</p>
+      <p id="lesson-goal" class="lesson-goal"></p>
+      <button id="desafio" class="primary" hidden><span id="challenge-text">Entrar na oficina</span></button>
     </section>
     <span id="ajuda-giro" hidden>Arraste com o mouse ou com um dedo. Pelo teclado, use as setas para girar e a tecla Home para restaurar a vista.</span>
-    <div id="orbitar" tabindex="0" role="group" aria-label="Girar o planeta" aria-describedby="ajuda-giro" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
+    <span id="ajuda-planeta" hidden>Clique ou toque no planeta para abrir a aula. No teclado, use Enter ou Espaço. Arraste ou use as setas para girar.</span>
+    <div id="orbitar" tabindex="0" role="button" data-interactive="true" aria-label="Abrir aula do planeta" aria-describedby="ajuda-planeta" aria-keyshortcuts="Enter Space ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
     <button id="porta-oficina" type="button" aria-label="Entrar pelo hangar" hidden></button>
     <section id="mapa" class="mapa" aria-labelledby="mapa-title" hidden>
       <div id="girar-sistema" tabindex="0" role="group" aria-label="Girar o sistema solar" aria-describedby="ajuda-giro" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
@@ -155,7 +159,7 @@
         <div id="activity-track" role="progressbar" aria-label="Questões do planeta" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1"><i></i></div>
       </div>
       <div class="activity-scroll">
-        <div class="activity-content">
+        <div class="activity-content" id="activity-content">
           <section class="activity-problem" aria-labelledby="question">
             <p id="activity-story"></p>
             <figure id="activity-figure" aria-label="">
@@ -165,10 +169,19 @@
           </section>
           <div id="answers" class="answers" role="group" aria-labelledby="question" aria-describedby="activity-story"></div>
         </div>
+        <section id="lesson-result" class="lesson-result" aria-labelledby="lesson-result-title" hidden>
+          <p class="lesson-result-eyebrow">Resultado da aula</p>
+          <h2 id="lesson-result-title" tabindex="-1"></h2>
+          <p id="lesson-result-score" class="lesson-result-score"></p>
+          <p id="lesson-result-count" class="lesson-result-count"></p>
+          <p id="lesson-result-goal" class="lesson-result-goal"></p>
+          <p id="lesson-result-message" class="lesson-result-message"></p>
+        </section>
       </div>
       <div class="activity-footer">
         <div id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
         <div class="activity-submit">
+          <button id="review-lesson" type="button" class="review-lesson" hidden>Rever respostas</button>
           <button id="confirm-answer" type="button" class="primary" disabled>Confirmar resposta</button>
           <button id="next" type="button" class="primary quiz-next" hidden></button>
         </div>

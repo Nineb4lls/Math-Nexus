@@ -1,0 +1,122 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const root=path.resolve(__dirname,'../dist');
+const progress=fs.readFileSync(path.join(root,'progresso.js'),'utf8'),game=fs.readFileSync(path.join(root,'jogo.js'),'utf8');
+const world=(id,count)=>({id,nome:id,questionVersion:'one',perguntas:Array.from({length:count},(_,i)=>['Q'+i,[1,2,3,4],2,'Dica','Explicação'])});
+const worlds=[world('numeros',15),world('subtracao',3)];
+const answers=(count,right)=>Array.from({length:count},(_,i)=>({choiceIndex:i<right?1:0,correct:i<right}));
+class Element{
+  constructor(){this.children=[];this.events={};this.attrs={};this.dataset={};this.style={};this.hidden=false;this.disabled=false;this.textContent='';this.classes=new Set();this.classList={add:n=>this.classes.add(n),remove:n=>this.classes.delete(n),contains:n=>this.classes.has(n)};}
+  get firstElementChild(){return this.children[0];}
+  append(...items){this.children.push(...items);}replaceChildren(...items){this.children=items;}
+  addEventListener(n,fn,capture=false){(this.events[n]??=[]).push({fn,capture});}
+  emit(n,props={}){let stop=false;const e={type:n,preventDefault(){},stopImmediatePropagation(){stop=true;},...props};for(const listener of [...this.events[n]||[]].sort((a,b)=>Number(b.capture)-Number(a.capture))){listener.fn(e);if(stop)break;}}
+  setAttribute(k,v){this.attrs[k]=v;}querySelector(s){return this.children.find(e=>'.'+e.className===s);}
+  focus(){this.focused=true;}before(){}after(){}close(){this.open=false;}showModal(){this.open=true;}setPointerCapture(){}
+}
+function setup(storage=new Map(),options={}){
+  const nodes=new Proxy({}, {get:(o,k)=>o[k]??(o[k]=new Element())}),shown=[],travel=[];
+  nodes['activity-track'].append(new Element());
+  const ctx=vm.createContext({WORLDS:worlds,WORKSHOP_INDEX:worlds.length,total:worlds.length,ACTIVITY_CONTENT:{},
+    localStorage:{getItem:k=>storage.get(k)??null,setItem(k,v){if(options.failWrite)throw Error('full');storage.set(k,v);}},
+    byId:id=>nodes[id],activityText:String,document:{createElement:()=>new Element(),querySelector:()=>nodes.scroll},
+    ActivityPresentation:class{show(){return {unit:''};}hide(){}},soundButton:{},sound:{setView(){}},
+    answerResult:{reset(){},show:k=>shown.push(k)},home(){},launch:(a,b)=>travel.push([a,b]),showGalaxy(){},announce(){}});
+  vm.runInContext(progress,ctx);
+  vm.runInContext(game.slice(game.indexOf('const storageKey='),game.indexOf('let lastPlanet=')),ctx);
+  vm.runInContext('let active=0,view="home",quiz=null,activityPresentation=null;globalThis.state=()=>({solved,completed,responses,attempts,quiz});',ctx);
+  vm.runInContext(game.slice(game.indexOf('function openLesson()'),game.indexOf('document.addEventListener("keydown"')),ctx);
+  return {ctx,nodes,shown,travel,storage,state:()=>ctx.state(),open(){ctx.openLesson();},submit(index){nodes.answers.children[index].emit('click');nodes['confirm-answer'].emit('click');},next(){nodes.next.emit('click');},review(){nodes['review-lesson'].emit('click');}};
+}
+function finishLesson(app,right){app.open();for(let i=0;i<15;i++){app.submit(i<right?1:0);app.next();}}
+
+test('approval uses exact 70% and requires every question',()=>{
+  const {ctx}=setup();
+  for(const [count,right,passed] of [[10,6,false],[10,7,true],[15,10,false],[15,11,true],[3,2,false],[3,3,true]])assert.equal(ctx.lessonResult(world('x',count),answers(count,right)).passed,passed);
+  assert.equal(ctx.lessonResult(world('x',10),answers(7,7)).passed,false);
+  assert.equal(ctx.lessonResult(world('x',15),answers(15,10)).required,11);
+});
+test('v3 saved answers are regraded without trusting old completion or correctness flags',()=>{
+  const {ctx}=setup(),record={v:3,versions:['one','one'],solved:[15,3],completed:[true,true],responses:[answers(15,10),answers(3,3)]};
+  record.responses[0][14].correct=true;
+  const result=ctx.readJourneyProgress(JSON.stringify(record),worlds);
+  assert.equal(result.completed[0],false);assert.equal(result.completed[1],true);assert.equal(result.responses[0][14].correct,false);
+  assert.equal(result.solved[0],15);
+});
+test('unknown, incomplete and changed question records cannot establish a passing grade',()=>{
+  const {ctx}=setup();
+  const old={v:2,versions:['one','one'],solved:[15,3],completed:[true,true]};
+  assert.equal(ctx.readJourneyProgress(JSON.stringify(old),worlds).completed[0],false);
+  const changed={v:4,versions:['old','one'],solved:[15,0],responses:[answers(15,15),[]],attempts:[1,0]};
+  assert.equal(ctx.readJourneyProgress(JSON.stringify(changed),worlds).solved[0],0);
+  changed.versions[0]='one';changed.responses[0][4]=null;
+  assert.equal(ctx.readJourneyProgress(JSON.stringify(changed),worlds).solved[0],4);
+});
+test('each question keeps only its first answer within the lesson attempt',()=>{
+  const app=setup();app.open();app.submit(0);app.submit(1);
+  assert.equal(app.state().responses[0][0].choiceIndex,0);assert.equal(app.shown.length,1);
+  assert.ok(app.nodes.answers.children.every(b=>b.disabled));assert.equal(app.nodes['confirm-answer'].hidden,true);
+  const reload=setup(app.storage);reload.open();assert.equal(reload.state().quiz.step,1);
+});
+test('10/15 fails, stays locked, and an explicit retry clears the whole lesson',()=>{
+  const app=setup();finishLesson(app,10);
+  assert.equal(app.state().quiz.screen,'result');assert.equal(app.nodes['lesson-result'].dataset.state,'incomplete');
+  assert.equal(app.nodes['lesson-result-score'].textContent,'66,7%');assert.equal(app.ctx.firstIncomplete(),0);
+  assert.equal(app.ctx.galaxyProgress(app.state(),worlds)[0],14);assert.equal(app.travel.length,0);
+  assert.equal(app.ctx.remember(1,1,{choiceIndex:1,correct:true},0),false);
+  const reload=setup(app.storage);reload.open();assert.equal(reload.state().quiz.screen,'result');
+  app.next();assert.equal(app.state().attempts[0],1);assert.equal(app.state().quiz.step,0);
+  assert.equal(app.state().solved[0],0);assert.ok(app.state().responses[0].every(r=>r===null));
+  assert.equal(app.nodes['lesson-result'].hidden,true);assert.equal(app.nodes['activity-content'].hidden,false);
+  const retryReload=setup(app.storage);retryReload.open();assert.equal(retryReload.state().attempts[0],1);assert.equal(retryReload.state().quiz.step,0);
+});
+test('11/15 passes, unlocks the next planet, and cannot be retried as a failed lesson',()=>{
+  const app=setup();finishLesson(app,11);
+  assert.equal(app.nodes['lesson-result'].dataset.state,'complete');assert.equal(app.nodes['lesson-result-score'].textContent,'73,3%');
+  assert.equal(app.state().completed[0],true);assert.equal(app.ctx.firstIncomplete(),1);
+  assert.equal(app.ctx.restartLesson(0,0),false);app.next();assert.equal(JSON.stringify(app.travel),'[[0,1]]');
+  const reload=setup(app.storage);reload.open();assert.equal(reload.state().completed[0],true);assert.equal(reload.state().quiz.screen,'result');
+});
+test('review of a failed attempt is read-only and returns to its result',()=>{
+  const app=setup();finishLesson(app,0);const before=app.storage.get('math-nexus.espacial.v1');app.review();app.submit(1);
+  assert.equal(app.state().quiz.review,true);assert.ok(app.nodes.answers.children.every(b=>b.disabled));
+  for(let i=0;i<15;i++)app.next();
+  assert.equal(app.state().quiz.screen,'result');assert.equal(app.storage.get('math-nexus.espacial.v1'),before);
+});
+test('a stale tab cannot insert an old answer into a restarted attempt',()=>{
+  const stale=setup(),peer=setup(stale.storage);stale.open();finishLesson(peer,0);peer.next();
+  stale.submit(1);
+  assert.equal(stale.state().attempts[0],1);assert.equal(stale.state().solved[0],0);assert.equal(stale.state().quiz.step,0);
+  assert.ok(stale.state().responses[0].every(r=>r===null));assert.equal(stale.shown.length,0);
+  stale.submit(1);assert.equal(stale.state().solved[0],1);
+});
+test('an older stored attempt does not resurrect answers after a local retry',()=>{
+  const app=setup();finishLesson(app,0);const old=app.storage.get('math-nexus.espacial.v1');app.next();app.submit(1);
+  app.ctx.mergeSavedProgress(app.ctx.readJourneyProgress(old,worlds));
+  assert.equal(app.state().attempts[0],1);assert.equal(app.state().solved[0],1);assert.equal(app.state().responses[0][1],null);
+});
+test('a stale tab respects the first saved answer in the same attempt',()=>{
+  const a=setup(),b=setup(a.storage);a.open();b.open();b.submit(0);a.submit(1);
+  assert.equal(a.state().responses[0][0].choiceIndex,0);assert.equal(a.shown.length,0);assert.equal(a.state().quiz.answered,true);
+});
+test('a stale result cannot restart the newer attempt twice',()=>{
+  const a=setup();finishLesson(a,0);const b=setup(a.storage);b.open();a.next();a.submit(1);b.next();
+  assert.equal(b.state().attempts[0],1);assert.equal(b.state().solved[0],1);assert.equal(b.state().quiz.screen,'questions');
+  assert.equal(b.state().quiz.step,1);
+});
+test('storage failures preserve grading and retries for the current session',()=>{
+  const app=setup(new Map(),{failWrite:true});finishLesson(app,0);app.next();app.submit(1);app.submit(0);
+  assert.equal(app.state().attempts[0],1);assert.equal(app.state().responses[0][0].choiceIndex,1);
+  assert.equal(app.nodes['storage-notice'].hidden,false);
+});
+test('dragging a planet does not activate it; a fresh click and keyboard click do',()=>{
+  const zone=new Element(),door=new Element();let activations=0;
+  zone.addEventListener('click',()=>activations++);
+  const ctx=vm.createContext({document:{getElementById:()=>zone},limit:(n,a,b)=>Math.max(a,Math.min(b,n))});
+  const space=fs.readFileSync(path.join(root,'espaco.js'),'utf8'),method=space.slice(space.indexOf('  enableOrbit(){'),space.indexOf('  setMapRotation('));
+  vm.runInContext('class OrbitHarness{'+method+'};globalThis.OrbitHarness=OrbitHarness;',ctx);
+  const scene=new ctx.OrbitHarness();Object.assign(scene,{hangarDoor:door,mode:'home',orbit:{toYaw:0,toPitch:0},reduced:{matches:false}});scene.enableOrbit();
+  const pointer={isPrimary:true,button:0,pointerId:1,clientX:100,clientY:100,pointerType:'mouse'};
+  zone.emit('pointerdown',pointer);zone.emit('pointermove',{...pointer,clientX:120});zone.emit('pointerup',pointer);zone.emit('click',{detail:1});assert.equal(activations,0);
+  assert.notEqual(scene.orbit.toYaw,0);zone.emit('pointerdown',pointer);zone.emit('pointerup',pointer);zone.emit('click',{detail:1});assert.equal(activations,1);
+  zone.emit('click',{detail:0});assert.equal(activations,2);
+});
