@@ -9,18 +9,18 @@
   if(integrated){
     const gate=document.createElement('section');gate.className='nexus-gate';gate.setAttribute('role','status');
     const title=document.createElement('h1'),message=document.createElement('p'),back=document.createElement('a');
-    title.textContent='Math Nexus';message.textContent='Conectando sua conta…';back.textContent='Voltar ao Nexus';back.href='https://www.nexuscnd.com.br/';back.hidden=true;
+    title.textContent='Zenith';message.textContent='Conectando sua conta…';back.textContent='Voltar ao Nexus';back.href='https://www.nexuscnd.com.br/';back.hidden=true;
     gate.append(title,message,back);document.body.append(gate);document.getElementById('universo').inert=true;
     try{
-      if(launch&&(!code||code.length>2048))throw new Error('Link inválido. Abra o Math pelo Nexus.');
-      if(launch)throw new Error('Este link não é mais válido. Abra o Math pelo módulo do Nexus.');
+      if(launch&&(!code||code.length>2048))throw new Error('Link inválido. Abra o Zenith pelo Nexus.');
+      if(launch)throw new Error('Este link não é mais válido. Abra o Zenith pelo módulo do Nexus.');
       const grant=handshake?await receiveNexusLaunch():null;
       const client=new NexusClient();await client.connect(grant?.code,grant?.verifier);
       client.state=applyNexusJourney(client.journey,WORLDS,ACTIVITY_CONTENT);
       client.refresh=()=>client.state=applyNexusJourney(client.journey,WORLDS,ACTIVITY_CONTENT);
       globalThis.MathNexusConnection=client;
       gate.remove();document.getElementById('universo').inert=false;
-    }catch(error){message.textContent=error.name==='AbortError'?'A conexão demorou. Abra o Math novamente pelo Nexus.':error.message;back.hidden=false;return;}
+    }catch(error){message.textContent=error.name==='AbortError'?'A conexão demorou. Abra o Zenith novamente pelo Nexus.':error.message;back.hidden=false;return;}
   }
   const script=document.createElement('script');script.src='jogo.js';document.head.append(script);
 })();

@@ -21,7 +21,7 @@ class NexusClient {
   }
   async connect(code,verifier) {
     const session=await this.request(code?'/session/exchange':'/session',code?{code,verifier}:undefined);
-    if(!session?.student?.uid||typeof session.csrfToken!=='string'||!session.csrfToken)throw new Error('Não foi possível identificar sua conta. Abra o Math pelo Nexus.');
+    if(!session?.student?.uid||typeof session.csrfToken!=='string'||!session.csrfToken)throw new Error('Não foi possível identificar sua conta. Abra o Zenith pelo Nexus.');
     this.session=session;
     this.journey=await this.request('/journey');
     return this.journey;

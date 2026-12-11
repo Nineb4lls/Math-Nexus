@@ -2,7 +2,7 @@
 // Bind this specific new tab to the portal's launch authorization (PKCE).
 async function receiveNexusLaunch(){
   const portal=window.opener;
-  if(!portal)throw new Error('Abra o Math pelo módulo do Nexus.');
+  if(!portal)throw new Error('Abra o Zenith pelo módulo do Nexus.');
   const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
   const verifier=encode(crypto.getRandomValues(new Uint8Array(32)));
   const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
@@ -15,7 +15,7 @@ async function receiveNexusLaunch(){
       if(event.data.type!=='math-nexus:authorization'||typeof event.data.code!=='string')return;
       cleanup();resolve({code:event.data.code,verifier});
     };
-    const timer=setTimeout(()=>{cleanup();reject(new Error('A conexão com o Nexus demorou. Abra o Math novamente.'));},30000);
+    const timer=setTimeout(()=>{cleanup();reject(new Error('A conexão com o Nexus demorou. Abra o Zenith novamente.'));},30000);
     window.addEventListener('message',receive);
     portal.postMessage({type:'math-nexus:ready',requestId,challenge},'https://www.nexuscnd.com.br');
   });
