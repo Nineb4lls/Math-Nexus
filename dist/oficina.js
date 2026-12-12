@@ -28,6 +28,9 @@ function hangarCourse(scene,pose,berth,inbound){
   const clearance=room*(inbound ? .23 : .37)+.62*Math.max(0,HANGAR_APPROACH[2]-z);
   const turnEnd=inbound ? .68 : .66,glideStart=inbound ? .38 : .36;
   const aligned=mul3(pose.rotation,rotY(inbound?Math.PI/2:-Math.PI/2));
+  // Signed distance inside the portal, in asteroid radii, for both renderers.
+  const inward=pose.rotation.slice(6,9).map(n=>-n/pose.size);
+  const bayPlane=[...inward,HANGAR_MOUTH[2]-vdot(inward,pose.center)];
   const movingTime=1-(inbound ? HANGAR_TIMING.in.close : HANGAR_TIMING.out.open);
   const pulse=t=>t<=0||t>=1?0:16*t*t*(1-t)*(1-t);
   // u runs from orbit (0) to the back of the bay (1). The launch takes
@@ -60,7 +63,27 @@ function hangarCourse(scene,pose,berth,inbound){
     const rotation=mul3(attitude,mul3(rotY(yaw),mul3(rotZ(pitch),rotX(bank))));
     const thrust=mix(berth.thrust,.11,ease(u/.25))+
       (inbound?.48*pulse(u/.62):.78*pulse((u-.14)/.79));
-    return {center,rotation,thrust};
+    const ship={center,rotation,thrust,heat:0};
+    // Glide stops behind the shutter, but the attitude controls keep working
+    // until it closes. Use the passage clock, independent of clamped travel.
+    const doorTime=inbound ? time : 1-time;
+    if(doorTime<=.49)return ship;
+    const trim=pulse((doorTime-.49)/.32);
+    const counter=pulse((doorTime-.65)/.31);
+    const settle=pulse((doorTime-.83)/.17);
+    // The swept tips pass the side lamps first on launch, limiting the bank.
+    const roll=direction*((inbound ? .075 : .042)*trim-.057*counter+.026*settle);
+    const heading=direction*(.041*pulse((doorTime-.55)/.31)-.031*pulse((doorTime-.73)/.27));
+    const rise=direction*(.032*trim-.026*counter+.016*settle);
+    const correction=mul3(rotY(heading),mul3(rotZ(rise),rotX(roll)));
+    ship.rotation=mul3(rotation,correction);
+    // Pivot near the engine mounts to clear the ceiling lights and floor rails.
+    const shift=apply3(rotation,[0,.22*Math.sin(rise)+.0016*(trim-settle),-.12*Math.sin(heading)]);
+    ship.center=center.map((v,i)=>v+pose.size*shift[i]);
+    ship.heat=inbound ? .50*trim+.25*counter+.09*settle : .56*trim+.34*counter+.16*settle;
+    ship.thrust=thrust*(1-ease((doorTime-.82)/.18))+.16*trim+.06*counter;
+    ship.bayPlane=bayPlane;
+    return ship;
   };
 }
 

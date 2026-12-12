@@ -106,6 +106,11 @@ class OrbitRaster {
         const fill=this.chartFill*(.16+.14*Math.max(0,-.20*nx+.30*ny+.93*nz));r+=fill;g+=fill;bl+=fill;
         const rim=Math.pow(1-nv,3.65)*(.16+.38*smooth(-.43,.76,nd));
         ar=cmd.tint[0]*rim;ag=cmd.tint[1]*rim;ab=cmd.tint[2]*rim;
+        if(cmd.bayPlane&&gloss<1.4){
+          const plane=cmd.bayPlane,depth=ex*plane[0]+ey*plane[1]+ez*plane[2]+plane[3];
+          const shadow=smooth(0,.24,depth),gain=1-.33*shadow,rim=shadow*(1-shadow);
+          r=r*gain+.20*rim;g=g*gain+.30*rim;bl=bl*gain+.34*rim;
+        }
         if(whiteGlow){
           const amount=whiteGlow*(.08+.22*(1-nv)**2);
           r*=1-amount;g*=1-amount;bl*=1-amount;

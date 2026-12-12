@@ -674,7 +674,7 @@ class StarJourney {
       &&this.planets.materials.at(-1).naturalWidth>0&&Math.abs(orbit.toYaw-orbit.yaw)+Math.abs(orbit.toPitch-orbit.pitch)<.0004;
     if(this.workshopShip){
       const s=this.workshopShip;
-      this.planets.shuttle(s.center,s.size,s.rotation,s.thrust,s.light);
+      this.planets.shuttle(s.center,s.size,s.rotation,s.thrust,s.light,false,s.heat,0,0,0,s.bayPlane);
     }else if(!this.workshopPhase){
       const departureArea=this.submitShip(cam,!!still,lights?.ship);
       if(departureArea)labelObstacles.push(departureArea);

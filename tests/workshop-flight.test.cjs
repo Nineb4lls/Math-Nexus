@@ -47,7 +47,7 @@ test('workshop entry and launch meet the same hovering pose without reversing th
   assert.equal(leave(1).gate,HANGAR_IDLE_OPEN);
 });
 
-test('both flights turn smoothly, stay in frame and clear the open shutter level',()=>{
+test('both flights turn smoothly, stay in frame and stay centered through the open shutter',()=>{
   for(const dims of [[1440,800,0],[390,844,8],[844,390,2]]){
     const scene=setup(...dims),pose=scene.stationPose();
     for(const phase of ['in','out']){
@@ -64,8 +64,9 @@ test('both flights turn smoothly, stay in frame and clear the open shutter level
         if(Math.abs(depth-.922)<.30){
           crossed=true;
           assert.equal(ship.gate,1);
-          assert.ok(distance(ship.rotation.slice(3,6),pose.rotation.slice(3,6))<.001);
-          assert.ok(Math.abs(vdot(offset,pose.rotation.slice(0,3)))<.001);
+          // Allow small attitude corrections, keeping tilt below five degrees.
+          assert.ok(vdot(ship.rotation.slice(3,6),pose.rotation.slice(3,6))>Math.cos(5*Math.PI/180));
+          assert.ok(Math.abs(vdot(offset,pose.rotation.slice(0,3)))<.006);
         }
         last=ship;
       }
@@ -83,4 +84,61 @@ test('turning the asteroid only requires realignment for a hidden or cropped app
   assert.ok(!hangarInView(scene,scene.stationPose()));
   scene.orbit={yaw:Math.PI,pitch:0};
   assert.ok(!hangarInView(scene,scene.stationPose()));
+});
+
+test('shuttle keeps trimming and adjusting power while the gate is in view',()=>{
+  const scene=setup(1440,800);
+  for(const phase of ['in','out']){
+    const at=transit(scene,phase);
+    const sample=t=>at(phase==='in'?t:1-t);
+    let previous=sample(.61),minHeat=1,maxHeat=0;
+    for(let i=1;i<=8;i++){
+      const ship=sample(.61+i*.04);
+      // Catch a frozen orientation even when the craft is still translating.
+      assert.ok(distance(previous.rotation,ship.rotation)>.004);
+      minHeat=Math.min(minHeat,ship.heat);maxHeat=Math.max(maxHeat,ship.heat);
+      previous=ship;
+    }
+    assert.ok(maxHeat-minHeat>.20);
+    assert.equal(sample(1).thrust,0);
+    assert.equal(sample(0).heat,0);
+    const depth=ship=>vdot(ship.center,ship.bayPlane)+ship.bayPlane[3];
+    assert.ok(depth(sample(.61))<0&&depth(sample(.81))>0);
+  }
+});
+
+test('wing tips, engine pods and fin clear the lamps and guides during trim',()=>{
+  const scene=setup(1440,800),pose=scene.stationPose();
+  const {shuttleGeometry,shipOutfit,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,shipOutfit,VERTEX_SIZE})',ctx);
+  const edges=[];
+  // Each part uses its own profile. Include all three wings and all engines.
+  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central']]){
+    const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine})).hull;
+    for(let i=0;i<vertices.length;i+=VERTEX_SIZE){
+      const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+      if(Math.abs(z)>1.1||y>.58||y<-.32)edges.push([x,y,z]);
+    }
+  }
+  const axes=[0,3,6].map(j=>pose.rotation.slice(j,j+3));
+  for(const phase of ['in','out']){
+    const at=transit(scene,phase);
+    for(let i=0;i<=90;i++){
+      const ship=at(phase==='in' ? .60+i/225 : .40-i/225);
+      const offsets=ship.center.map((v,j)=>(v-pose.center[j])/pose.size);
+      const basis=axes.map(axis=>[vdot(offsets,axis),...[0,3,6].map(j=>
+        vdot(ship.rotation.slice(j,j+3),axis)*ship.size/pose.size)]);
+      const coord=(axis,v)=>axis[0]+axis[1]*v[0]+axis[2]*v[1]+axis[3]*v[2];
+      for(const v of edges){
+        const z=coord(basis[2],v);
+        if(z>1)continue;
+        const x=Math.abs(coord(basis[0],v)),y=coord(basis[1],v);
+        if((z>=.609&&z<=.644)||(z>=.790&&z<=.825)){
+          assert.ok(x<.31&&y>-.112&&y<(x<.124 ? .157 : .171),'rail or overhead light');
+        }
+        if(x>=.279&&y>=.035&&y<=.070){
+          assert.ok(![.56,.72,.86].some(start=>z>=start&&z<=start+.031),'side light');
+        }
+      }
+    }
+  }
 });
