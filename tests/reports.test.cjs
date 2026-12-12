@@ -3,12 +3,13 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {report}=require('../server/reports.cjs');
 const {reportsHandler}=require('../server/reports-handler.cjs');
 const {builtInBank}=require('../server/planet-banks.cjs');
-const {startAttempt,submitAnswer}=require('../server/learning.cjs');
+const {startAttempt,submitAnswer,completeLessonVideo}=require('../server/learning.cjs');
 const now=Date.now()-60000,people={p:{role:'teacher',classId:'a',classIds:['unsafe']},x:{role:'student',classId:'a'},y:{role:'student',classId:'b'},z:{role:'student',classId:'a'},admin:{role:'admin'}};
 let record=startAttempt(null,'soma',builtInBank('soma'),{},now);
 for(let n=0;n<2;n++){
   const planet=record.planets.soma,attempt=planet.attempts[planet.currentId];
   for(const [i,q] of attempt.questions.entries()){submitAnswer(record,{planetId:'soma',attemptId:attempt.id,questionId:q.id,choiceId:i<10+n?q.answerId:q.choices.find(c=>c.id!==q.answerId).id,activeMs:500,requestId:attempt.id+':'+q.id},now+n*100+1+i);
+    if(attempt.videoDue)completeLessonVideo(record,{planetId:'soma',attemptId:attempt.id,checkpoint:attempt.videoDue},attempt.videoDueAt+84000);
     if(attempt.pendingPractice){const extra=attempt.practicePool[i];submitAnswer(record,{planetId:"soma",attemptId:attempt.id,questionId:extra.id,choiceId:extra.answerId,activeMs:100,requestId:attempt.id+":"+extra.id},now+n*100+2+i);}
   }
   if(n===0)record=startAttempt(record,'soma',builtInBank('soma'),{retry:true,previousAttemptId:attempt.id},now+100);

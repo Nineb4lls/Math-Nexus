@@ -51,6 +51,31 @@ function attachPractice(attempt,bank,planetId,pick,groups){
   });
   if(attempt.responses?.at(-1)?.correct===false)attempt.pendingPractice=true;
 }
+const videoMinimumMs={soma:84000,subtracao:162000};
+
+function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint},now=Date.now()){
+  requireValue(key(planetId)&&Object.hasOwn(videoMinimumMs,planetId),400,'Planeta sem videoaula.');
+  const planet=record?.planets?.[planetId],attempt=planet?.attempts?.[planet.currentId];
+  requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint)&&checkpoint>=3,409,'Tentativa inválida.');
+  if(attempt.videoCleared===checkpoint&&!attempt.videoDue)return record;
+  requireValue(attempt.videoDue===checkpoint&&now-attempt.videoDueAt>=videoMinimumMs[planetId],409,'Conclua a videoaula para continuar.');
+  attempt.videoCleared=checkpoint;
+  attempt.videoDue=0;
+  delete attempt.wrongStreak;
+  return record;
+}
+
+// Existing checkpoints include follow-ups. Restore answer order before counting.
+function errorsSinceVideo(responses,practice,cleared){
+  const followUps=new Map(practice.map(r=>[r.parentQuestionId,r]));
+  const history=[];
+  for(const r of responses){
+    history.push(r);
+    if(followUps.has(r.questionId))history.push(followUps.get(r.questionId));
+  }
+  return history.slice(cleared).filter(r=>!r.correct).length;
+}
+
 function submitAnswer(record,body,now=Date.now()){
   const {planetId,attemptId,questionId,choiceId,activeMs,requestId}=body;
   requireValue(PLANETS.includes(planetId)&&key(attemptId)&&key(questionId)&&key(choiceId)&&Number.isSafeInteger(activeMs)&&activeMs>=0&&activeMs<=86400000,400,'Resposta inválida.');
@@ -73,14 +98,10 @@ function submitAnswer(record,body,now=Date.now()){
     if(attempt.practicePool&&!response.correct)attempt.pendingPractice=true;
   }
   if(responses.length===15&&!attempt.pendingPractice){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:[...responses,...practice].reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
-  if(planetId==='soma'&&!attempt.result){
-    const previous=responses.slice(0,-1);
-    let trailing=0;
-    if(attempt.wrongStreak==null)for(let i=previous.length-1;i>=0&&!previous[i].correct;i--)trailing++;
-    attempt.wrongStreak=response.correct?0:(attempt.wrongStreak??trailing)+1;
-    if(attempt.wrongStreak>=3){
-      attempt.videoDue=responses.length+practice.length;attempt.videoDueAt=now;
-    }
+  if(!response.correct&&!attempt.result&&Object.hasOwn(videoMinimumMs,planetId)&&
+     errorsSinceVideo(responses,practice,attempt.videoCleared||0)>=3){
+    attempt.videoDue=responses.length+practice.length;
+    attempt.videoDueAt=now;
   }
   return record;
 }
@@ -117,4 +138,4 @@ function publicJourney(record){
     }:null}];
   }))};
 }
-module.exports={PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,journeyRewards,publicJourney};
+module.exports={PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,publicJourney};

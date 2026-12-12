@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,publicJourney}=require('./learning.cjs');
+const {PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,publicJourney}=require('./learning.cjs');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
@@ -120,13 +120,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           return record.planets[body.planetId].attempts[body.attemptId].result?.passed ? syncRewards(record) : record;
         });
       }else if(route==='/api/math/lesson-video'){
-        updated=await services.transaction(path,current=>{
-          const p=current?.planets?.soma,a=p?.attempts?.[p.currentId];
-          requireValue(a&&a.id===body.attemptId&&Number.isInteger(body.checkpoint)&&body.checkpoint>=3,409,'Tentativa inválida.');
-          if(a.videoCleared===body.checkpoint&&!a.videoDue)return current;
-          requireValue(a.videoDue===body.checkpoint&&now()-a.videoDueAt>=84000,409,'Conclua a videoaula para continuar.');
-          a.videoCleared=a.videoDue;a.videoDue=0;a.wrongStreak=0;return current;
-        });
+        updated=await services.transaction(path,current=>completeLessonVideo(current,body,now()));
       }
       send(200,publicJourney(updated));
     }catch(error){

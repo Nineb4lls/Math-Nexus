@@ -1,8 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {startAttempt,submitAnswer,publicJourney,validateBank}=require('../server/learning.cjs');
+const {startAttempt,submitAnswer,completeLessonVideo,publicJourney,validateBank}=require('../server/learning.cjs');
 const {createHandler,hash,challenge,COOKIE}=require('../server/handler.cjs');
 const {randomBytes}=require('node:crypto');
 const bank=()=>({version:'v1',published:true,title:'Números',questions:Array.from({length:150},(_,i)=>({id:'q'+i,version:'v1',position:Math.floor(i/10)+1,difficulty:['easy','medium','hard'][Math.floor(i/50)],prompt:'Pergunta',choices:[{id:'yes',text:'1'},{id:'no',text:'2'}],answerId:'yes',explanation:'Solução secreta',skill:'numbers'}))});
+function watchIfDue(record){
+  const p=record.planets.soma,a=p.attempts[p.currentId];
+  if(a.videoDue)completeLessonVideo(record,{planetId:'soma',attemptId:a.id,checkpoint:a.videoDue},a.videoDueAt+84000);
+}
 function answer(record,index,right=true){const a=record.planets.soma.attempts[record.planets.soma.currentId],q=a.questions[index];return {planetId:'soma',attemptId:a.id,questionId:q.id,choiceId:right?'yes':'no',requestId:a.id+':'+q.id,activeMs:100};}
 test('150 variants produce 5 easy, 5 medium and 5 hard with stable resume',()=>{
   const record=startAttempt(null,'soma',bank()),a=record.planets.soma.attempts[record.planets.soma.currentId];
@@ -11,7 +15,7 @@ test('150 variants produce 5 easy, 5 medium and 5 hard with stable resume',()=>{
 });
 test('failed retry keeps history, changes every variant, and is idempotent',()=>{
   let record=startAttempt(null,'soma',bank());const previous=record.planets.soma.currentId;
-  for(let i=0;i<15;i++)record=submitAnswer(record,answer(record,i,i%3!==0));
+  for(let i=0;i<15;i++){watchIfDue(record);record=submitAnswer(record,answer(record,i,i%3!==0));}
   const first=structuredClone(record.planets.soma.attempts[previous]);
   record=startAttempt(record,'soma',bank(),{retry:true,previousAttemptId:previous});
   const second=record.planets.soma.attempts[record.planets.soma.currentId];
@@ -23,7 +27,7 @@ test('11/15 unlocks next planet; 10/15 does not; answers cannot be changed',()=>
     let record=startAttempt(null,'soma',bank());const first=answer(record,0);
     record=submitAnswer(record,first);assert.deepEqual(submitAnswer(structuredClone(record),first),record);
     assert.throws(()=>submitAnswer(record,{...first,choiceId:'no'}));
-    for(let i=1;i<15;i++)record=submitAnswer(record,answer(record,i,i%3!==1||i>=(15-correct)*3));
+    for(let i=1;i<15;i++){watchIfDue(record);record=submitAnswer(record,answer(record,i,i%3!==1||i>=(15-correct)*3));}
     assert.equal(record.planets.soma.completed,correct>=11);
     if(correct===10)assert.throws(()=>startAttempt(record,'subtracao',bank()));else assert.ok(startAttempt(record,'subtracao',bank()).planets.subtracao);
   }
@@ -180,13 +184,13 @@ test('cada erro gera um único reforço da mesma posição, até a última quest
     assert.equal(state.practice.position,q.position);assert.notEqual(extra.id,q.id);
     assert.equal(state.practice.answerId,undefined);assert.equal(attempt.result,null);
     if(index<14)assert.throws(()=>send(attempt.questions[index+1],true),{status:409});
-    send(extra,true);assert.equal(publicJourney(record).planets.soma.attempt.practice,null);
+    watchIfDue(record);send(extra,true);assert.equal(publicJourney(record).planets.soma.attempt.practice,null);
   }
   assert.equal(attempt.practiceResponses.length,15);assert.equal(attempt.responses.length,15);
   assert.equal(attempt.result.correct,0);assert.equal(attempt.result.passed,false);
   assert.equal(attempt.result.activeMs,3000);
 });
-test('erro no reforço entra na sequência do vídeo e não cria outro reforço',()=>{
+test('erro no reforço entra na contagem do vídeo e não cria outro reforço',()=>{
   const rec=startAttempt(null,'soma',require('../server/numeros-300.json'));
   const a=rec.planets.soma.attempts[rec.planets.soma.currentId];
   const wrong=q=>submitAnswer(rec,{planetId:'soma',attemptId:a.id,questionId:q.id,choiceId:q.choices.find(c=>c.id!==q.answerId).id,requestId:a.id+':'+q.id,activeMs:99});
@@ -235,6 +239,11 @@ test('server grants once on approval, keeps balances separate and recalculates a
         activeMs:80,requestId:attempt.id+':'+q.id,points:999,credits:999};
       const response=await s.request('/answers',body,headers);
       assert.equal(response.statusCode,200);
+      const checkpoint=response.body.planets[planetId].attempt.videoDue;
+      if(checkpoint){
+        s.setTime(1084000);
+        assert.equal((await s.request('/lesson-video',{planetId,attemptId:attempt.id,checkpoint},headers)).statusCode,200);
+      }
       if(i<14){assert.equal(response.body.credits,earned);continue;}
       earned+=credits;
       const result=response.body.planets[planetId].attempt.result;
@@ -270,4 +279,56 @@ test('last required practice must finish before either reward is earned',()=>{
   assert.equal(state.credits,46);
   assert.equal(state.planets.soma.attempt.result.credits,46);
   assert.equal(state.planets.soma.attempt.result.points,91);
+});
+
+test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o reforço',async()=>{
+  const s=setup();s.users.alice.role='admin';
+  const login=await s.login(),headers={cookie:login.cookie,'x-math-csrf':login.csrf};
+  let time=1000000;
+  for(const [planetId,duration] of [['soma',84000],['subtracao',162000]]){
+    const open=async()=> (await s.request('/attempts',{planetId,retry:false},headers)).body.planets[planetId].attempt;
+    let current=await open();
+    const id=current.id;
+    const stored=()=>s.data.get('students/alice').planets[planetId].attempts[id];
+    const send=async(right,status=200)=>{
+      const a=stored(),q=a.pendingPractice?a.practicePool[a.responses.length-1]:a.questions[a.responses.length];
+      const choiceId=right?q.answerId:q.choices.find(c=>c.id!==q.answerId).id;
+      const reply=await s.request('/answers',{planetId,attemptId:id,questionId:q.id,choiceId,requestId:id+':'+q.id,activeMs:90},headers);
+      assert.equal(reply.statusCode,status);
+      if(status===200)current=reply.body.planets[planetId].attempt;
+    };
+    for(const checkpoint of [5,11]){
+      if(checkpoint===11)await send(true);
+      for(const right of [false,true,false,true]){
+        await send(right);assert.equal(current.videoDue,0);
+      }
+      await send(false);assert.equal(current.videoDue,checkpoint);
+      const practiceId=current.practice.id;
+      current=await open();assert.equal(current.videoDue,checkpoint);
+      await send(true,409);
+      const payload={planetId,attemptId:id,checkpoint};
+      const clear=(body=payload)=>s.request('/lesson-video',body,headers);
+      time+=duration-1;s.setTime(time);
+      assert.equal((await clear()).statusCode,409);
+      s.setTime(++time);
+      assert.equal((await clear({...payload,planetId:planetId==='soma'?'subtracao':'soma'})).statusCode,409);
+      assert.equal((await clear({...payload,checkpoint:checkpoint+1})).statusCode,409);
+      if(planetId==='soma')delete payload.planetId; // A previously opened client.
+      const done=await clear();
+      assert.equal(done.statusCode,200);
+      current=done.body.planets[planetId].attempt;
+      assert.equal(current.videoDue,0);assert.equal(current.practice.id,practiceId);
+      assert.equal((await clear()).statusCode,200);
+    }
+  }
+});
+
+test('não solicita videoaula em planeta sem vídeo, mesmo após três erros',()=>{
+  const planetId='multiplicacao';
+  const record=startAttempt(null,planetId,bank(),{},Date.now(),undefined,'admin');
+  const p=record.planets[planetId],a=p.attempts[p.currentId];
+  for(const q of a.questions.slice(0,5)){
+    submitAnswer(record,{planetId,attemptId:a.id,questionId:q.id,choiceId:'no',requestId:a.id+':'+q.id,activeMs:100});
+    assert.ok(!a.videoDue);
+  }
 });

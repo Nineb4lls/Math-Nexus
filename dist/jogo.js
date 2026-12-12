@@ -427,34 +427,37 @@ function syncQuizFromProgress(){
   if(quiz.step>=WORLDS[quiz.world].perguntas.length||quiz.screen==="result")showLessonResult();
   else question();
 }
+function videoStorageKey(current){
+  const id=WORLDS[current.world].id;
+  return storageKey+".video."+(id==="soma"?"":id+".")+current.attempt;
+}
 function videoCheckpoint(){
-  if(!quiz||WORLDS[quiz.world].id!=="soma"||quiz.review||finished(quiz.world))return 0;
-  if(nexus)return nexus.journey.planets.soma.attempt.videoDue||0;
-  const count=solved[0],list=responses[0];
-  let streak=0;
-  for(let i=count-1;i>=0&&list[i]?.correct===false;i--)streak++;
-  if(!streak||streak%3!==0)return 0;
-  const key=storageKey+".video."+quiz.attempt;
-  return Number(localStorage.getItem(key))===count?0:count;
+  if(!quiz||quiz.review||finished(quiz.world))return 0;
+  const planetId=WORLDS[quiz.world].id;
+  if(!Object.hasOwn(planetLessons,planetId))return 0;
+  if(nexus)return nexus.journey.planets[planetId].attempt.videoDue||0;
+  const count=solved[quiz.world],list=responses[quiz.world];
+  const cleared=Number(localStorage.getItem(videoStorageKey(quiz)))||0;
+  return list.slice(cleared,count).filter(r=>r?.correct===false).length>=3?count:0;
 }
 function presentVideo(due){
-  const current=quiz;
+  const current=quiz,planetId=WORLDS[current.world].id;
   current.videoOffered=current.attempt;
   nexus?.track(nexus.clockKey,false);
-  planetVideo.show(Boolean(due),async()=>{
+  planetVideo.show(planetId,Boolean(due),async()=>{
     if(due){
       if(nexus){
-        const attempt=nexus.journey.planets.soma.attempt;
-        nexus.journey=await nexus.request("/lesson-video",{attemptId:attempt.id,checkpoint:due});
+        const attempt=nexus.journey.planets[planetId].attempt;
+        nexus.journey=await nexus.request("/lesson-video",{planetId,attemptId:attempt.id,checkpoint:due});
         mergeSavedProgress(nexus.refresh());
-      }else localStorage.setItem(storageKey+".video."+current.attempt,String(due));
+      }else localStorage.setItem(videoStorageKey(current),String(due));
     }
-    if(quiz===current){current.step=solved[0];question();}
+    if(quiz===current){current.step=solved[current.world];question();}
   });
 }
 function question(){
   const due=videoCheckpoint();
-  if(due||(!quiz.review&&WORLDS[quiz.world].id==="soma"&&quiz.step===0&&quiz.videoOffered!==quiz.attempt)){
+  if(due||(!quiz.review&&Object.hasOwn(planetLessons,WORLDS[quiz.world].id)&&quiz.step===0&&quiz.videoOffered!==quiz.attempt)){
     presentVideo(due);return;
   }
   quiz.practice=!quiz.review&&nexus?.journey?.planets[WORLDS[quiz.world].id]?.attempt?.practice||null;

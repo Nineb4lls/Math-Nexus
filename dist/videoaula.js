@@ -1,4 +1,8 @@
 "use strict";
+const planetLessons={
+  soma:{src:"assets/videoaula-numeros.mp4",title:"Planeta dos Números",label:"Videoaula sobre o sistema de numeração decimal"},
+  subtracao:{src:"assets/videoaula-mapas.mp4",title:"Mapas e figuras",label:"Videoaula Siga o mapa! Trajetos, localização e figuras"}
+};
 class PlanetVideo {
   constructor() {
     this.dialog=document.getElementById("planet-video");
@@ -8,6 +12,9 @@ class PlanetVideo {
     this.dialog.addEventListener("cancel",event=>{
       event.preventDefault();
       if(!this.required)this.action.click();
+    });
+    this.player.addEventListener("ratechange",()=>{
+      if(this.required&&this.player.playbackRate!==1)this.player.playbackRate=1;
     });
     this.player.addEventListener("seeking",()=>{
       if(!this.required)return;
@@ -29,13 +36,17 @@ class PlanetVideo {
     });
     this.dialog.querySelector(".video-reload").onclick=()=>{this.player.load();this.status.textContent="";};
   }
-  show(required,continueLesson) {
+  show(planetId,required,continueLesson) {
     if(this.dialog.open)return;
+    const lesson=planetLessons[planetId];
     this.required=required;this.watched=false;
-    this.status.textContent=required?"Você errou três questões seguidas. Assista à aula até o fim para continuar.":"Você pode assistir agora ou começar o desafio.";
+    this.dialog.querySelector("#planet-video-title").textContent="Videoaula · "+lesson.title;
+    this.player.setAttribute("aria-label",lesson.label);
+    this.player.playbackRate=1;
+    this.status.textContent=required?"Você acumulou três erros. Assista à aula até o fim para continuar.":"Você pode assistir agora ou começar o desafio.";
     this.action.textContent=required?"Assista para continuar":"Pular vídeo e começar";
     this.action.disabled=required;this.dialog.querySelector(".video-reload").hidden=true;
-    this.player.src="assets/videoaula-numeros.mp4";this.dialog.showModal();
+    this.player.src=lesson.src;this.dialog.showModal();
     this.action.onclick=async()=>{
       if(this.required&&!this.watched)return;
       this.action.disabled=true;
