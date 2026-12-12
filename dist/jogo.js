@@ -52,6 +52,7 @@ function firstIncomplete(){
   return at===-1?total-1:at;
 }
 const complete=i=>completed[i]===true;
+const perfect=i=>complete(i)&&responses[i].length===WORLDS[i].perguntas.length&&responses[i].every(answer=>answer?.correct);
 const finished=i=>i<total&&(WORLDS[i].serverManaged?WORLDS[i].serverResult.finished:solved[i]>=WORLDS[i].perguntas.length);
 const allComplete=()=>completed.every(Boolean);
 let lastPlanet=null;
@@ -181,6 +182,7 @@ function enterFirstSystem(){
   if(!scene){
     scene=new StarJourney(to,placeMap,flightProgress);
     scene.isConquered=complete;
+    scene.isPerfect=perfect;
     oficina=new ShipWorkshop(scene,sound,announce,progressIssue);
   }
   switchView("jump");nav("Pular voo","ir-icon");
@@ -373,7 +375,7 @@ function openLesson(prepared=false){
   if(active===WORKSHOP_INDEX){oficina.enter();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(active>lastAccessible())return;
-  quiz={world:active,attempt:attempts[active],step:solved[active],review:false,screen:"questions",answered:false,correct:false,selected:null};
+  quiz={world:active,wasComplete:complete(active),attempt:attempts[active],step:solved[active],review:false,screen:"questions",answered:false,correct:false,selected:null};
   positionLessonActions();byId("close-quiz").before(soundButton);
   byId("quiz").showModal();sound.setView("quiz");
   if(finished(active))showLessonResult();else question();
@@ -578,7 +580,9 @@ function closeQuiz(advance=false){
     showGalaxy(1);
     announce("Etapa 1 concluída! Você liberou o segundo sistema solar.");return;
   }
-  home(q.world,{instant:true,focus:false});byId("orbitar").focus({preventScroll:true});
+  home(q.world,{instant:true,focus:false});
+  if(!q.wasComplete&&complete(q.world))scene.celebrateConquest();
+  byId("orbitar").focus({preventScroll:true});
 }
 byId("next").addEventListener("click",async()=>{
   if(nexusBusy)return;

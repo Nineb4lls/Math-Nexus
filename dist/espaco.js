@@ -20,6 +20,7 @@ class StarJourney {
     this.skyCanvas=document.getElementById("ceu");this.topCanvas=document.getElementById("frente");
     this.sky=this.skyCanvas.getContext("2d",{alpha:false});this.top=this.topCanvas.getContext("2d");
     this.orbitalTime=0;
+    this.conquestSites=[];this.conquestBurst=null;
     this.frameSeconds=0;
     const textures=WORLDS.map(w=>imageAsset(w.id+".webp")),materials=WORLDS.map(w=>imageAsset(w.id+"-material.webp"));
     textures.push(imageAsset("lua.webp"));materials.push(imageAsset("lua-material.webp"));
@@ -215,7 +216,8 @@ class StarJourney {
   }
   setView(mode,i=this.active,instant=false){
     if(this.lessonLanding){const cancel=this.lessonLanding.cancel;this.lessonLanding=null;cancel?.();}
-    if(mode!=="home"||i!==this.active)this.lessonDocked=null;this.flagReveal=0;
+    if(mode!=="home"||i!==this.active)this.lessonDocked=null;
+    this.conquestBurst=null;
     const previous=this.active,start=this.viewMix??0,focus=mode==="map"?previous:i;
     this.cancelMapGesture?.();this.mapReturn=null;
     if(mode==="map"&&this.mode!=="map"){
@@ -235,9 +237,9 @@ class StarJourney {
     if(this.lessonLanding)return;
     const body=this.worlds[this.active],berth=this.lastShip||{...this.berthPose(this.restPoint(this.active),1),size:SHIP_SCALE};
     this.lessonLanding={t:0,offset:[berth.pos.x-body.x,berth.pos.y-body.y,berth.pos.z-body.z],rotation:berth.rotation,size:berth.size,done,cancel};
-    const world=WORLDS[this.active],rotation=mul3(this.mapAttitude(this.planetRotation(this.active)),mul3(rotZ(world.eixo),rotY((.5-world.rot)*TAU+this.clock*world.spin)));
+    const rotation=this.surfaceRotation(this.active);
     const normal=unit([-.18,.94,.29]),local=[vdot(rotation.slice(0,3),normal),vdot(rotation.slice(3,6),normal),vdot(rotation.slice(6,9),normal)];
-    this.lessonLanding.surface=heightAt(this.planets?.topology[this.active]?.field,Math.atan2(local[0],local[2])/TAU+.5,.5-Math.asin(local[1])/Math.PI);
+    this.lessonLanding.surface=surfaceRadius(this.planets?.topology[this.active]?.field,local)-1;
     this.lessonDocked=null;
     if(this.reduced.matches)this.finishLessonLanding();
   }
@@ -245,17 +247,35 @@ class StarJourney {
     const landing=this.lessonLanding;if(!landing)return;
     landing.t=LESSON_LANDING_SECONDS;
     const body=this.worlds[this.active],pose=lessonLandingPose(landing,body);
-    this.lessonDocked=anchorLandingPose(pose,body,this.surfaceRotation(this.active));this.lessonLanding=null;landing.done();
+    const rotation=this.surfaceRotation(this.active);
+    this.lessonDocked=anchorLandingPose(pose,body,rotation);
+    this.lessonDocked.touchdownRotation=rotation;
+    this.lessonLanding=null;landing.done();
+  }
+  celebrateConquest(){
+    // A retry opened from a saved failed result may have skipped the landing sequence.
+    if(!this.lessonDocked){this.landForLesson(()=>{});this.finishLessonLanding();}
+    const dock=this.lessonDocked,i=this.active;
+    // Recover the touchdown frame even if the globe turned for minutes behind the quiz.
+    this.conquestSites[i]={rotation:dock.touchdownRotation,at:this.clock};
+    // Leave space above the landing site for the navigation buttons on narrow screens.
+    const narrow=this.portrait?0:limit((1460-this.w)/800,0,1);
+    const yaw=-.46-.56*narrow,pitch=.22+narrow*(.34+.28*ease((690-this.w)/140));
+    this.orbit={yaw,toYaw:yaw,pitch,toPitch:pitch};
+    if(!this.reduced.matches)this.conquestBurst=conquestBurst(dock,this.planets.topology[i].field);
   }
   takeOffFromLesson(done){
     if(this.lessonTakeoff)return;
+    this.conquestBurst=null;
     if(!this.lessonDocked||this.reduced.matches){this.lessonDocked=null;done();return;}
     const body=this.worlds[this.active];
     this.lessonTakeoff={t:0,body:{...body},start:dockedLandingPose(this.lessonDocked,body,this.surfaceRotation(this.active)),done};
     this.lessonDocked=null;
   }
-  surfaceRotation(i){
-    const world=WORLDS[i];return mul3(this.mapAttitude(this.planetRotation(i)),mul3(rotZ(world.eixo),rotY((.5-world.rot)*TAU+this.clock*world.spin)));
+  surfaceRotation(i,group=this.mapAttitude(this.planetRotation(i))){
+    const w=WORLDS[i],site=this.conquestSites?.[i];
+    const spin=site?mul3(site.rotation,rotY((this.clock-site.at)*w.spin)):mul3(rotZ(w.eixo),rotY((.5-w.rot)*TAU+this.clock*w.spin));
+    return mul3(group,spin);
   }
   planetRotation(i){
     if(this.mode==="map"||i!==this.active)return IDENTITY3;
@@ -383,6 +403,10 @@ class StarJourney {
     this.frameSeconds=dt;
     const motion=this.reduced.matches?0:1;
     if(!this.lessonLanding&&!this.lessonTakeoff)this.clock+=dt*motion;
+    if(this.conquestBurst){
+      this.conquestBurst.time+=dt;
+      if(!motion||!this.lessonDocked||this.conquestBurst.time>=this.conquestBurst.duration)this.conquestBurst=null;
+    }
     if(this.lessonTakeoff){
       this.lessonTakeoff.t+=dt;
       if(this.reduced.matches||this.lessonTakeoff.t>=LESSON_TAKEOFF_SECONDS){const done=this.lessonTakeoff.done;this.lessonTakeoff=null;done();}
@@ -633,11 +657,15 @@ class StarJourney {
         if(this.mode==="home"&&this.active===i&&!this.tween&&!this.workshopPhase)exterior=pose;
         continue;
       }
-      const body=this.worlds[i],w=WORLDS[i],group=this.mapAttitude(this.planetRotation(i));
-      const rotation=mul3(group,mul3(rotZ(w.eixo),rotY((.5-w.rot)*TAU+this.clock*w.spin)));
+      const body=this.worlds[i],group=this.mapAttitude(this.planetRotation(i));
+      const rotation=this.surfaceRotation(i,group);
       const ring=mul3(group,RING_ORIENTATION);
       this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,this.lightAt(body));
-      if(this.isConquered?.(i))submitConquestFlag(this.planets,i,body,cam,rotation,this.lightAt(body),this.reduced.matches?0:this.clock);
+      if(this.isConquered?.(i)){
+        submitConquestFlag(this.planets,i,body,cam,rotation,this.lightAt(body),this.reduced.matches?0:this.clock,
+          this.isPerfect?.(i),this.conquestSites[i]?.rotation);
+        if(i===this.active&&this.conquestBurst)submitConquestBurst(this.planets,this.conquestBurst,body,cam,rotation,r);
+      }
     }
     this.placeHangarDoor(exterior);this.placePlanetTarget(cam);
     // The rock can be cached in software at full resolution while the shuttle hovers.
@@ -682,7 +710,7 @@ class StarJourney {
     requestAnimationFrame(this.tick);
     if(document.hidden||this.inGalaxy||this.workshopPhase){this.lastTime=0;return;}
     if((window.devicePixelRatio||1)!==this.displayDensity)this.resize();
-    const gap=this.planets.ready?(this.flight||this.departure||this.lessonLanding||this.lessonTakeoff||this.tween||this.mapDragging||this.mapReturn?14:30):40;
+    const gap=this.planets.ready?(this.flight||this.departure||this.lessonLanding||this.conquestBurst||this.lessonTakeoff||this.tween||this.mapDragging||this.mapReturn?14:30):40;
     if(this.lastTime&&now-this.lastTime<gap)return;
     const elapsed=this.lastTime?now-this.lastTime:0,dt=Math.min(elapsed/1000,.24);this.lastTime=now;
     this.planets.adapt(elapsed);

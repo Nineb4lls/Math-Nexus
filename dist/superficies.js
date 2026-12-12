@@ -1,5 +1,5 @@
 "use strict";
-const MATERIAL={planet:0,ship:1,ring:2,air:3,jet:4,star:5,bay:6};
+const MATERIAL={planet:0,ship:1,ring:2,air:3,jet:4,star:5,bay:6,glow:7};
 const SUN=unit([-.76,.55,.36]);
 const ORBIT_VERTEX=`
 precision highp float;
@@ -160,6 +160,9 @@ void main(){
         col*=1.-.71*texture2D(terrain,localPosition.xz/5.6+.5).r;
       }
     }
+  }else if(kind==7){
+    col=tint;
+    opacity*=pow(max(-dot(n,v),0.),6.);
   }else{
     float tail=pow(1.-uv.x,1.38);
     col=mix(vec3(.10,.53,1.),vec3(.73,1.,1.),pow(1.-uv.x,4.));
@@ -317,6 +320,12 @@ class OrbitRenderer {
   paintedModel(mesh,center,orientation,light,size=1,shade=1){
     this.solid.push({kind:MATERIAL.ship,mesh,center,orientation,light,size,shade,alpha:1,thrust:0,tint:[0,0,0],ringAxis:[0,1,0]});
   }
+  // A soft, depth-tested shell around an emissive model, shared by all lights.
+  glow(center,size,tint,alpha){
+    this.glowMesh??=planetGeometry(null,12,8);
+    this.transparent.push({kind:MATERIAL.glow,mesh:this.glowMesh,center,size,tint,alpha,
+      orientation:IDENTITY3,light:[0,0,1],ringAxis:[0,1,0],thrust:0});
+  }
   workshop(mesh,camera){
     const shadowKey=this.outfit.wings+"/"+this.outfit.engine;
     if(this.shadowKey!==shadowKey){this.floorShadow=workshopShadow(this.distantShip.hull);this.shadowKey=shadowKey;}
@@ -362,7 +371,7 @@ class OrbitRenderer {
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.texture(this.materials[cmd.i]));
     }
     if(k===MATERIAL.ring||k===MATERIAL.ship||k===MATERIAL.bay)gl.disable(gl.CULL_FACE);
-    else{gl.enable(gl.CULL_FACE);gl.cullFace(k===MATERIAL.air?gl.FRONT:gl.BACK);}
+    else{gl.enable(gl.CULL_FACE);gl.cullFace(k===MATERIAL.air||k===MATERIAL.glow?gl.FRONT:gl.BACK);}
     gl.drawElements(gl.TRIANGLES,cmd.mesh.indices.length,gl.UNSIGNED_SHORT,0);
   }
   finish(still=false,backdropKey=null){

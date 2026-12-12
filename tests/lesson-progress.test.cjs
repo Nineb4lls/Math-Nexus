@@ -162,3 +162,27 @@ test('perfect lesson shows its gains again on review without changing progress',
   }
   assert.equal(app.storage.get('math-nexus.espacial.v1'),snapshot);
 });
+
+test('return celebrates a new approval once and restores the right flag from saved answers',()=>{
+  for(const score of [10,11,14,15]){
+    const app=setup();let bursts=0;
+    app.ctx.scene={celebrateConquest(){bursts++;}};
+    finishLesson(app,score);
+    assert.equal(bursts,0);
+    app.nodes['close-quiz'].emit('click');
+    assert.equal(bursts,Number(score>=11));
+    app.open();app.review();app.nodes.quiz.emit('cancel');
+    assert.equal(bursts,Number(score>=11));
+    const reload=setup(app.storage);
+    assert.equal(vm.runInContext('perfect(0)',reload.ctx),score===15);
+  }
+});
+
+test('perfect retry earns gold, but direct travel skips the planet celebration',()=>{
+  const app=setup();let bursts=0;
+  app.ctx.scene={celebrateConquest(){bursts++;}};
+  finishLesson(app,8);app.next();
+  for(let i=0;i<15;i++){app.submit(1);app.next();}
+  assert.equal(vm.runInContext('perfect(0)',app.ctx),true);app.next();
+  assert.equal(bursts,0);assert.equal(app.travel.length,1);
+});

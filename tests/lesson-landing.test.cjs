@@ -72,3 +72,63 @@ test('parked ship follows the surface rotation without changing contact altitude
 });
 
 test('takeoff lifts clear, retracts feet and reaches the flight berth from rotated surfaces',()=>{const ctx=setup();const results=vm.runInContext(`(()=>{const body={x:0,y:0,z:0,r:1},target={pos:{x:-1.5,y:-1.7,z:-.4},rotation:IDENTITY3,size:.205};return [0,1,2,3].map(angle=>{const n=apply3(rotX(angle),[0,-1,0]),start={pos:{x:n[0]*1.07,y:n[1]*1.07,z:n[2]*1.07},rotation:IDENTITY3,size:.115,suspension:.045},f={start,body};let minimum=Infinity;for(let i=0;i<=100;i++){const p=lessonTakeoffPose({...f,t:i*3.2/100},body,target);minimum=Math.min(minimum,Math.hypot(p.pos.x,p.pos.y,p.pos.z));}return {minimum,end:lessonTakeoffPose({...f,t:3.2},body,target),target};});})()`,ctx);for(const r of results){assert.ok(r.minimum>1);assert.equal(r.end.gear,0);for(const k of ['x','y','z'])assert.ok(Math.abs(r.end.pos[k]-r.target.pos[k])<1e-8);}});
+
+test('perfect flag keeps the moving cloth and has its own luminous gold frames',()=>{
+  const ctx=setup();
+  const flag=vm.runInContext(`(()=>{
+    const blue=conquestFlagGeometry(0),gold=conquestFlagGeometry(0,true),later=conquestFlagGeometry(.7,true);
+    const colour=18*VERTEX_SIZE+8;
+    return {cached:blue===conquestFlagGeometry(0,false)&&gold===conquestFlagGeometry(0,true),
+      sameCloth:blue.vertices.every((v,k)=>k%VERTEX_SIZE>=8||v===gold.vertices[k]),
+      blue:blue.vertices.slice(colour,colour+4),gold:gold.vertices.slice(colour,colour+4),
+      moves:later.vertices[colour+1]!==gold.vertices[colour+1]};
+  })()`,ctx);
+  assert.ok(flag.cached&&flag.sameCloth&&flag.moves);
+  assert.ok(flag.blue[2]>flag.blue[0]&&flag.gold[0]>flag.gold[1]&&flag.gold[1]>flag.gold[2]);
+  assert.ok(flag.gold[3]>1.4);
+});
+
+test('each solid spark lifts from sampled terrain and reaches the moving hull in planet coordinates',()=>{
+  const ctx=setup();
+  const result=vm.runInContext(`(()=>{
+    const field={pixels:Uint8Array.from({length:32},(_,i)=>90+i*2),w:8,h:4};
+    const body={x:-2,y:1,z:11,r:1.12};
+    const pose=lessonLandingPose({t:LESSON_LANDING_SECONDS,rotation:IDENTITY3,size:.2,offset:[0,0,0]},body);
+    const dock=anchorLandingPose(pose,body,mul3(rotY(2),rotX(.33))),burst=conquestBurst(dock,field,generator(9));
+    const rotation=mul3(rotY(-.6),rotX(.4)),ship=dockedLandingPose(dock,body,rotation);
+    const paths=burst.particles.every(p=>{
+      const start=sparkPosition(burst,p,0),mid=sparkPosition(burst,p,.5),end=apply3(rotation,sparkPosition(burst,p,1));
+      const error=Math.hypot(body.x+body.r*end[0]-ship.pos.x,body.y-body.r*end[1]-ship.pos.y,body.z-body.r*end[2]-ship.pos.z);
+      return Math.abs(Math.hypot(...start)-surfaceRadius(field,unit(start)))<1e-8&&Math.hypot(...mid)>1.1&&error<1e-8;
+    });
+    const models=[],lights=[];
+    const renderer={paintedModel:(mesh,center,matrix,light,size)=>models.push({mesh,center,matrix,size}),glow:center=>lights.push(center)};
+    const render=()=>submitConquestBurst(renderer,burst,body,{x:0,y:0,z:0},rotation,300);
+    render();const before=models.length;burst.time=1.25;render();const during=models.length;burst.time=burst.duration;render();
+    return {paths,before,during,after:models.length,
+      solid:models.every(({mesh,center,matrix,size},i)=>mesh===conquestSparkGeometry()&&mesh.indices.length>0&&
+        center===lights[i]&&size>0&&[...center,...matrix].every(Number.isFinite))};
+  })()`,ctx);
+  assert.ok(result.paths&&result.solid);
+  assert.equal(result.before,0);assert.ok(result.during>1);assert.equal(result.after,result.during);
+});
+
+test('return restores touchdown after a long quiz, respects reduced motion and clears particles on exit',()=>{
+  const ctx=setup();
+  const result=vm.runInContext(`(()=>{
+    const s=Object.create(StarJourney.prototype),body={x:0,y:0,z:20,r:1};
+    Object.assign(s,{w:1200,mode:'home',worlds:[body],active:0,clock:38,orbitalTime:0,conquestSites:[],
+      planets:{topology:[{field:null}]},orbit:{yaw:.74,pitch:.48},camera:{map:0},visibleMapRotation:IDENTITY3,
+      lastShip:{pos:{x:-1,y:-2,z:19},rotation:IDENTITY3,size:SHIP_SCALE},reduced:{matches:false},
+      syncView(){},pointer:{x:0,y:0},parallax:{x:0,y:0}});
+    s.landForLesson(()=>{});s.finishLessonLanding();const dock=s.lessonDocked;
+    s.clock+=260;s.celebrateConquest();
+    const normal=apply3(s.surfaceRotation(0),unit(dock.local));
+    const visible=normal[1]>.6&&normal[2]>.1&&dock===s.lessonDocked;
+    const duration=s.conquestBurst.duration;s.update(duration+.01);const ended=!s.conquestBurst;
+    s.celebrateConquest();s.takeOffFromLesson(()=>{});const left=!s.conquestBurst;
+    s.lessonTakeoff=null;s.reduced.matches=true;s.celebrateConquest();
+    return {visible,ended,left,reduced:!s.conquestBurst&&!!s.lessonDocked};
+  })()`,ctx);
+  assert.ok(result.visible&&result.ended&&result.left&&result.reduced);
+});

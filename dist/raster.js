@@ -77,7 +77,7 @@ class OrbitRaster {
     const mesh=cmd.mesh,inData=mesh.vertices,idx=mesh.indices,m=cmd.orientation,count=inData.length/VERTEX_SIZE;
     const bay=cmd.kind===MATERIAL.bay;
     let projected=this.work.get(mesh);if(!projected){projected=new Float32Array((count+(bay?idx.length/3*2:0))*12);this.work.set(mesh,projected);}
-    const k=cmd.kind,globe=k===MATERIAL.planet,ring=k===MATERIAL.ring,air=k===MATERIAL.air,jet=k===MATERIAL.jet;
+    const k=cmd.kind,globe=k===MATERIAL.planet,ring=k===MATERIAL.ring,air=k===MATERIAL.air,jet=k===MATERIAL.jet,glow=k===MATERIAL.glow;
     const star=k===MATERIAL.star,radialScale=cmd.size*(air?1.105:1),[cx,cy,cz]=cmd.center,[sx,sy,sz]=cmd.light;
     const rockSun=cmd.world?.asteroid?[vdot(m.slice(0,3),cmd.light),vdot(m.slice(3,6),cmd.light),vdot(m.slice(6,9),cmd.light)]:null;
     const smooth=(lo,hi,value)=>{const t=Math.max(0,Math.min(1,(value-lo)/(hi-lo)));return t*t*(3-2*t);};
@@ -146,6 +146,8 @@ class OrbitRaster {
         const impact=Math.hypot(vy*cz-vz*cy,vz*cx-vx*cz,vx*cy-vy*cx)/cmd.size,light=smooth(-.65,.85,nd);
         alpha*=Math.exp(-Math.max(0,impact-1)*34)*(1-smooth(1.065,1.105,impact))*(.26+.32*light);
         const t=light*.28;r=cmd.tint[0]*(1-t)+.99*t;g=cmd.tint[1]*(1-t)+.8*t;bl=cmd.tint[2]*(1-t)+.58*t;
+      }else if(glow){
+        [r,g,bl]=cmd.tint;alpha*=Math.max(0,-nx*vx-ny*vy-nz*vz)**6;
       }else{
         const tail=Math.pow(1-u,4);r=.1+.63*tail;g=.53+.47*tail;bl=1;alpha*=Math.pow(1-u,1.38)*(.09+.49*smooth(0,.82,nv));
       }
@@ -161,7 +163,7 @@ class OrbitRaster {
       if(A[a+2]<=0||A[b+2]<=0||A[c+2]<=0)continue;
       const ax=A[a],ay=A[a+1],bx=A[b],by=A[b+1],cxp=A[c],cyp=A[c+1];
       const area=(bx-ax)*(cyp-ay)-(cxp-ax)*(by-ay);
-      if(Math.abs(area)<.006||((globe||star||jet)&&area>0)||(air&&area<0))continue;
+      if(Math.abs(area)<.006||((globe||star||jet)&&area>0)||((air||glow)&&area<0))continue;
       const x0=Math.max(0,Math.ceil(Math.min(ax,bx,cxp)-.5)),x1=Math.min(W-1,Math.floor(Math.max(ax,bx,cxp)-.5));
       const y0=Math.max(0,Math.ceil(Math.min(ay,by,cyp)-.5)),y1=Math.min(H-1,Math.floor(Math.max(ay,by,cyp)-.5));
       const da=(by-cyp)/area,db=(cyp-ay)/area;
