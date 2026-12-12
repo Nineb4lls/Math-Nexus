@@ -70,7 +70,17 @@
 #rank-hud[data-viewer="student"] [data-metric]:not(:nth-child(2)){transform:translateY(3px)}
 #rank-hud [data-metric]::after{content:"";position:absolute;top:32px;left:calc(50% - 2.5px);width:5px;height:5px;background:#eeeae0;border-radius:50%}
 #rank-hud svg{width:16px;height:16px;display:block;margin:0 auto 2px}
-#rank-hud[data-viewer="student"] [data-metric="credits"] svg{color:#edc453}
+#rank-hud[data-viewer="student"]{
+  align-self:start;align-items:start;width:clamp(270px,28vw,395px);
+  transform:translateY(-6px);padding-bottom:9px
+}
+#rank-hud[data-viewer="student"] [data-metric]{display:flex;align-items:center;justify-content:center;gap:5px;text-align:left}
+#rank-hud[data-viewer="student"] svg{width:clamp(29px,2.6vw,40px);height:auto;flex:none;margin:0;filter:drop-shadow(0 1px 2px #000)}
+#rank-hud[data-viewer="student"] small{font-size:clamp(.72rem,.86vw,.9rem)}
+#rank-hud[data-viewer="student"] b{margin-top:1px;font-size:clamp(1.1rem,1.45vw,1.45rem)}
+#rank-hud[data-viewer="student"]::before{top:auto;bottom:-11px}
+#rank-hud[data-viewer="student"] [data-metric]::after{top:auto;bottom:-5px}
+@media(max-width:920px){#rank-hud[data-viewer="student"]{transform:none;width:min(300px,90vw)}}
 #rank-hud small,#rank-hud b{display:block}
 #rank-hud small{font-size:.7rem;font-weight:500}
 #rank-hud b{margin-top:12px;font-size:1.13rem}
