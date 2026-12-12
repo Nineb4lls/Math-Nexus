@@ -1,17 +1,13 @@
 'use strict';
-const { ApiError } = require('./learning.cjs');
+const { ApiError, journeyRewards } = require('./learning.cjs');
 
 function totalPoints(record) {
-  let total = 0;
-  for (const planet of Object.values(record?.planets || {})) {
-    const passed = Object.values(planet.attempts || {}).filter(a => a.result?.passed && !a.pendingPractice)
-      .sort((a, b) => a.number - b.number)[0];
-    if (!passed) continue;
-    const errors = (passed.practiceResponses || []).filter(r => r.correct === false).length;
-    const perfect = passed.number === 1 && passed.result.correct === 15 && errors === 0;
-    total += perfect ? 150 : Math.max(0, Math.round(passed.result.correct * 100 / 15 - errors * 2));
-  }
-  return total;
+  return journeyRewards(record).points;
+}
+
+function syncRewards(record) {
+  const {points,credits} = journeyRewards(record);
+  return {...record,rankingPoints:points,credits};
 }
 
 function assignedIds(value) {
@@ -60,11 +56,14 @@ async function streamRanking(services, student, requested, res) {
   const roster = selected ? await services.roster(selected) : {};
   const members = Object.entries(roster || {}).filter(([,p]) => p?.role === 'student' &&
     (p.classId || p.turmaId) === selected).map(([uid,p]) => ({uid,name:p.name || p.nome || 'Estudante'}));
-  // Migrate existing approvals once, inside the same transaction used by answers.
+  // Only the signed-in student needs a private balance subscription.
+  const ownBalance = student.role === 'student' && members.some(m => m.uid === student.uid);
+  // Backfill existing approvals in the same transaction used by answers.
   await Promise.all(members.map(async ({uid}) => {
     const path = 'students/' + uid;
-    if (await services.get(path+'/rankingPoints') == null)
-      await services.transaction(path, record => ({...record,rankingPoints:totalPoints(record)}));
+    if (await services.get(path+'/rankingPoints') == null ||
+        (ownBalance && uid === student.uid && await services.get(path+'/credits') == null))
+      await services.transaction(path, syncRewards);
   }));
   if (res.destroyed) return;
   res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');
@@ -73,7 +72,17 @@ async function streamRanking(services, student, requested, res) {
   const emit = value => res.write(JSON.stringify(value)+'\n');
   emit({classes,selected:selected || null});
   const points = new Map(), stops = [];
-  let scheduled;
+  let scheduled, credits;
+  function scheduleRows() {
+    if (points.size !== members.length || (ownBalance && credits === undefined) || scheduled) return;
+    scheduled = setImmediate(() => {
+      scheduled = null;
+      if (res.destroyed) return;
+      const rows = standings(members,points,student.uid);
+      if (ownBalance) rows.find(row => row.mine).credits = credits;
+      emit({rows});
+    });
+  }
   await new Promise(resolve => {
     const finish = () => {
       clearTimeout(deadline);
@@ -87,16 +96,18 @@ async function streamRanking(services, student, requested, res) {
     const deadline = setTimeout(finish, 40000);
     res.once('close',finish);
     if (!members.length) emit({rows:[]});
+    if (ownBalance) {
+      stops.push(services.watch('students/'+student.uid+'/credits', value => {
+        credits = Number.isSafeInteger(value) ? value : 0;
+        scheduleRows();
+      }, finish));
+    }
     for (const {uid} of members) {
       stops.push(services.watch('students/'+uid+'/rankingPoints', value => {
         points.set(uid, Number(value) || 0);
-        if (points.size !== members.length || scheduled) return;
-        scheduled = setImmediate(() => {
-          scheduled = null;
-          if (!res.destroyed) emit({rows:standings(members,points,student.uid)});
-        });
+        scheduleRows();
       }, finish));
     }
   });
 }
-module.exports = { totalPoints, standings, classScope, streamRanking };
+module.exports = { totalPoints, syncRewards, standings, classScope, streamRanking };

@@ -220,3 +220,54 @@ test('ADM retoma a questão 2 errada, faz o reforço na posição 2 e segue para
   attempt=await answerItem(attempt.questions[2],true);
   assert.equal(attempt.responses.length,3);
 });
+
+test('server grants once on approval, keeps balances separate and recalculates an admin reset',async()=>{
+  const s=setup(),a=await s.login(),b=await s.login('bob');
+  const headers={cookie:a.cookie,'x-math-csrf':a.csrf};
+  let earned=0;
+  for (const [planetId,correct,points,credits] of [['soma',11,73,36],['subtracao',15,150,60]]){
+    s.data.set('banks/'+planetId,bank());
+    const start=await s.request('/attempts',{planetId,retry:false},headers);
+    const attempt=start.body.planets[planetId].attempt;
+    for(const [i,q] of attempt.questions.entries()){
+      const wrong=i%3===0&&i/3<15-correct;
+      const body={planetId,attemptId:attempt.id,questionId:q.id,choiceId:wrong?'no':'yes',
+        activeMs:80,requestId:attempt.id+':'+q.id,points:999,credits:999};
+      const response=await s.request('/answers',body,headers);
+      assert.equal(response.statusCode,200);
+      if(i<14){assert.equal(response.body.credits,earned);continue;}
+      earned+=credits;
+      const result=response.body.planets[planetId].attempt.result;
+      assert.equal(result.points,points);
+      assert.equal(result.credits,credits);
+      assert.equal(response.body.credits,earned);
+      const replay=await s.request('/answers',body,headers);
+      assert.equal(replay.body.credits,earned);
+      assert.equal(s.data.get('students/alice').credits,earned);
+    }
+    assert.equal((await s.request('/journey',undefined,headers)).body.credits,earned);
+  }
+  assert.equal(s.data.get('students/alice').rankingPoints,223);
+  assert.equal((await s.request('/journey',undefined,{cookie:b.cookie})).body.credits,0);
+  s.users.alice.role='admin';
+  const attemptId=s.data.get('students/alice').planets.subtracao.currentId;
+  const reset=await s.request('/reset-challenge',{planetId:'subtracao',attemptId},headers);
+  assert.equal(reset.body.credits,36);
+  assert.equal(s.data.get('students/alice').credits,36);
+  assert.equal(s.data.get('students/alice').rankingPoints,73);
+});
+
+test('last required practice must finish before either reward is earned',()=>{
+  const record=startAttempt(null,'soma',require('../server/numeros-300.json'));
+  const a=record.planets.soma.attempts[record.planets.soma.currentId];
+  const submit=(q,correct)=>submitAnswer(record,{planetId:'soma',attemptId:a.id,questionId:q.id,
+    choiceId:correct?q.answerId:q.choices.find(c=>c.id!==q.answerId).id,activeMs:100,requestId:a.id+':'+q.id});
+  a.questions.forEach((q,i)=>submit(q,i<14));
+  assert.equal(publicJourney(record).credits,0);
+  assert.equal(publicJourney(record).planets.soma.attempt.result,null);
+  submit(a.practicePool[14],false);
+  const state=publicJourney(record);
+  assert.equal(state.credits,46);
+  assert.equal(state.planets.soma.attempt.result.credits,46);
+  assert.equal(state.planets.soma.attempt.result.points,91);
+});

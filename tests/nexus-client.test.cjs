@@ -48,3 +48,12 @@ test('new attempt explicitly names previous attempt for idempotent retry',async(
   c.journey=fixture(10,15);await c.attempt('soma',true);assert.deepEqual(sent,{planetId:'soma',retry:true,previousAttemptId:'a1'});
 });
 module.exports={fixture};
+
+test('lesson results use confirmed challenge rewards with practice penalties',()=>{
+  const journey=fixture(13,15), w=worlds();
+  journey.credits=103;
+  Object.assign(journey.planets.soma.attempt.result,{points:85,credits:43});
+  applyNexusJourney(journey,w,{});
+  assert.equal(w[0].serverResult.points,85);
+  assert.equal(w[0].serverResult.credits,43);
+});

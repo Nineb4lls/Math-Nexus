@@ -1,5 +1,6 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
+const {lessonRewards}=require('../dist/progresso.js');
 const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo'];
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
 function requireValue(condition,status,message){if(!condition)throw new ApiError(status,message);}
@@ -86,8 +87,25 @@ function submitAnswer(record,body,now=Date.now()){
 function publicQuestion(q){
   return {id:q.id,version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text}))};
 }
+// Derive both totals from the same first approval. Replays and retries never add twice.
+function journeyRewards(record){
+  const byAttempt=new Map();
+  let points=0,credits=0;
+  for(const planet of Object.values(record?.planets||{})){
+    const approved=Object.values(planet.attempts||{}).filter(a=>a.result?.passed&&!a.pendingPractice)
+      .sort((a,b)=>a.number-b.number)[0];
+    if(!approved)continue;
+    const errors=(approved.practiceResponses||[]).filter(r=>r.correct===false).length;
+    const reward=lessonRewards(approved.result,approved.number,errors);
+    byAttempt.set(approved,reward);
+    points+=reward.points;
+    credits+=reward.credits;
+  }
+  return {points,credits,byAttempt};
+}
 function publicJourney(record){
-  return {outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
+  const {credits,byAttempt}=journeyRewards(record);
+  return {credits,outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
       id:a.id,number:a.number,title:a.title,videoDue:a.videoDue||0,
@@ -95,8 +113,8 @@ function publicJourney(record){
       lastPractice:(a.practiceResponses||[]).at(-1)||null,
       questions:a.questions.map(publicQuestion),
       responses:(a.responses||[]).map((r,i)=>({questionId:r.questionId,choiceId:r.choiceId,correct:r.correct,...(r.correct&&typeof a.questions[i].explanation==='string'?{explanation:a.questions[i].explanation}:{})})),
-      result:a.result||null
+      result:a.result?{...a.result,...(byAttempt.get(a)||{points:0,credits:0})}:null
     }:null}];
   }))};
 }
-module.exports={PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,publicJourney};
+module.exports={PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,journeyRewards,publicJourney};

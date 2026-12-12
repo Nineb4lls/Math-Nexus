@@ -41,7 +41,6 @@
 #quiz .feedback[data-kind="right"]{color:#28694e}
 #quiz .feedback[data-kind="wrong"]{color:#8b4b2c}
 #quiz .lesson-result{color:#292a4c}
-#quiz .lesson-result-eyebrow{color:#716887}
 #quiz .review-lesson{color:#61458e;border-color:#c8bce0}
 #quiz .review-lesson:hover{background:#e4ddf2}
 #quiz .primary{background:#67439b;color:#fff}

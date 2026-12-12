@@ -60,7 +60,9 @@ test('each question keeps only its first answer within the lesson attempt',()=>{
 test('10/15 fails, stays locked, and an explicit retry clears the whole lesson',()=>{
   const app=setup();finishLesson(app,10);
   assert.equal(app.state().quiz.screen,'result');assert.equal(app.nodes['lesson-result'].dataset.state,'incomplete');
-  assert.equal(app.nodes['lesson-result-score'].textContent,'66,7%');assert.equal(app.ctx.firstIncomplete(),0);
+  assert.equal(app.nodes['lesson-result-score'].textContent,'66%');assert.equal(app.ctx.firstIncomplete(),0);
+  assert.equal(app.nodes['lesson-result-points'].textContent,'0');
+  assert.equal(app.nodes['lesson-result-credits'].textContent,'0');
   assert.equal(app.ctx.galaxyProgress(app.state(),worlds)[0],14);assert.equal(app.travel.length,0);
   assert.equal(app.ctx.remember(1,1,{choiceIndex:1,correct:true},0),false);
   const reload=setup(app.storage);reload.open();assert.equal(reload.state().quiz.screen,'result');
@@ -71,7 +73,9 @@ test('10/15 fails, stays locked, and an explicit retry clears the whole lesson',
 });
 test('11/15 passes, unlocks the next planet, and cannot be retried as a failed lesson',()=>{
   const app=setup();finishLesson(app,11);
-  assert.equal(app.nodes['lesson-result'].dataset.state,'complete');assert.equal(app.nodes['lesson-result-score'].textContent,'73,3%');
+  assert.equal(app.nodes['lesson-result'].dataset.state,'complete');assert.equal(app.nodes['lesson-result-score'].textContent,'73%');
+  assert.equal(app.nodes['lesson-result-points'].textContent,'+73');
+  assert.equal(app.nodes['lesson-result-credits'].textContent,'+36');
   assert.equal(app.state().completed[0],true);assert.equal(app.ctx.firstIncomplete(),1);
   assert.equal(app.ctx.restartLesson(0,0),false);app.next();assert.equal(JSON.stringify(app.travel),'[[0,1]]');
   const reload=setup(app.storage);reload.open();assert.equal(reload.state().completed[0],true);assert.equal(reload.state().quiz.screen,'result');
@@ -145,4 +149,16 @@ test('integrated game waits for server correction and never writes academic prog
     assert.equal(storage.size,0);assert.deepEqual(app.shown,['wrong']);
     assert.equal(app.nodes.feedback.textContent,'Resposta incorreta.');
   }finally{for(const [i,w] of worlds.entries()){delete w.serverManaged;delete w.serverResult;Object.assign(w,originals[i]);}}
+});
+
+test('perfect lesson shows its gains again on review without changing progress',()=>{
+  const app=setup();finishLesson(app,15);
+  const snapshot=app.storage.get('math-nexus.espacial.v1');
+  for(const view of [app,setup(app.storage)]){
+    if(view!==app)view.open();
+    assert.equal(view.nodes['lesson-result-score'].textContent,'100%');
+    assert.equal(view.nodes['lesson-result-points'].textContent,'+150');
+    assert.equal(view.nodes['lesson-result-credits'].textContent,'+60');
+  }
+  assert.equal(app.storage.get('math-nexus.espacial.v1'),snapshot);
 });

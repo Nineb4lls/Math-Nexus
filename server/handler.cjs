@@ -2,7 +2,7 @@
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
 const {PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,publicJourney}=require('./learning.cjs');
 const {builtInBank}=require('./planet-banks.cjs');
-const {totalPoints,streamRanking}=require('./ranking.cjs');
+const {syncRewards,streamRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
 const COOKIE='__Host-math_session';
 const token=()=>randomBytes(32).toString('base64url');
@@ -90,7 +90,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           if(!planet)return current;
           requireValue(planet.currentId===body.attemptId,409,'A tentativa mudou. Reabra o planeta.');
           delete current.planets[body.planetId];
-          return current;
+          return syncRewards(current);
         });
         send(200,publicJourney(updated));return;
       }
@@ -117,8 +117,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }else if(route==='/api/math/answers'){
         updated=await services.transaction(path,current=>{
           const record=submitAnswer(current,body,now());
-          if(record.planets[body.planetId].attempts[body.attemptId].result?.passed)record.rankingPoints=totalPoints(record);
-          return record;
+          return record.planets[body.planetId].attempts[body.attemptId].result?.passed ? syncRewards(record) : record;
         });
       }else if(route==='/api/math/lesson-video'){
         updated=await services.transaction(path,current=>{

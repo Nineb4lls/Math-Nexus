@@ -514,9 +514,13 @@ function showLessonResult(){
   track.setAttribute("aria-valuemax",String(result.total));track.setAttribute("aria-valuenow",String(result.total));
   track.setAttribute("aria-valuetext",result.correct+" acertos em "+result.total+" questões");track.firstElementChild.style.width="100%";
   byId("lesson-result-title").textContent=result.passed?"Aula completa!":"Aula incompleta";
-  byId("lesson-result-score").textContent=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1}).format(result.percent)+"%";
-  byId("lesson-result-count").textContent=result.correct+" de "+result.total+" respostas corretas";
-  byId("feedback").textContent="Uma resposta por questão em cada tentativa da aula.";
+  const earned=w.serverManaged?result:lessonRewards(result,quiz.attempt+1);
+  const gain=value=>value>0?"+"+value:"0";
+  byId("lesson-result-points").textContent=gain(earned.points);
+  byId("lesson-result-score").textContent=Math.floor(result.correct*100/result.total)+"%";
+  byId("lesson-result-count").textContent=result.correct+" de "+result.total+" acertos";
+  byId("lesson-result-credits").textContent=gain(earned.credits);
+  byId("feedback").textContent=result.passed?"":"Acerte pelo menos "+result.required+" de "+result.total+" para passar.";
   byId("feedback").dataset.kind="";
   byId("confirm-answer").hidden=true;byId("confirm-answer").disabled=true;
   byId("review-lesson").hidden=false;

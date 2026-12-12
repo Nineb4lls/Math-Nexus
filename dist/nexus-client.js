@@ -88,6 +88,8 @@ function applyNexusJourney(journey,worlds,content) {
       if(answered===15&&!attempt.practice&&(!attempt.result||attempt.result.correct!==correct||attempt.result.passed!==(correct>=11)))throw new Error('Resultado indisponível.');
     }
     const result={total:15,answered,correct,required:11,percent:correct/15*100,finished:Boolean(attempt?.result),passed:Boolean(attempt?.result?.passed)};
+    result.points=attempt?.result?.points??0;
+    result.credits=attempt?.result?.credits??0;
     updates.push({world,attempt,questions,result});
     state.solved.push(answered);state.completed.push(entry.completed);state.responses.push(responses);state.attempts.push(attempt?.number||0);
   }

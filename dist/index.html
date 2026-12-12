@@ -63,6 +63,7 @@
     <symbol id="ir-icon" viewBox="0 0 24 24"><path d="M3 12h16m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"/></symbol>
     <symbol id="fechar-icon" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/></symbol>
     <symbol id="points-icon" viewBox="0 0 32 32"><path fill="#268fa8" d="m16 2 4.5 8.2 9.3 2-6.5 7.2.9 9.4L16 24l-8.2 4.8.9-9.4-6.5-7.2 9.3-2z"/><path fill="#91f2ff" d="m16 4 3.5 7.4 8.2 1.6-6.2 5.8.9 7.8-6.4-4-6.4 4 .9-7.8-6.2-5.8 8.2-1.6z"/><path fill="#46c9e6" d="m16 4 0 12 5.5 2.8.9 7.8-6.4-4z"/></symbol>
+    <symbol id="credits-icon" viewBox="0 0 24 24"><path fill="#ffcf59" d="M8 1h2v4h3V1h2v4h7v3L9 16h11v4h-5v3h-2v-3h-3v3H8v-3H2v-4l13-7H4V5h4z"/></symbol>
     <symbol id="podium-icon" viewBox="0 0 32 32"><path fill="#8156aa" d="M2 18h9v11H2zm10-8h9v19h-9zm10 11h8v8h-8z"/><path fill="#cfafff" d="M2 16h9v10H2zm10-8h9v18h-9zm10 11h8v7h-8z"/><path fill="none" stroke="#53316f" stroke-width="2" d="m14.3 14.5 2.5-2v8"/><path fill="#f1deff" d="m16.5 1 1 2.2 2.4.4-1.7 1.7.3 2.4-2-1.1-2.1 1.1.4-2.4-1.8-1.7 2.5-.4z"/></symbol>
   </svg>
   <main id="universo" data-view="galaxy" data-sky="preto">
@@ -100,7 +101,7 @@
         <button type="button" class="stats-trigger" hidden aria-label="Ver minhas estatísticas" aria-haspopup="dialog"></button>
         <div data-metric="points"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#points-icon"></use></svg><span><small>Pontos</small><b>—</b></span></div>
         <div data-metric="position"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#podium-icon"></use></svg><span><small>Posição</small><b>—</b></span></div>
-        <div data-metric="credits"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffcf59" d="M8 1h2v4h3V1h2v4h7v3L9 16h11v4h-5v3h-2v-3h-3v3H8v-3H2v-4l13-7H4V5h4z"/></svg><span><small>Créditos</small><b>—</b></span></div>
+        <div data-metric="credits"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#credits-icon"></use></svg><span><small>Créditos</small><b>—</b></span></div>
       </div>
     </header>
     <section id="galaxia" aria-labelledby="galaxia-titulo">
@@ -199,10 +200,30 @@
           <div id="answers" class="answers" role="group" aria-labelledby="question" aria-describedby="activity-story"></div>
         </div>
         <section id="lesson-result" class="lesson-result" aria-labelledby="lesson-result-title" hidden>
-          <p class="lesson-result-eyebrow">Resultado da aula</p>
-          <h2 id="lesson-result-title" tabindex="-1"></h2>
-          <p id="lesson-result-score" class="lesson-result-score"></p>
-          <p id="lesson-result-count" class="lesson-result-count"></p>
+          <h2 id="lesson-result-title" tabindex="-1" aria-describedby="lesson-rewards"></h2>
+          <div class="lesson-rewards" id="lesson-rewards">
+            <p>
+              <svg viewBox="0 0 32 32" aria-hidden="true"><use href="#points-icon"></use></svg>
+              <strong id="lesson-result-points"></strong>
+              <span>Pontos</span>
+            </p>
+            <p>
+              <svg viewBox="0 0 40 40" aria-hidden="true">
+                <circle cx="18" cy="22" r="15" fill="#ebe7fb" stroke="#7955ba" stroke-width="3"/>
+                <circle cx="18" cy="22" r="9" fill="none" stroke="#9975d6" stroke-width="3"/>
+                <circle cx="18" cy="22" r="4" fill="#6441a4"/>
+                <path d="M18 22 33 7" stroke="#533486" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="m27 13 1-6 6-6v5h5l-6 6z" fill="#8c64d0"/>
+              </svg>
+              <strong id="lesson-result-score" class="lesson-result-score"></strong>
+              <span id="lesson-result-count"></span>
+            </p>
+            <p>
+              <svg viewBox="0 0 24 24" stroke="#ac730c" stroke-width=".45" stroke-linejoin="round" aria-hidden="true"><use href="#credits-icon"></use></svg>
+              <strong id="lesson-result-credits"></strong>
+              <span>Créditos</span>
+            </p>
+          </div>
         </section>
       </div>
       <div class="activity-footer">

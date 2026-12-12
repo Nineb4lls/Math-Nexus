@@ -5,6 +5,7 @@ async function boot(hash,{fail=false}={}){
   const element=()=>({append(...c){this.children=c;},setAttribute(){},remove(){this.removed=true;}});
   const context=vm.createContext({URLSearchParams,location:{hash,pathname:'/',search:''},history:{replaceState(a,b,url){replaced=url;}},
     MATH_NEXUS_CONFIG:{integrated:false},WORLDS:[],ACTIVITY_CONTENT:{},applyNexusJourney:()=>({}),
+    mountRanking(client){assert.equal(client,context.MathNexusConnection);},
     receiveNexusLaunch:async()=>({code:'secret',verifier:'verifier'}),
     NexusClient:class{async connect(code){calls.push(code);if(fail)throw Error('Sessão inválida');this.journey={};}},
     document:{createElement:element,getElementById:()=>root,body:{append:e=>screens.push(e)},head:{append:e=>loaded.push(e.src)}}});
