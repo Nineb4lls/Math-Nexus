@@ -15,15 +15,15 @@
 #ranking .rank-chevron{display:block;flex:none;transition:transform .16s ease}
 #ranking details[open] .rank-chevron{transform:rotate(180deg)}
 #universo{
-  --map-control-fill:#202e3c;
-  --map-control-edge:#65798b;
+  --map-control-fill:#30283e;
+  --map-control-edge:#a38acb;
 }
 #ranking[data-viewer="staff"],#rank-hud[data-viewer="staff"],
 #universo[data-view="map"] :is(#nav,#som,#voltar-galaxia){
   background:var(--map-control-fill);border:1px solid var(--map-control-edge);box-sizing:border-box
 }
 #universo[data-view="map"] :is(#nav,#som,#voltar-galaxia):is(:hover,:focus-visible){
-  background:#304253;border-color:#a1b9cb
+  background:#453657;border-color:#ceb4ed
 }
 #ranking[data-viewer="staff"]{width:fit-content;min-width:min(228px,85vw);max-width:min(315px,85vw);padding:10px 16px 5px;border-radius:15px}
 #ranking[data-viewer="staff"] summary:is(:hover,:focus-visible){color:white;text-decoration:underline;text-underline-offset:3px}
