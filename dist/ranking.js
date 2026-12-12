@@ -20,6 +20,7 @@ function mountRanking(client) {
     ];
     metrics.forEach(([label, asset], index) => {
       const meter = meters[index];
+      meter.title = label;
       meter.querySelector('small').textContent = label;
       const icon = document.createElement('img');
       icon.src = 'assets/rank-' + asset + '.svg';
