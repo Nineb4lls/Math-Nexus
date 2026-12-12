@@ -14,7 +14,11 @@
 #universo[data-view="jump"] .marca { visibility: hidden; }
 #universo[data-view="arrival"] :is(.marca, .map-heading, #mapa) { opacity: var(--chegada-hud, 0); }
 #universo[data-saindo] :is(#orbitar, #porta-oficina) { display: none; }
-#universo[data-saindo] :is(.marca, .map-heading, #mapa, #home) { opacity: calc(1 - var(--revelar-galaxia, 0)); }
+#universo[data-saindo][data-view="map"] :is(.marca, .map-heading, #mapa, #ranking, #rank-hud) {
+  opacity: 0;
+  transition: opacity .22s ease-out;
+  pointer-events: none;
+}
 #universo[data-saindo][data-view="home"] :is(.marca, #home) { opacity: 0; transition: opacity .35s ease-out; }
 #universo[data-saindo] #galaxia { z-index: 3; opacity: var(--revelar-galaxia, 0); pointer-events: none; }
 #universo[data-saindo] .trajeto-nave { visibility: hidden; }

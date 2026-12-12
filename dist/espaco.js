@@ -157,7 +157,6 @@ class StarJourney {
     this.planets.resize(w,h,density);
     this.blackStars=new BlackStarField(w,h,this.f,this.dpr,this.glints);
     if(sameFrame)return;
-    if(this.departure)this.departure.wakeAnchor=null;
     this.chart=new SolarChart(w,h);
     this.syncView();
   }
@@ -174,6 +173,11 @@ class StarJourney {
       focus=tween.focus;
       amount=mix(tween.start,amount,ease(tween.t/tween.duration));reference=tween.twist;
     }
+    const departure=this.departure,pass=departure?.flyby;
+    if(pass){
+      amount=pass.start.map*(1-smootherstep((departure.time-.20)/.62));
+      reference=pass.twist;
+    }
     this.viewMix=amount;this.frameFocus=focus;
     const flyby=flight&&!flight.entry?ease((p-.25)/.24):0;
     let mapRotation=this.mapRotation||IDENTITY3;
@@ -185,6 +189,7 @@ class StarJourney {
     this.visibleMapRotation=mapRotation===IDENTITY3?IDENTITY3:blendRotation(IDENTITY3,mapRotation,amount);
     this.chart.frame(focus,amount,this.orbitalTime,reference,flyby,this.visibleMapRotation);
     this.worlds=ORBITS.map((o,i)=>({...this.chart.world(orbitalPoint(i,this.orbitalTime)),r:o.r}));
+    if(pass){this.camera=pass.camera(this,departure.time);return;}
     this.camera=flight?.entry?this.entryCamera(flight,p):flight?this.flightCamera(flight,p,amount,focus):blendPose(this.homeCamera(focus),this.chart.overview,amount);
   }
   homeCamera(i) {
@@ -322,7 +327,10 @@ class StarJourney {
     this.cancelMapGesture?.();this.mapReturn=null;this.lastTime=0;
     this.orbit.toYaw=this.orbit.yaw;this.orbit.toPitch=this.orbit.pitch;
     const reduced=this.reduced.matches;
-    this.departure={time:0,duration:reduced?.24:JUMP_SECONDS,centered:this.mode==="home",reduced,wake,onProgress,onEnd};
+    const flyby=!reduced&&this.mode==="map"?new OrbitalFlyby(this):null;
+    if(flyby)this.tween=null;
+    const duration=reduced?.24:flyby?FLYBY_SECONDS:JUMP_SECONDS;
+    this.departure={time:0,duration,flyby,centered:this.mode==="home",reduced,wake,onProgress,onEnd};
     onProgress(0,this.departure.duration);
   }
   finishDeparture(skipped=false){
@@ -438,15 +446,26 @@ class StarJourney {
       if(f.percent>=1){this.finishFlight();return;}
       this.onFlightProgress(Math.round(f.percent*100),f.duration);
     }else{
-      if(!departure&&!this.workshopPhase&&!(this.mode==="map"&&this.mapHold&&!this.mapDragging))this.orbitalTime+=dt*motion*((this.lessonLanding||this.lessonTakeoff)?.25:1);
+      if(departure?.flyby)this.orbitalTime+=dt*motion;
+      else if(!departure&&!this.workshopPhase&&!(this.mode==="map"&&this.mapHold&&!this.mapDragging))this.orbitalTime+=dt*motion*((this.lessonLanding||this.lessonTakeoff)?.25:1);
       if(this.tween){this.tween.t+=dt;if(this.tween.t>=this.tween.duration)this.tween=null;}
     }
     this.syncView();
   }
   drawSky(cam){
     this.sky.setTransform(this.dpr,0,0,this.dpr,0,0);
-    const z=cam.z<0?cam.z*(1-cam.map)*.45:cam.z*.48;
-    this.blackStars.draw(this.sky,{...cam,z},this);
+    const pass=this.departure?.flyby;
+    if(pass){
+      // Keep the stars on a distant plane while the chart rotates into the shot.
+      const t=this.departure.time,zoom=ease(t/1.18),start=pass.sky;
+      const body=this.worlds[this.current];
+      const x=mix(start.x,.22*(cam.x-body.x),zoom);
+      const y=mix(start.y,.22*(cam.y-body.y),zoom);
+      this.blackStars.draw(this.sky,{x,y,z:mix(start.z,2.6,zoom)},this);
+    }else{
+      const z=cam.z<0?cam.z*(1-cam.map)*.45:cam.z*.48;
+      this.blackStars.draw(this.sky,{...cam,z},this);
+    }
   }
   drawOrbits(cam){
     const c=this.sky,alpha=ease((cam.map-.025)/.65);
@@ -559,22 +578,17 @@ class StarJourney {
     const boost=f?.entry?(this.reduced.matches?0:.77*(1-ease(p/APPROACH_DOCK))):
       f?1.06*Math.sin(p*Math.PI)*(1+.035*Math.sin(this.clock*13)):0;
     const exitBurn=f?.entry&&!this.reduced.matches?1.12*Math.exp(-f.t/.68):0;
-    let throttle=berth.thrust+boost+exitBurn,heat=.38*exitBurn,labelArea=null;
+    let throttle=berth.thrust+boost+exitBurn,heat=.38*exitBurn;
     if(d&&!d.reduced){
-      const pose=d.centered?planetDeparturePose(this,cam,berth,d.time):mapDeparturePose(this,cam,berth,d.time);
+      const pose=d.flyby?d.flyby.pose(this,berth,d.time):planetDeparturePose(this,cam,berth,d.time);
       pos=pose.pos;rotation=pose.rotation;throttle=pose.thrust;heat=pose.heat;
-      if(d.centered){
-        d.wake.paint(this.sky,this.w,this.h,d.time,false);
-      }else{
-        const anchor=d.wakeAnchor??pose.wakeAnchor;
-        if(d.time>=JUMP_ALIGN)d.wakeAnchor=anchor;
-        d.wake.paintLocal(this.sky,anchor,anchor.radius,d.time);
-        labelArea=pose.labelArea;
-      }
+      if(d.centered)d.wake.paint(this.sky,this.w,this.h,d.time,false);
     }
-    this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],SHIP_SCALE,rotation,throttle,this.lightAt(pos),still,heat);
     this.lastShip={pos,rotation,size:SHIP_SCALE};
-    return labelArea;
+    // The tail is out of frame. Don't carry geometry through the near plane.
+    if(d?.flyby&&d.time>FLYBY_PASS+.34)return null;
+    this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],SHIP_SCALE,rotation,throttle,this.lightAt(pos),still,heat);
+    return null;
   }
   lightAt(p){return unit([SOL.x-p.x,p.y-SOL.y,p.z-SOL.z]);}
   stationPose(cam=this.camera){return asteroidPose(this,cam);}
@@ -619,12 +633,13 @@ class StarJourney {
     const departure=this.departure;
     const enteringTunnel=departure?.centered&&!departure.reduced;
     const scenery=enteringTunnel?1-ease((departure.time-.25)/(JUMP_FIRE-.25)):1;
-    this.drawOrbits(cam);this.drawCorona(cam,scenery);
+    const sunAlpha=departure?.flyby?1-ease(departure.time/.42):scenery;
+    this.drawOrbits(cam);this.drawCorona(cam,sunAlpha);
     const lights=this.conquestBurst?conquestLights(this.conquestBurst):null;
     this.planets.begin(this.w,this.h,cam.f,cam.map);
     const sun=this.project(SOL,cam);
-    if(scenery>.003&&sun&&sun.depth>SOL.r*.85&&sun.x+sun.k*SOL.r*1.4>0&&sun.x-sun.k*SOL.r*1.4<this.w&&sun.y+sun.k*SOL.r*1.4>0&&sun.y-sun.k*SOL.r*1.4<this.h)
-      this.planets.star([SOL.x-cam.x,cam.y-SOL.y,cam.z-SOL.z],SOL.r,this.mapAttitude(rotY(this.clock*.034)),scenery);
+    if(sunAlpha>.003&&sun&&sun.depth>SOL.r*.85&&sun.x+sun.k*SOL.r*1.4>0&&sun.x-sun.k*SOL.r*1.4<this.w&&sun.y+sun.k*SOL.r*1.4>0&&sun.y-sun.k*SOL.r*1.4<this.h)
+      this.planets.star([SOL.x-cam.x,cam.y-SOL.y,cam.z-SOL.z],SOL.r,this.mapAttitude(rotY(this.clock*.034)),sunAlpha);
 
     let exterior=null;
     const labelObstacles=[];
@@ -676,8 +691,7 @@ class StarJourney {
       const s=this.workshopShip;
       this.planets.shuttle(s.center,s.size,s.rotation,s.thrust,s.light,false,s.heat,0,0,0,s.bayPlane);
     }else if(!this.workshopPhase){
-      const departureArea=this.submitShip(cam,!!still,lights?.ship);
-      if(departureArea)labelObstacles.push(departureArea);
+      this.submitShip(cam,!!still,lights?.ship);
     }
     const frame=still?[this.w,this.h,this.displayDensity,orbit.toYaw,orbit.toPitch,this.reduced.matches].join("|"):null;
     if(!this.reduced.matches||!frame||frame!==this.exteriorFrame||this.exteriorShip!==this.planets.ship)
@@ -696,7 +710,7 @@ class StarJourney {
       }
     }
 
-    if(overview){
+    if(overview&&!departure){
       const m=points[this.current];
       if(m&&this.mode==="map"&&this.camera.map>.7&&!this.workshopPhase){
         const r=m.k*this.worlds[this.current].r,tip=m.y-r*(DESTINATIONS[this.current].rings?1.2:1.04)-7;

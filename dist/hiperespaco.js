@@ -38,35 +38,103 @@ function planetDeparturePose(scene, cam, berth, time) {
   return {pos, rotation, thrust:mix(berth.thrust, thrust, align), heat};
 }
 
-function mapDeparturePose(scene, cam, berth, time) {
-  const {w, h} = scene, origin = scene.project(berth.pos, cam);
-  const hullRadius = SHIP_SCALE * origin.k;
-  const world = scene.worlds[scene.current], planet = scene.project(world, cam);
-  const dx = origin.x - planet.x, dy = origin.y - planet.y, gap = Math.hypot(dx, dy);
-  const ux = gap > .1 ? dx / gap : 0, uy = gap > .1 ? dy / gap : -1;
-  // Clear the visible limb, including a ring or a dock seen edge-on after a map rotation.
-  const rim = world.r * planet.k * (DESTINATIONS[scene.current].rings ? 1.75 : 1.1);
-  const berthRadius = Math.max(gap, rim + 2 * hullRadius + 2);
-  const stageX = planet.x + ux * berthRadius, stageY = planet.y + uy * berthRadius;
-  const reach = limit(7 * hullRadius + 12, 19, 46);
-  const aimX = stageX + ux * reach, aimY = stageY + uy * reach;
-  const wakeRadius = limit(11 + 4.4 * hullRadius, 15, 36);
-  const maneuver = jumpManeuver(time), arc = maneuver.arc;
-  const x = mix(origin.x, stageX, maneuver.align);
-  const y = mix(origin.y, stageY, maneuver.align) - arc * hullRadius * .45;
-  const rayX = (aimX - w / 2) / cam.f, rayY = (aimY - h / 2) / cam.f;
-  // Moving on one world-space ray keeps recoil and launch exactly collinear in perspective.
-  const travel = .15 * maneuver.distance - .066 * maneuver.pull;
-  const dz = origin.depth * travel;
-  const pos = {x:cam.x + (x - w / 2) / origin.k + rayX * dz,
-    y:cam.y + (y - h / 2) / origin.k + rayY * dz, z:berth.pos.z + dz};
-  const nose = unit([rayX, -rayY, -1]), wing = unit(vcross(nose, [0,1,0]));
-  const attitude = mul3([...nose, ...vcross(wing, nose), ...wing], rotX(-.19 * arc + .045 * maneuver.recoil));
-  const labelArea = {x:Math.min(stageX, aimX) - wakeRadius, y:Math.min(stageY, aimY) - wakeRadius,
-    w:Math.abs(aimX - stageX) + 2 * wakeRadius, h:Math.abs(aimY - stageY) + 2 * wakeRadius};
-  return {pos, rotation:blendRotation(berth.rotation, attitude, maneuver.align),
-    thrust:mix(berth.thrust, maneuver.thrust, maneuver.align), heat:maneuver.heat,
-    wakeAnchor:{x:stageX, y:stageY, radius:wakeRadius}, labelArea};
+// Time in seconds from clicking Galáxia. The ship clears the lens before the dissolve.
+const FLYBY_ORBIT = .88, FLYBY_BREAK = 3.24, FLYBY_PASS = 3.98;
+const FLYBY_REVEAL = FLYBY_PASS + .39, FLYBY_SECONDS = FLYBY_REVEAL + .24;
+
+class OrbitalFlyby {
+  constructor(scene) {
+    const body = scene.worlds[scene.current], berth = scene.restPoint(scene.current);
+    const pin = scene.project(body, scene.camera);
+    this.start = {x:pin.x/scene.w, y:pin.y/scene.h, depth:pin.depth, f:scene.camera.f/scene.h, map:scene.viewMix};
+    // Keep the entire lap outside the destination's moons, rings and hangar.
+    this.radius = Math.hypot(berth.x-body.x, berth.y-body.y, berth.z-body.z);
+    const {x,y,z,map} = scene.camera;
+    this.sky = {x,y,z:z<0?z*(1-map)*.45:z*.48};
+    this.twist = scene.tween?.twist ?? scene.twistAt(scene.current, scene.orbitalTime);
+  }
+
+  lap(time) {
+    const u = limit((time-FLYBY_ORBIT)/(FLYBY_BREAK-FLYBY_ORBIT), -.15, 1);
+    // One revolution, easing up to speed without braking at the tangent.
+    return .32 + TAU*u*(.32+u*(1.01-.33*u));
+  }
+
+  // Size the shot from the short edge. The same lens frames the orbit and
+  // the close pass, so the ship keeps its physical size throughout.
+  frame(w,h) {
+    const span = Math.min(w,2*h), depth = 2.65*this.radius;
+    const portrait = ease((1.55-w/h)/1.05);
+    const f = 2.65*Math.min(.53*h,(.316+.046*portrait)*w);
+    const centerScale = Math.min((.225+.04*portrait)*w,.41*h)/SHIP_SCALE;
+    return {depth,f,portrait,centerScale,dx:.038*span,dy:-.038*Math.min(h,w*1.5)};
+  }
+
+  camera(scene, time) {
+    const {w,h} = scene, body = scene.worlds[scene.current], start = this.start;
+    const zoom = smootherstep(time/1.12), frame = this.frame(w,h);
+    const follow = ease((time-FLYBY_ORBIT)/.40)*(1-ease((time-2.66)/.58));
+    const angle = this.lap(time), size = frame.f/2.65;
+    const dx = mix((start.x-.5)*w, frame.dx - .092*size*Math.cos(angle)*follow, zoom);
+    const dy = mix((start.y-.5)*h, frame.dy + .055*size*Math.sin(angle)*follow, zoom);
+    const depth = start.depth*(frame.depth/start.depth)**zoom;
+    const f = start.f*h*(frame.f/(start.f*h))**zoom;
+    // A small, delayed camera pan trails the fast pass and settles in its wake.
+    const lag = Math.max(0, time-FLYBY_PASS);
+    const track = ease((time-FLYBY_BREAK)/.51)*(1-ease((time-FLYBY_PASS+.19)/.19));
+    const kick = .16*ease(lag/.17)*Math.exp(-lag*2.8);
+    const shake = .014*Math.sin(lag*60)*Math.exp(-lag*12);
+    return {x:body.x-dx*depth/f-.16*track+kick, y:body.y-dy*depth/f+.115*track-.42*kick+shake,
+      z:body.z-depth, f, map:start.map*(1-ease(time/.48))};
+  }
+
+  pose(scene, berth, time) {
+    const {w,h} = scene, body = scene.worlds[scene.current], r = this.radius;
+    // In world coordinates positive y is down and positive z points away.
+    const a = this.lap(time), c = Math.cos(a), s = Math.sin(a);
+    const frame = this.frame(w,h);
+    const tilt = .18, roll = .25+.39*frame.portrait, cr = Math.cos(roll), sr = Math.sin(roll);
+    const across = [-cr,sr,0], toward = [tilt*sr,tilt*cr,-Math.sqrt(1-tilt*tilt)];
+    let offset = across.map((v,i)=>r*(v*c+toward[i]*s));
+    let tangent = across.map((v,i)=>toward[i]*c-v*s);
+    const join = smootherstep((time-.44)/(FLYBY_ORBIT-.44));
+    if (join < 1) {
+      const p = berth.pos, start = [p.x-body.x,p.y-body.y,p.z-body.z];
+      const direction = unit(start.map((v,i)=>mix(v,offset[i],join)));
+      const radius = mix(Math.hypot(...start),r,join);
+      offset = direction.map(v=>v*radius);
+    }
+    if (time > FLYBY_BREAK) {
+      // Match position and velocity at both ends. Cross the lens on a
+      // straight line, with enough clearance even for the widest wing tips.
+      const span = FLYBY_PASS-FLYBY_BREAK, dt = time-FLYBY_PASS;
+      const k = frame.centerScale, near = frame.f/k;
+      const center = [-frame.dx*frame.depth/frame.f, .035*h/k-frame.dy*frame.depth/frame.f, near-frame.depth];
+      const exit = [4.05*w/k, -1.32-.94*frame.portrait, -.68];
+      if (dt < 0) {
+        const v = -dt/span, u = 1-v;
+        const speed = r*TAU*1.35/(FLYBY_BREAK-FLYBY_ORBIT);
+        const start = offset, velocity = tangent.map(n=>n*speed);
+        offset = start.map((n,i)=>n*(1+2*u)*v*v + velocity[i]*span*u*v*v
+          + center[i]*(1+2*v)*u*u - exit[i]*span*u*u*v);
+        tangent = start.map((n,i)=>6*u*v*(center[i]-n)/span
+          + velocity[i]*v*(1-3*u) + exit[i]*u*(3*u-2));
+      } else {
+        offset = center.map((n,i)=>n+dt*exit[i]);
+        tangent = exit;
+      }
+    }
+    const pos = {x:body.x+offset[0], y:body.y+offset[1], z:body.z+offset[2]};
+    const nose = unit([tangent[0],-tangent[1],-tangent[2]]);
+    const wing = unit(vcross(nose,[0,1,0])), up = vcross(wing,nose);
+    const burn = ease((time-FLYBY_BREAK+.17)/.66);
+    const bank = .52+.22*Math.sin(a-.6)-.60*ease((time-3.03)/.39)
+      + 1.04*ease((time-3.47)/.43) - .42*ease((time-FLYBY_PASS+.06)/.22);
+    const course = mul3([...nose,...up,...wing],rotX(bank));
+    const rotation = blendRotation(berth.rotation,course,join);
+    const thrust = mix(berth.thrust,.93+.12*Math.sin(a+.25),join)+1.19*burn*(1-ease((time-FLYBY_PASS-.11)/.21));
+    return {pos,rotation,thrust,heat:.22*join+.78*burn};
+  }
 }
 
 class HyperspaceStars {
@@ -91,41 +159,6 @@ class HyperspaceStars {
     this.paint(ctx, width, height, time, reduced);
   }
 
-  // The streaks expand from the launch point left behind by the ship.
-  paintLocal(ctx, spot, radius, time) {
-    const fired = Math.max(0, time - JUMP_FIRE);
-    const charge = ease((time - JUMP_ALIGN) / (JUMP_FIRE - JUMP_ALIGN));
-    const burst = ease(fired / .065), fade = 1 - ease((fired - .15) / .65);
-    const light = (.31 * charge + .69 * burst) * fade;
-    if (!spot || light < .001) return;
-    ctx.save(); ctx.translate(spot.x, spot.y);
-    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * .57);
-    const flash = light * (.28 + .72 * Math.exp(-fired * 5));
-    glow.addColorStop(0, "rgba(211,245,255," + .77 * flash + ")");
-    glow.addColorStop(.22, "rgba(107,193,255," + .42 * flash + ")");
-    glow.addColorStop(1, "rgba(71,113,230,0)");
-    ctx.fillStyle = glow; ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
-    const drift = .10 * time + 2.25 * (fired + .045 * Math.expm1(-fired / .045));
-    const count = Math.round(limit(44 + radius * .72, 50, 145));
-    ctx.lineCap = "round";
-    for (let i = 0; i < count; i++) {
-      const s = this.stars[i], depth = 1.26 - ((s.depth + drift * s.speed) % 1);
-      const head = s.orbit / depth;
-      if (head >= 1 || head < .075) continue;
-      const tail = s.orbit / (depth + .013 + .32 * burst);
-      const alpha = light * (.32 + .68 * s.light) * ease((1 - head) / .27) * ease((head - .075) / .13);
-      ctx.strokeStyle = s.blue < .25 ? "#99b6ff" : s.blue < .60 ? "#c6e7ff" : "#f1faff";
-      ctx.globalAlpha = alpha;
-      ctx.lineWidth = limit(radius / 108, .67, 1.25) * (.70 + .95 * s.light);
-      ctx.beginPath();
-      ctx.moveTo(tail * radius * s.x, tail * radius * s.y);
-      ctx.lineTo(head * radius * s.x, head * radius * s.y);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // The final frames use this same star volume on top of the live solar camera.
   paint(ctx, width, height, time, reduced) {
     const after = Math.max(0, time - JUMP_SECONDS);
     if (after >= JUMP_EXIT) return;

@@ -17,6 +17,7 @@ const CLIP_RELEASE=Float32Array.from({length:33},(_,i)=>(1+Math.cos(Math.PI*i/32
 // Attack and release are in seconds. Short maneuvers use a section of the
 // original flyby at cruising pitch, including the quiet pass while parking.
 const FLIGHT_MIX={
+  departure:{level:.30,attack:.42,release:.48,region:0,rate:1.26},
   flight: {level:.17, attack:.54,release:1.60,region:0},
   arrival:{level:.095,attack:.82,release:1.45,region:.36,rate:1},
   hangar: {level:.082,attack:.44,release:.85,region:.32,rate:.90},
@@ -69,6 +70,19 @@ function gateRecording(context,{from,to,seconds}){
     samples[i]=value;
   }
   return result;
+}
+
+// Lateral sweep and Doppler drop at the instant the hull crosses the lens.
+// Keep the first orbit distant, with a brief lull behind the planet.
+function flybyMix(time) {
+  const pass = time - FLYBY_PASS;
+  const boost = ease((pass+.94)/.85);
+  const sweep = ease((pass+.16)/.34);
+  return {
+    gain:.30-.16*ease((pass+1.64)/.34)+.86*boost,
+    pitch:1.26+.26*boost-.87*ease((pass+.045)/.18),
+    pan:-.38*boost+1.04*sweep
+  };
 }
 
 class CabinSound {
@@ -148,17 +162,30 @@ class CabinSound {
     const source=this.ctx.createBufferSource(),fade=this.gain(1,this.master),envelope=this.gain(0,fade);
     source.buffer=buffer;source.playbackRate.value=rate;
     const levels=new Float32Array(Math.max(3,Math.ceil(remaining*64)+1));
+    const flyby=mix===FLIGHT_MIX.departure;
+    const pitch=flyby?new Float32Array(levels.length):null;
+    const pan=flyby?new Float32Array(levels.length):null;
     for(let i=0;i<levels.length;i++){
       const t=remaining*i/(levels.length-1);
       // Joining a cue late (after decode or unmuting) also starts at silence.
       const attack=Math.min(ease((elapsed+t)/mix.attack),ease(t/Math.min(mix.attack,.24)));
       levels[i]=mix.level*attack*ease((remaining-t)/mix.release);
+      if(flyby){
+        const cue=flybyMix(elapsed+t);
+        levels[i]*=cue.gain;pitch[i]=cue.pitch;pan[i]=cue.pan;
+      }
     }
     envelope.gain.setValueCurveAtTime(levels,when,remaining);
     const clip={source,fade,end:when+remaining};
-    this.played.add(slot);this[slot]=clip;source.connect(envelope);
+    const output=flyby?this.pan(0,envelope):envelope;
+    if(flyby){
+      source.playbackRate.setValueCurveAtTime(pitch,when,remaining);
+      output.pan?.setValueCurveAtTime(pan,when,remaining);
+    }
+    this.played.add(slot);this[slot]=clip;source.connect(output);
     source.onended=()=>{
-      source.disconnect();envelope.disconnect();fade.disconnect();
+      source.disconnect();output.disconnect();fade.disconnect();
+      if(output!==envelope)envelope.disconnect();
       if(this[slot]===clip)this[slot]=null;
     };
     source.start(when,offset);source.stop(clip.end);
