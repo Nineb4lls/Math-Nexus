@@ -10,34 +10,74 @@ function equippedOutfit(){
   }catch{return shipOutfit();}
 }
 
-// From the orbital berth, curve around the rock, then follow the ramp into
-// the bay. All points and clearances are in asteroid-local 3D coordinates.
-function hangarCourse(scene,pose,park){
-  const cam=scene.camera;
+const HANGAR_TIMING={
+  in:{seconds:3.25,open:.38,close:.12},
+  out:{seconds:3.10,open:.14,close:.38}
+};
+
+// Work in the asteroid frame. The turn and the glide overlap, so there is
+// no stop or change of tangent where the pilot lines up with the ramp.
+function hangarCourse(scene,pose,berth,inbound){
+  const cam=scene.camera,park=berth.pos;
   const eye=[park.x-cam.x,cam.y-park.y,cam.z-park.z];
   const offset=eye.map((n,i)=>(n-pose.center[i])/pose.size);
   const start=[0,3,6].map(i=>vdot(offset,pose.rotation.slice(i,i+3)));
-  const from=unit(start),to=unit(HANGAR_APPROACH),cosine=limit(vdot(from,to),-1,1);
-  const across=cosine<-.99999||cosine>.99999?unit(vcross([0,1,0],to)):unit(from.map((v,i)=>v-to[i]*cosine));
-  const arc=Math.acos(cosine),startRadius=Math.hypot(...start),endRadius=Math.hypot(...HANGAR_APPROACH);
-  const points=[start];
-  for(let i=1;i<36;i++){
-    const t=i/36,angle=arc*(1-t)**2*(1+.6*t);
-    const radius=mix(startRadius,endRadius,t)+.16*Math.sin(t*Math.PI)*Math.min(1,arc*2);
-    points.push(to.map((n,k)=>radius*(n*Math.cos(angle)+across[k]*Math.sin(angle))));
+  const [x,y,z]=start,dy=y-HANGAR_APPROACH[1];
+  const room=scene.portrait ? .29 : 1;
+  const width=room*(inbound ? .31 : .49)/Math.max(.84,Math.hypot(x,dy));
+  const clearance=room*(inbound ? .23 : .37)+.62*Math.max(0,HANGAR_APPROACH[2]-z);
+  const turnEnd=inbound ? .68 : .66,glideStart=inbound ? .38 : .36;
+  const aligned=mul3(pose.rotation,rotY(inbound?Math.PI/2:-Math.PI/2));
+  const movingTime=1-(inbound ? HANGAR_TIMING.in.close : HANGAR_TIMING.out.open);
+  const pulse=t=>t<=0||t>=1?0:16*t*t*(1-t)*(1-t);
+  // u runs from orbit (0) to the back of the bay (1). The launch takes
+  // a wider arc and carries a little momentum into the final hover.
+  function point(u){
+    const t=limit(u/turnEnd,0,1),turn=smootherstep(t),arc=pulse(t);
+    const glide=smootherstep((u-glideStart)/(1-glideStart));
+    const depth=mix(z,HANGAR_APPROACH[2],turn)+clearance*arc
+      +(HANGAR_BERTH[2]-HANGAR_APPROACH[2])*glide;
+    const height=mix(HANGAR_BERTH[1],HANGAR_RAMP[1],smootherstep((depth-HANGAR_MOUTH[2]-.25)/.62));
+    return [
+      x*(1-turn)-dy*width*arc,
+      mix(y,height,turn)+x*width*arc+(inbound ? .072 : .105)*pulse(u/.22),
+      depth
+    ];
   }
-  points.push(HANGAR_APPROACH,HANGAR_RAMP,HANGAR_MOUTH,HANGAR_BERTH);
-  const lengths=[0];
-  for(let i=1;i<points.length;i++){
-    lengths.push(lengths[i-1]+Math.hypot(...points[i].map((v,k)=>v-points[i-1][k])));
-  }
-  return fraction=>{
-    const d=limit(fraction,0,1)*lengths[lengths.length-1];
-    let i=1;
-    while(i<lengths.length-1&&lengths[i]<d)i++;
-    const t=(d-lengths[i-1])/(lengths[i]-lengths[i-1]||1);
-    return points[i-1].map((n,k)=>mix(n,points[i][k],t));
+  return time=>{
+    const u=limit((inbound ? time : 1-time)/movingTime,0,1);
+    const center=stationEye(pose,point(u));
+    // Carry the roll reference through the steep part of the arc. Crossing
+    // the direction of flight with a fixed up vector can flip both wings.
+    const attitude=blendRotation(berth.rotation,aligned,ease(u/turnEnd));
+    const direction=inbound ? 1 : -1,lead=direction*.026;
+    const a=point(u+lead-.055),b=point(u+lead+.055);
+    const velocity=apply3(pose.rotation,b.map((n,i)=>(n-a[i])*direction/.11));
+    const steer=ease(u/.17)*(1-ease((u-.47)/.19))/Math.hypot(3.2,...velocity);
+    const pitch=.88*steer*vdot(velocity,attitude.slice(3,6));
+    const yaw=-.46*steer*vdot(velocity,attitude.slice(6,9));
+    const bank=direction*(.34*pulse((u-.03)/.41)-.19*pulse((u-.36)/.30));
+    const rotation=mul3(attitude,mul3(rotY(yaw),mul3(rotZ(pitch),rotX(bank))));
+    const thrust=mix(berth.thrust,.11,ease(u/.25))+
+      (inbound?.48*pulse(u/.62):.78*pulse((u-.14)/.79));
+    return {center,rotation,thrust};
   };
+}
+
+// After the asteroid has been turned by hand the door may be visible
+// while the outside of a turn is off screen. Check both arcs before moving.
+function hangarInView(scene,pose){
+  if(!hangarFacesViewer(pose))return false;
+  if(Math.abs(scene.orbit.yaw)+Math.abs(scene.orbit.pitch)<.01)return true;
+  const berth=scene.berthPose(scene.restPoint(WORKSHOP_INDEX),1);
+  for(const inbound of [true,false]){
+    const course=hangarCourse(scene,pose,berth,inbound);
+    for(let i=1;i<16;i++){
+      const {x,y,k}=stationProjection(scene,course(i/16).center);
+      if(Math.min(x,scene.w-x)<.29*k||Math.min(y,scene.h-y)<.23*k)return false;
+    }
+  }
+  return true;
 }
 
 class ShipWorkshop {
@@ -107,8 +147,8 @@ class ShipWorkshop {
     if(scene.tween)scene.setView("home",WORKSHOP_INDEX,true);
     this.alignFrom=null;
     const pose=scene.stationPose();
-    if(!hangarFacesViewer(pose)){
-      // The alternate keyboard action also works after inspecting the far side.
+    if(!hangarInView(scene,pose)){
+      // Turn the bay back into view before the shuttle starts to move.
       this.alignFrom=scene.planetRotation(WORKSHOP_INDEX);
       scene.workshopTurn=this.alignFrom;
       scene.orbit={yaw:0,pitch:0,toYaw:0,toPitch:0};
@@ -134,9 +174,10 @@ class ShipWorkshop {
     this.course=null;this.lastDraw=-Infinity;
     byId("oficina-pular").focus({preventScroll:true});
     if(this.scene.reduced.matches){this.finishTransit(true);return;}
-    const inbound=this.phase==="in",travel=2.8,alignment=(inbound&&this.alignFrom) ? .65 : 0;
-    this.duration=alignment+travel;
-    const opening=travel*(inbound?.38:.12),closing=travel*(inbound?.12:.38);
+    const inbound=this.phase==="in",timing=HANGAR_TIMING[this.phase];
+    const travel=timing.seconds,alignment=inbound&&this.alignFrom ? .65 : 0;
+    this.duration=alignment+travel;this.alignPortion=alignment/this.duration;
+    const opening=travel*timing.open,closing=travel*timing.close;
     this.doorMoves=[
       {at:alignment,seconds:opening,from:inbound?HANGAR_IDLE_OPEN:0,to:1},
       {at:this.duration-closing,seconds:closing,from:1,to:inbound?0:HANGAR_IDLE_OPEN}
@@ -144,13 +185,14 @@ class ShipWorkshop {
     this.elapsed=0;this.previousTime=null;
     this.sound.setView("hangar");this.sound.setProgress(0,this.duration);
     this.animate=now=>{
+      if(this.scene.reduced.matches){this.finishTransit(true);return;}
       if(document.hidden){this.previousTime=null;}
       else{
-        if(this.previousTime!==null)this.elapsed+=Math.min(.25,(now-this.previousTime)/1000);
+        if(this.previousTime!==null)this.elapsed+=Math.min(.10,(now-this.previousTime)/1000);
         this.previousTime=now;
         const progress=Math.min(1,this.elapsed/this.duration);
         if(progress>=1){this.finishTransit();return;}
-        if(!this.course||now-this.lastDraw>=(this.scene.planets.ready?20:40)){
+        if(this.scene.planets.ready||now-this.lastDraw>=32){
           this.drawTransit(progress);this.lastDraw=now;
         }
         this.sound.setProgress(progress,this.duration);
@@ -161,30 +203,20 @@ class ShipWorkshop {
   }
   drawTransit(progress){
     const scene=this.scene,inbound=this.phase==="in";
-    const alignPortion=inbound&&this.alignFrom ? .65/this.duration : 0;
-    scene.workshopTurn=alignPortion?blendRotation(this.alignFrom,IDENTITY3,ease(progress/alignPortion)):null;
-    const fraction=inbound?limit((progress-alignPortion)/(1-alignPortion),0,1):1-progress;
-    const t=ease((fraction-.035)/.88);
-    if(!this.course){scene.resize();scene.syncView();}
-    const pose=scene.stationPose(),berth=scene.berthPose(scene.restPoint(WORKSHOP_INDEX),1);
-    const park=berth.pos,cam=scene.camera;
-    let center=[park.x-cam.x,cam.y-park.y,cam.z-park.z],rotation=berth.rotation;
-    if(t>0){
-      if(!this.course)this.course=hangarCourse(scene,pose,park);
-      center=stationEye(pose,this.course(t));
-      const a=this.course(t-.012),b=this.course(t+.012);
-      const forward=unit(apply3(pose.rotation,b.map((n,i)=>(n-a[i])*(inbound?1:-1))));
-      const up=pose.rotation.slice(3,6);
-      const wing=unit(vcross(forward,Math.abs(vdot(up,forward))>.98?pose.rotation.slice(0,3):up));
-      rotation=blendRotation(berth.rotation,[...forward,...vcross(wing,forward),...wing],ease(t/.19));
+    const align=this.alignPortion;
+    if(!this.course||this.courseCamera!==scene.camera){
+      scene.resize();scene.syncView();this.courseCamera=scene.camera;scene.workshopTurn=null;
+      const berth=scene.berthPose(scene.restPoint(WORKSHOP_INDEX),1);
+      this.course=hangarCourse(scene,scene.stationPose(),berth,inbound);
     }
+    scene.workshopTurn=align?blendRotation(this.alignFrom,IDENTITY3,smootherstep(progress/align)):null;
+    const cam=scene.camera,ship=this.course((progress-align)/(1-align));
     const move=this.elapsed<this.doorMoves[1].at?this.doorMoves[0]:this.doorMoves[1];
     const doorTime=this.elapsed-move.at;
     scene.workshopGate=mix(move.from,move.to,ease(doorTime/move.seconds));
     this.sound.setDoorMotion(move,doorTime);
-    const world={x:cam.x+center[0],y:cam.y-center[1],z:cam.z-center[2]};
-    const thrust=mix(berth.thrust,.16,ease(t/.19))+.35*Math.sin(t*Math.PI);
-    scene.workshopShip={center,size:SHIP_SCALE,rotation,thrust,light:scene.lightAt(world)};
+    const [x,y,z]=ship.center;
+    scene.workshopShip={...ship,size:SHIP_SCALE,light:scene.lightAt({x:cam.x+x,y:cam.y-y,z:cam.z-z})};
     scene.render();
   }
   finishTransit(skipped=false){
