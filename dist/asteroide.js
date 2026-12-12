@@ -5,7 +5,9 @@
 const ASTEROID_SURFACE={airless:true,asteroid:true,cor:[.075,.09,.11]};
 const HANGAR_IDLE_OPEN=.68;
 // Balance fin clearance under the two light strips against the lowest engine pod.
-const HANGAR_MOUTH=[0,-.017,1.015],HANGAR_BERTH=[0,-.017,.602];
+const HANGAR_MOUTH=[0,-.017,1.015],HANGAR_BERTH=[0,-.017,.575];
+const HANGAR_RAILS=[.635,.816];
+const HANGAR_LIGHT_DEPTHS=HANGAR_RAILS.map(z=>HANGAR_MOUTH[2]-z-.0045);
 const HANGAR_RAMP=[0,-.115,1.51],HANGAR_APPROACH=[0,-.175,1.94];
 const HANGAR_MOUNT=mul3(rotX(.78),mul3(rotY(-.34),rotZ(-.23)));
 
@@ -82,7 +84,7 @@ function hangarGeometry(){
   const throat=opening(.326,-.119,.186,.045,.950),back=opening(.326,-.119,.186,.045,.263);
   connect(rim,throat,basalt);connect(throat,back,dark);
   box(-.326,-.12,.240,.326,.185,.265,[.085,.116,.131,.31]);
-  for(const z of [.635,.816]){
+  for(const z of HANGAR_RAILS){
     const rail=opening(.310,-.112,.171,.045,z);
     connect(opening(.328,-.120,.187,.045,z),rail,[.22,.285,.303,.43]);
     connect(rail,opening(.310,-.112,.171,.045,z-.026),basalt);

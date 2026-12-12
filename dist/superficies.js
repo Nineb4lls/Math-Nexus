@@ -138,6 +138,10 @@ void main(){
     if(depth>0.&&gloss<1.4){
       float shade=smoothstep(0.,.24,depth);
       col=col*(1.-.33*shade)+vec3(.20,.30,.34)*shade*(1.-shade);
+      // Soft highlights travel over the canopy as it passes the ceiling strips.
+      vec2 gap=abs(vec2(depth)-vec2(${HANGAR_LIGHT_DEPTHS.join(",")}));
+      float light=(1.-smoothstep(0.,.09,min(gap.x,gap.y)))*max(0.,dot(n,orientation[1]));
+      col+=vec3(.095,.17,.19)*light*(.25+.75*gloss);
     }
     col=mix(col,vec3(1.),whiteGlow*(.22+.20*(1.-nv)*(1.-nv)));
   }else if(kind==2){

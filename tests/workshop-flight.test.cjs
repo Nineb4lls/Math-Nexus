@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 
 const ctx=vm.createContext({byId:()=>({focus(){}}),requestAnimationFrame:()=>1});
-for(const file of ['questoes-planeta1','planetas','modelos','asteroide','sistema','espaco','oficina']){
+for(const file of ['questoes-planeta1','planetas','modelos','asteroide','raster','superficies','sistema','espaco','oficina']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist',file+'.js'),'utf8'),ctx);
 }
 const {StarJourney,ShipWorkshop,SolarChart,WORKSHOP_INDEX:station,IDENTITY3,
@@ -107,6 +107,41 @@ test('shuttle keeps trimming and adjusting power while the gate is in view',()=>
   }
 });
 
+test('the visible shuttle keeps gliding and turning while the shutter moves',()=>{
+  const timing=vm.runInContext('HANGAR_TIMING',ctx);
+  for(const dims of [[1440,800],[390,844],[844,390]]){
+    const scene=setup(...dims);
+    for(const phase of ['in','out']){
+      const at=transit(scene,phase);
+      // Sample from closed to open for either direction of flight.
+      const gate=t=>at(phase==='in'?1-t*timing.in.close:t*timing.out.open);
+      const depth=s=>vdot(s.center,s.bayPlane)+s.bayPlane[3];
+      const half=gate(.5),open=gate(1);
+      assert.ok(depth(gate(0))>depth(half)&&depth(half)>depth(open)+.015);
+      const a=stationProjection(scene,half.center),b=stationProjection(scene,open.center);
+      assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>1,'visible travel even on a small screen');
+      assert.ok(distance(half.rotation,open.rotation)>.025,'change of attitude during travel');
+    }
+  }
+});
+
+test('the software renderer shades the hull under the lintel but leaves the nozzles lit',()=>{
+  const {OrbitRaster,MATERIAL,HANGAR_LIGHT_DEPTHS}=vm.runInContext('({OrbitRaster,MATERIAL,HANGAR_LIGHT_DEPTHS})',ctx);
+  const raster=new OrbitRaster({getContext:()=>({})},[]);
+  Object.assign(raster,{w:4,h:4,f:4,frame:{data:new Uint8ClampedArray(64)},depth:new Float32Array(16),chartFill:0});
+  function brightness(inside,gloss){
+    const vertices=[[-1,-1],[1,-1],[0,1]].flatMap(([x,y])=>[x,y,0,0,1,0,0,0,.45,.55,.65,gloss]);
+    raster.depth.fill(0);raster.frame.data.fill(0);
+    raster.draw({kind:MATERIAL.ship,mesh:{vertices,indices:[0,1,2]},orientation:IDENTITY3,
+      center:[0,0,-3],light:[0,0,1],size:1,alpha:1,thrust:.2,bayPlane:[0,0,-1,inside-3]},true);
+    return raster.frame.data[4*(2*4+2)+1];
+  }
+  const shaded=brightness(.29,.5);
+  assert.ok(shaded>0&&shaded<brightness(-.1,.5));
+  for(const depth of HANGAR_LIGHT_DEPTHS)assert.ok(brightness(depth,.5)>shaded);
+  assert.equal(brightness(.29,2),brightness(-.1,2));
+});
+
 test('wing tips, engine pods and fin clear the lamps and guides during trim',()=>{
   const scene=setup(1440,800),pose=scene.stationPose();
   const {shuttleGeometry,shipOutfit,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,shipOutfit,VERTEX_SIZE})',ctx);
@@ -131,7 +166,9 @@ test('wing tips, engine pods and fin clear the lamps and guides during trim',()=
       for(const v of edges){
         const z=coord(basis[2],v);
         if(z>1)continue;
+        assert.ok(z>.265,'back wall');
         const x=Math.abs(coord(basis[0],v)),y=coord(basis[1],v);
+        if(z>=.909&&z<=.934)assert.ok(y<-.145+.385*ship.gate,'shutter');
         if((z>=.609&&z<=.644)||(z>=.790&&z<=.825)){
           assert.ok(x<.31&&y>-.112&&y<(x<.124 ? .157 : .171),'rail or overhead light');
         }

@@ -106,11 +106,6 @@ class OrbitRaster {
         const fill=this.chartFill*(.16+.14*Math.max(0,-.20*nx+.30*ny+.93*nz));r+=fill;g+=fill;bl+=fill;
         const rim=Math.pow(1-nv,3.65)*(.16+.38*smooth(-.43,.76,nd));
         ar=cmd.tint[0]*rim;ag=cmd.tint[1]*rim;ab=cmd.tint[2]*rim;
-        if(cmd.bayPlane&&gloss<1.4){
-          const plane=cmd.bayPlane,depth=ex*plane[0]+ey*plane[1]+ez*plane[2]+plane[3];
-          const shadow=smooth(0,.24,depth),gain=1-.33*shadow,rim=shadow*(1-shadow);
-          r=r*gain+.20*rim;g=g*gain+.30*rim;bl=bl*gain+.34*rim;
-        }
         if(whiteGlow){
           const amount=whiteGlow*(.08+.22*(1-nv)**2);
           r*=1-amount;g*=1-amount;bl*=1-amount;
@@ -148,6 +143,14 @@ class OrbitRaster {
         }
         if(this.chartFill<0){const gain=gloss>1.4?.72:.93;r*=gain;g*=gain;bl*=gain;}
         const shade=cmd.shade??1;r*=shade;g*=shade;bl*=shade;
+        if(cmd.bayPlane&&gloss<1.4){
+          const plane=cmd.bayPlane,inside=ex*plane[0]+ey*plane[1]+ez*plane[2]+plane[3];
+          const shadow=smooth(0,.24,inside),gain=1-.33*shadow,rim=shadow*(1-shadow);
+          r=r*gain+.20*rim;g=g*gain+.30*rim;bl=bl*gain+.34*rim;
+          const gap=Math.min(Math.abs(inside-HANGAR_LIGHT_DEPTHS[0]),Math.abs(inside-HANGAR_LIGHT_DEPTHS[1]));
+          const light=(1-smooth(0,.09,gap))*Math.max(0,b)*(.25+.75*gloss);
+          r+=.095*light;g+=.17*light;bl+=.19*light;
+        }
         if(whiteGlow){
           const amount=whiteGlow*(.22+.20*(1-nv)**2);
           r=mix(r,1,amount);g=mix(g,1,amount);bl=mix(bl,1,amount);

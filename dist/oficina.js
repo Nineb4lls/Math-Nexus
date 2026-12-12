@@ -31,13 +31,15 @@ function hangarCourse(scene,pose,berth,inbound){
   // Signed distance inside the portal, in asteroid radii, for both renderers.
   const inward=pose.rotation.slice(6,9).map(n=>-n/pose.size);
   const bayPlane=[...inward,HANGAR_MOUTH[2]-vdot(inward,pose.center)];
-  const movingTime=1-(inbound ? HANGAR_TIMING.in.close : HANGAR_TIMING.out.open);
+  const gateClear=1-(inbound ? HANGAR_TIMING.in.close : HANGAR_TIMING.out.open);
   const pulse=t=>t<=0||t>=1?0:16*t*t*(1-t)*(1-t);
-  // u runs from orbit (0) to the back of the bay (1). The launch takes
-  // a wider arc and carries a little momentum into the final hover.
+  // u=1 is when the shutter starts closing (or finishes opening on launch).
+  // Carry a little forward travel through the door motion in both directions.
   function point(u){
     const t=limit(u/turnEnd,0,1),turn=smootherstep(t),arc=pulse(t);
-    const glide=smootherstep((u-glideStart)/(1-glideStart));
+    const approach=smootherstep((u-glideStart)/(1-glideStart));
+    const coast=smootherstep((u-glideStart)/(1/gateClear-glideStart));
+    const glide=mix(approach,coast,.46);
     const depth=mix(z,HANGAR_APPROACH[2],turn)+clearance*arc
       +(HANGAR_BERTH[2]-HANGAR_APPROACH[2])*glide;
     const height=mix(HANGAR_BERTH[1],HANGAR_RAMP[1],smootherstep((depth-HANGAR_MOUTH[2]-.25)/.62));
@@ -48,7 +50,8 @@ function hangarCourse(scene,pose,berth,inbound){
     ];
   }
   return time=>{
-    const u=limit((inbound ? time : 1-time)/movingTime,0,1);
+    const doorTime=inbound ? time : 1-time;
+    const u=doorTime/gateClear;
     const center=stationEye(pose,point(u));
     // Carry the roll reference through the steep part of the arc. Crossing
     // the direction of flight with a fixed up vector can flip both wings.
@@ -64,21 +67,21 @@ function hangarCourse(scene,pose,berth,inbound){
     const thrust=mix(berth.thrust,.11,ease(u/.25))+
       (inbound?.48*pulse(u/.62):.78*pulse((u-.14)/.79));
     const ship={center,rotation,thrust,heat:0};
-    // Glide stops behind the shutter, but the attitude controls keep working
-    // until it closes. Use the passage clock, independent of clamped travel.
-    const doorTime=inbound ? time : 1-time;
     if(doorTime<=.49)return ship;
     const trim=pulse((doorTime-.49)/.32);
-    const counter=pulse((doorTime-.65)/.31);
-    const settle=pulse((doorTime-.83)/.17);
+    const counter=pulse((doorTime-.64)/.31);
+    const settle=pulse((doorTime-.80)/.20);
     // The swept tips pass the side lamps first on launch, limiting the bank.
-    const roll=direction*((inbound ? .075 : .042)*trim-.057*counter+.026*settle);
-    const heading=direction*(.041*pulse((doorTime-.55)/.31)-.031*pulse((doorTime-.73)/.27));
-    const rise=direction*(.032*trim-.026*counter+.016*settle);
+    const roll=direction*((inbound ? .074 : .033)*trim-.070*counter+.043*settle);
+    // Let the nose follow the bank. Dip under braking, lift early on launch.
+    const heading=.063*pulse((doorTime-.55)/.31)-.053*pulse((doorTime-.72)/.28);
+    const flare=.042*pulse((doorTime-.52)/.32);
+    const rise=inbound ? flare-.040*pulse((doorTime-.68)/.29)+.021*settle
+                       : .052*pulse((doorTime-.70)/.30)-flare;
     const correction=mul3(rotY(heading),mul3(rotZ(rise),rotX(roll)));
     ship.rotation=mul3(rotation,correction);
     // Pivot near the engine mounts to clear the ceiling lights and floor rails.
-    const shift=apply3(rotation,[0,.22*Math.sin(rise)+.0016*(trim-settle),-.12*Math.sin(heading)]);
+    const shift=apply3(rotation,[0,.22*Math.sin(rise)+.002*(trim-settle),-.09*Math.sin(heading)]);
     ship.center=center.map((v,i)=>v+pose.size*shift[i]);
     ship.heat=inbound ? .50*trim+.25*counter+.09*settle : .56*trim+.34*counter+.16*settle;
     ship.thrust=thrust*(1-ease((doorTime-.82)/.18))+.16*trim+.06*counter;
