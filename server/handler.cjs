@@ -24,7 +24,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
     try{
       if(req.method==='OPTIONS'){requireValue(launch&&incoming===PORTAL,403,'Origem não permitida.');res.statusCode=204;res.end();return;}
       const methods={'/api/math/launch':'POST','/api/math/session/exchange':'POST','/api/math/session':'GET','/api/math/journey':'GET','/api/math/attempts':'POST','/api/math/answers':'POST','/api/math/logout':'POST'};
-      methods['/api/math/outfit']='POST';methods['/api/math/lesson-video']='POST';
+      methods['/api/math/reset-challenge']='POST';methods['/api/math/outfit']='POST';methods['/api/math/lesson-video']='POST';
       requireValue(methods[route],404,'Rota não encontrada.');requireValue(req.method===methods[route],405,'Método não permitido.');
       if(req.method==='POST')requireValue(incoming===(launch?PORTAL:origin),403,'Origem não permitida.');
       else requireValue(!incoming||incoming===origin,403,'Origem não permitida.');
@@ -83,6 +83,18 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         send(200,{ok:true});return;
       }
       const path='students/'+session.uid;
+      if(route==='/api/math/reset-challenge'){
+        requireValue(student.role==='admin',403,'Apenas administradores podem resetar o próprio desafio.');
+        requireValue(PLANETS.includes(body.planetId)&&key(body.attemptId),400,'Desafio inválido.');
+        const updated=await services.transaction(path,current=>{
+          const planet=current?.planets?.[body.planetId];
+          if(!planet)return current;
+          requireValue(planet.currentId===body.attemptId,409,'A tentativa mudou. Reabra o planeta.');
+          delete current.planets[body.planetId];
+          return current;
+        });
+        send(200,publicJourney(updated));return;
+      }
       if(route==='/api/math/outfit'){
         const {paint,wings,engine}=body;
         requireValue(['solar','azul','menta','violeta','coral','grafite'].includes(paint)&&
@@ -98,7 +110,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         requireValue(PLANETS.includes(body.planetId),400,'Planeta inválido.');
         const bank=await services.get('banks/'+body.planetId)??builtInBank(body.planetId);
         updated=await services.transaction(path,current=>{
-          const record=startAttempt(current,body.planetId,bank,body,now());
+          const record=startAttempt(current,body.planetId,bank,body,now(),undefined,student.role);
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;
         });
       }else if(route==='/api/math/answers'){

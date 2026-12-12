@@ -5,6 +5,8 @@ const answerResult=new AnswerResult(byId("answer-result"),sound);
 const planetVideo=new PlanetVideo();
 const storageKey="math-nexus.espacial.v1";
 const nexus=globalThis.MathNexusConnection||null;
+const adminAccess=nexus?.session?.student?.role==="admin";
+const lastAccessible=()=>adminAccess?total-1:firstIncomplete();
 let nexusBusy=false;
 const visitKey=storageKey+".ultimo-planeta";
 const total=WORLDS.length;
@@ -56,7 +58,7 @@ let lastPlanet=null;
 try{if(!nexus)lastPlanet=localStorage.getItem(visitKey);}catch{progressIssue();}
 function landingPlanet(){
   const last=WORLDS.findIndex(w=>w.id===lastPlanet),unlocked=firstIncomplete();
-  return last>=0&&last<=unlocked?last:unlocked;
+  return last>=0&&last<=lastAccessible()?last:unlocked;
 }
 function rememberLanding(i){
   if(!WORLDS[i])return;
@@ -74,7 +76,7 @@ for(const [i,w] of DESTINATIONS.entries()){
   button.append(name,line);
   button.addEventListener("click",()=>{
     if(view!=="map")return;
-    if(i!==WORKSHOP_INDEX&&i>firstIncomplete()){
+    if(i!==WORKSHOP_INDEX&&i>lastAccessible()){
       const msg=byId("map-status");msg.textContent="Conclua "+WORLDS[i-1].nome+" para liberar este planeta.";
       clearTimeout(mapTimer);mapTimer=setTimeout(()=>{msg.textContent="";},4000);return;
     }
@@ -209,7 +211,7 @@ const galaxy=new GalaxyMenu(stages,stage=>{
   if(stage.key===storageKey)return galaxyProgress({solved,completed},WORLDS);
   if(!stage.worlds.length)return [];
   try{return readProgress(stage.key,stage.worlds);}catch{progressIssue();return fresh(stage.worlds);}
-});
+},adminAccess);
 document.fonts.ready.then(()=>{labelSizes=null;});
 const destinations=byId("destinos");
 function holdMap(){if(scene)scene.mapHold=destinations.matches(":focus-within")||!!destinations.querySelector(".planet-hit:hover");}
@@ -278,6 +280,8 @@ function home(i,options={}){
   status.textContent=final&&allComplete()?"Expedição concluída":"";
   status.hidden=!status.textContent;
   byId("lesson-status").hidden=workshop;
+  byId("reset-challenge").hidden=workshop||!adminAccess;
+  byId("reset-challenge").disabled=!adminAccess||workshop||!nexus.journey.planets[world.id]?.attempt;
   if(!workshop){
     const result=lessonResult(world,responses[i]),state=result.passed?"complete":result.finished?"incomplete":"pending";
     byId("lesson-status").dataset.state=state;
@@ -285,6 +289,29 @@ function home(i,options={}){
   }
   if(focus)byId("world-title").focus({preventScroll:true});
 }
+const resetDialog=byId("reset-confirm");
+let resetTarget=null;
+byId("reset-challenge").addEventListener("click",()=>{
+  if(!adminAccess||nexusBusy||view!=="home"||scene.lessonLanding||scene.lessonTakeoff)return;
+  const world=WORLDS[active],attempt=nexus.journey.planets[world.id]?.attempt;
+  if(!attempt)return;
+  resetTarget={planetId:world.id,attemptId:attempt.id};
+  byId("reset-description").textContent="Apagar todas as suas tentativas e respostas de "+world.nome+"?";
+  resetDialog.showModal();
+});
+byId("reset-cancel").addEventListener("click",()=>resetDialog.close());
+byId("reset-accept").addEventListener("click",async()=>{
+  if(!adminAccess||nexusBusy||!resetTarget)return;
+  const target=resetTarget;nexusBusy=true;byId("reset-accept").disabled=true;
+  try{
+    nexus.journey=await nexus.request("/reset-challenge",target);
+    if(nexus.pending?.planetId===target.planetId)nexus.pending=null;
+    mergeSavedProgress(nexus.refresh());resetDialog.close();
+    if(view==="home")home(active,{instant:true,record:false});
+    announce("Desafio resetado.");
+  }catch(error){byId("reset-description").textContent=error.message;}
+  finally{nexusBusy=false;byId("reset-accept").disabled=false;}
+});
 function leaveLandedPlanet(done){
   if(scene.lessonTakeoff)return;
   if(!scene.lessonDocked){done();return;}
@@ -300,7 +327,7 @@ function map(){
   refreshMapLabels();
 }
 function refreshMapLabels(inbound=false){
-  const unlockedThrough=firstIncomplete();
+  const unlockedThrough=lastAccessible();
   for(const [i,button] of hitButtons.entries()){
     const current=i===scene.current,workshop=i===WORKSHOP_INDEX,done=!workshop&&complete(i),locked=!workshop&&i>unlockedThrough;
     const badge=button.querySelector(".where");
@@ -345,7 +372,7 @@ function openLesson(prepared=false){
   if(view!=="home"||quiz)return;
   if(active===WORKSHOP_INDEX){oficina.enter();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
-  if(active>firstIncomplete())return;
+  if(active>lastAccessible())return;
   quiz={world:active,attempt:attempts[active],step:solved[active],review:false,screen:"questions",answered:false,correct:false,selected:null};
   positionLessonActions();byId("close-quiz").before(soundButton);
   byId("quiz").showModal();sound.setView("quiz");
@@ -365,7 +392,7 @@ function beginLessonLanding(){
   if(view!=="home"||quiz||scene.lessonLanding||scene.lessonTakeoff)return;
   if(active===WORKSHOP_INDEX||finished(active)||scene.lessonDocked){openLesson();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
-  if(active>firstIncomplete())return;
+  if(active>lastAccessible())return;
   const target=active;
   const busy=value=>{
     byId("universo").classList.toggle("lesson-landing",value);

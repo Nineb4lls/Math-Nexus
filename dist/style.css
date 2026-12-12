@@ -145,3 +145,9 @@ noscript{position:absolute;inset:40% 15% auto;background:#14243a;color:white;pad
 #sun-name{position:absolute;transform:translateX(-50%);color:#ffe4a4;font-size:clamp(.8rem,1.07vw,1.13rem);font-weight:850;text-shadow:0 1px 5px #431b05,0 1px 3px #000;letter-spacing:.02em}
 .map-status{pointer-events:none}
 @media(max-aspect-ratio:9/10){.planet-hit .planet-name{font-size:clamp(.75rem,3.45vw,1.05rem)}.planet-hit .where{font-size:.64rem;padding:.2em .52em}}
+
+#reset-challenge{display:block;pointer-events:auto;position:relative;z-index:3;margin-top:20px;background:#171524;color:#e3dcfa;border:1px solid #655d7d;border-radius:10px;padding:10px 15px;font:inherit;cursor:pointer}
+#reset-challenge[hidden]{display:none}#reset-challenge:disabled{opacity:.5;cursor:default}
+#reset-confirm{margin:auto;max-width:min(400px,90vw);padding:22px;border:1px solid #655d7d;border-radius:16px;background:#161421;color:#f7f5ff}
+#reset-confirm::backdrop{background:#0009}#reset-confirm p{margin:12px 0 20px}
+#reset-confirm button{padding:9px 13px;margin-right:8px;border:1px solid #655d7d;border-radius:8px;background:#292537;color:white;cursor:pointer}

@@ -18,11 +18,11 @@ function validateBank(bank){
   requireValue(groups.every(g=>g.length===10),503,'Cada posição precisa de dez variantes.');
   return groups;
 }
-function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}={},now=Date.now(),pick=randomInt){
+function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}={},now=Date.now(),pick=randomInt,role=null){
   requireValue(PLANETS.includes(planetId),400,'Planeta inválido.');
   record=record||{planets:{}};record.planets??={};
   const index=PLANETS.indexOf(planetId);
-  requireValue(PLANETS.slice(0,index).every(id=>record.planets[id]?.completed===true),403,'Conclua o planeta anterior.');
+  requireValue(role==='admin'||PLANETS.slice(0,index).every(id=>record.planets[id]?.completed===true),403,'Conclua o planeta anterior.');
   const planet=record.planets[planetId]||{completed:false,attempts:{},currentId:null};
   const current=planet.attempts?.[planet.currentId];
   if(current&&!retry)return record;

@@ -39,7 +39,7 @@ function setup(){
   let time=1000000,queue=Promise.resolve();const data=new Map(),users={alice:{disabled:false},bob:{disabled:false}},calls=[];
   const services={
     auth:{verifyIdToken:async value=>{if(!users[value])throw Error('bad');return {uid:value,auth_time:0};},getUser:async uid=>users[uid]},
-    profile:async uid=>({uid,classId:'class1'}),
+    profile:async uid=>({uid,classId:'class1',role:users[uid].role||'student'}),
     get:async p=>structuredClone(data.get(p)??null),set:async(p,v)=>data.set(p,structuredClone(v)),
     transaction(p,fn){const run=queue.then(()=>{const result=fn(structuredClone(data.get(p)??null));data.set(p,structuredClone(result));return structuredClone(result);});queue=run.catch(()=>{});return run;}
   };
@@ -138,4 +138,29 @@ test('embedded journey uses a memory token without cookies, resumes and preserve
   assert.equal(answer.statusCode,200);
   const resumed=await s.request('/journey',undefined,await open());
   assert.equal(resumed.body.planets.soma.attempt.responses[0].questionId,q.id);
+});
+test('apenas o administrador pode começar fora de ordem e apagar o próprio planeta',async()=>{
+  const s=setup();
+  const login=await s.login('alice'),headers={cookie:login.cookie,'x-math-csrf':login.csrf};
+  const planetId='nucleo',start={planetId,retry:false,role:'admin'};
+  for(const role of ['student','teacher']){
+    s.users.alice.role=role;
+    assert.equal((await s.request('/attempts',start,headers)).statusCode,403);
+    assert.equal((await s.request('/reset-challenge',{planetId,attemptId:'fake',role:'admin'},headers)).statusCode,403);
+  }
+  s.users.alice.role='admin';
+  const first=await s.request('/attempts',{planetId:'soma',retry:false},headers);
+  const last=await s.request('/attempts',start,headers);
+  assert.equal(last.statusCode,200);
+  const attemptId=last.body.planets.nucleo.attempt.id;
+  const neighbor=structuredClone(s.data.get('students/alice'));
+  s.data.set('students/bob',structuredClone(neighbor));
+  const result=await s.request('/reset-challenge',{planetId,attemptId,uid:'bob'},headers);
+  assert.equal(result.statusCode,200);
+  assert.equal(result.body.planets.nucleo.attempt,null);
+  assert.deepEqual(result.body.planets.soma,first.body.planets.soma);
+  assert.deepEqual(s.data.get('students/bob'),neighbor);
+  const next=await s.request('/attempts',start,headers);
+  assert.notEqual(next.body.planets.nucleo.attempt.id,attemptId);
+  assert.equal((await s.request('/reset-challenge',{planetId,attemptId},headers)).statusCode,409);
 });

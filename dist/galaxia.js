@@ -2,21 +2,22 @@
 
 // Each stage uses the same per-planet question counts as the existing solar system.
 // An empty world list reserves a destination until that system has missions of its own.
-function galaxyStageStates(stages, getProgress) {
+function galaxyStageStates(stages, getProgress, admin=false) {
   let unlocked = true;
   return stages.map(stage => {
     const progress = getProgress(stage);
     const total = stage.worlds.length;
     const completed = stage.worlds.filter((world, i) => progress[i] >= world.perguntas.length).length;
     const done = unlocked && total > 0 && completed === total;
-    const state = {unlocked, done, total, completed, started: progress.some(n => n > 0)};
+    const state = {unlocked:admin||unlocked, done, total, completed, started: progress.some(n => n > 0)};
     unlocked = done;
     return state;
   });
 }
 
 class GalaxyMenu {
-  constructor(stages, getProgress) {
+  constructor(stages, getProgress, admin=false) {
+    this.admin=admin;
     this.stages = stages;
     this.getProgress = getProgress;
     this.selected = 0;
@@ -47,7 +48,7 @@ class GalaxyMenu {
     this.chart.dataset.pronto = "true";
   }
   refresh(selected = this.selected) {
-    this.states = galaxyStageStates(this.stages, this.getProgress);
+    this.states = galaxyStageStates(this.stages, this.getProgress,this.admin);
     const lock = '<rect x="4" y="7" width="9" height="7" rx="1.5"/><path d="M6 7V5a2.5 2.5 0 0 1 5 0v2"/>';
     const arrow = '<path d="M2.5 8h10m-4-4 4 4-4 4"/>';
     const check = '<path d="m3 8 3 3 7-7"/>';

@@ -104,6 +104,7 @@
       <p class="etapa" id="etapa" hidden></p>
       <h1 id="world-title" tabindex="-1"><span id="title-prefix">Planeta da</span> <span id="title-name">Soma</span></h1>
       <p id="lesson-status" class="lesson-status" data-state="pending" role="status"><span class="status-dot" aria-hidden="true"></span><span id="lesson-status-text">Pendente</span></p>
+      <button id="reset-challenge" type="button" hidden>Resetar desafio</button>
     </section>
     <span id="ajuda-giro" hidden>Arraste com o mouse ou com um dedo. Pelo teclado, use as setas para girar e a tecla Home para restaurar a vista.</span>
     <span id="ajuda-oficina" hidden>Clique ou toque no asteroide para entrar na oficina. No teclado, use Enter ou Espaço. Arraste ou use as setas para girar.</span>
@@ -216,5 +217,10 @@
     <p id="storage-notice" class="storage-notice" hidden>Seu navegador permite jogar, mas o progresso desta visita só fica disponível enquanto a página estiver aberta.</p>
     <noscript>Ative o JavaScript para explorar os planetas do Zenith.</noscript>
   </main>
+<dialog id="reset-confirm" aria-labelledby="reset-title">
+  <h2 id="reset-title">Resetar desafio?</h2>
+  <p id="reset-description"></p>
+  <div><button type="button" id="reset-cancel" autofocus>Cancelar</button><button type="button" id="reset-accept">Resetar desafio</button></div>
+</dialog>
 </body>
 </html>
