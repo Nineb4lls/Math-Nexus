@@ -21,6 +21,7 @@ function mountRanking(client) {
     meters[2].querySelector('svg').replaceChildren(group);
   }
   hud.dataset.viewer = isStudent ? 'student' : 'staff';
+  panel.dataset.viewer = hud.dataset.viewer;
   hud.hidden = false;
   panel.hidden = false;
   if (isStudent) name.textContent = 'Estudante';
