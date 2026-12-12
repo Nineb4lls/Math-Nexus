@@ -111,18 +111,69 @@
 .stats-trigger:focus-visible{outline:2px solid #b99aeb;outline-offset:2px}
 @media(prefers-reduced-motion:no-preference){.rank-profile .stats-trigger:not([hidden]){animation:stats-pulse 3.5s ease-in-out infinite}
 @keyframes stats-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 6px #bca4e64f;border-color:#bca4e65c}}}
-#student-stats{box-sizing:border-box;width:min(760px,95vw);max-height:92dvh;margin:auto;padding:0;border:1px solid #6a6081;border-radius:20px;background:linear-gradient(140deg,#181627,#0b1220);color:#f5f3fa;overflow:auto}
-#student-stats::backdrop{background:#050813c9;backdrop-filter:blur(4px)}
-.stats-page{padding:clamp(18px,4vw,34px)}
-.stats-page h2{font-size:clamp(1.8rem,4vw,2.5rem);margin:20px 0 4px}
-.stats-page p{color:#d2c8e4;margin:0 0 18px}
-.stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 20px}
-.stats-grid>div{background:#202537;border-radius:12px;padding:12px 16px}
-.stats-grid .stats-points{grid-column:1/-1;background:linear-gradient(110deg,#29344a,#29233e)}
-.stats-grid dt{color:#dfdeed;font-size:.88rem}
-.stats-grid dd{margin:4px 0 0;font-weight:700;font-size:1.4rem}
-.stats-points dd{font-size:2.1rem;color:#91f2ff}
-.stats-page h3{font-size:1.1rem}
-.stats-page ul{padding:0;margin:8px 0;list-style:none}
-.stats-page li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #ffffff18;font-size:.9rem}
-.stats-page li span:last-child{text-align:right;color:#d5c9eb}
+
+/* Minhas conquistas */
+#student-stats{
+  width:min(626px,100vw - 26px);max-width:none;max-height:calc(100dvh - 24px);
+  margin:auto;padding:25px 30px 0;border:1px solid var(--line);border-radius:26px;
+  background:#0d151df5;box-shadow:0 22px 55px #0009;backdrop-filter:blur(9px);
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#586672 transparent
+}
+#student-stats::backdrop{background:#000a;backdrop-filter:blur(1px)}
+.stats-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stats-heading h2{font-weight:660;font-size:clamp(24px,3.15vw,31px);line-height:1.16}
+.stats-heading button{
+  flex:none;display:grid;place-items:center;width:35px;height:35px;padding:0;
+  color:#c9d1dc;border:1px solid var(--line);border-radius:50%;background:transparent
+}
+.stats-heading button:hover{color:white;background:#ffffff09;border-color:#96a8b8}
+.stats-points{display:flex;align-items:center;justify-content:center;gap:11px;margin:29px auto 30px}
+.stats-points strong{font-size:52px;letter-spacing:-.025em;font-weight:710;line-height:1}
+.stats-points span{font-size:20px;font-weight:510;letter-spacing:-.02em;margin-top:12px;color:#cbd7e3}
+.stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.stats-grid>div{position:relative;padding:19px 20px 19px 73px;background:#17212b;border-radius:14px}
+.stats-grid dt{color:#bfccd7;font-size:14px;font-weight:500;line-height:1.25}
+.stats-grid dd{margin:4px 0 0;font-weight:650;font-size:23px;line-height:1.15;letter-spacing:-.015em}
+.stats-icon{position:absolute;top:50%;left:24px;transform:translateY(-50%);width:34px;height:34px}
+.stats-planet{border-radius:50%;background:url("assets/soma-orbita.webp") center/115% no-repeat}
+[data-medal="1"] .stats-badge{--badge-edge:#bd8127;--badge-light:#ffdf75;--badge-shade:#f5be43;--badge-star:#70451b}
+[data-medal="3"] .stats-badge{--badge-edge:#af6c4a;--badge-light:#efba8e;--badge-shade:#d59061;--badge-star:#673d2a}
+[data-medal=""] .stats-badge{--badge-light:#17212b;--badge-shade:#23303d;--badge-star:transparent}
+.stats-journey{margin-top:8px}
+.stats-journey summary{
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:62px;
+  list-style:none;cursor:pointer;font-weight:570;font-size:16px;letter-spacing:-.015em
+}
+.stats-journey summary::-webkit-details-marker{display:none}
+.stats-journey summary:hover{color:var(--accent)}
+.stats-journey summary:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:14px}
+.stats-journey summary svg{color:#c6d5e2}
+.stats-journey[open] summary svg{transform:rotate(180deg)}
+@media(prefers-reduced-motion:no-preference){.stats-journey summary svg{transition:transform .16s ease}}
+.stats-journey ul{margin:0;padding:0 0 18px;list-style:none}
+.stats-journey li{display:flex;align-items:center;gap:11px;padding:12px 6px;border-top:1px solid #96a8b83a;font-size:15px;font-weight:550}
+.stats-journey li::before{content:"";box-sizing:border-box;width:10px;height:10px;flex:none;border:1.5px solid #8494a5;border-radius:50%}
+.stats-journey li span:last-child{margin-left:auto;text-align:right;color:var(--muted);font-size:14px;font-weight:500}
+.stats-journey .completed::before{background:#75dcaf;border-color:#75dcaf}
+.stats-journey .completed span:last-child{color:#92e4ba}
+@media(max-width:590px){
+  #student-stats{padding:19px 16px 0;border-radius:21px}
+  .stats-heading button{width:31px;height:31px}
+  .stats-points{margin:23px auto 26px}
+  .stats-points strong{font-size:44px}
+  .stats-points svg{width:44px;height:44px}
+  .stats-points span{font-size:17px}
+  .stats-grid{gap:7px}
+  .stats-grid>div{padding:15px 10px 15px 51px}
+  .stats-grid dt{font-size:12px}
+  .stats-grid dd{font-size:19px}
+  .stats-icon{left:13px;width:27px;height:27px}
+  .stats-journey summary{min-height:54px;font-size:15px}
+}
+@media(max-width:430px){
+  .stats-grid>div{padding-inline:4px;text-align:center}
+  .stats-icon{position:static;display:block;transform:none;margin:0 auto 9px}
+  .stats-journey li{font-size:14px}
+  .stats-journey li span:last-child{font-size:12px}
+}
+@media(max-width:365px){.stats-heading h2{font-size:20px}}

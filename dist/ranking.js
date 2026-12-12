@@ -49,12 +49,13 @@ function mountRanking(client) {
       completed:planets.filter(([,p])=>p.completed).length+' de '+planets.length,
       perfect:planets.filter(([,p])=>p.completed && p.attempt?.number===1 && p.attempt.result?.correct===15).length
     };
-    stats.querySelector('[data-stats-name]').textContent = ownStanding?.name || 'Estudante';
+    stats.dataset.medal = medals[position - 1] ? String(position) : '';
     for(const field of stats.querySelectorAll('[data-stat]')) field.textContent=values[field.dataset.stat];
     const rows=planets.map(([id,p])=>{
       const row=document.createElement('li'), title=document.createElement('span'), progress=document.createElement('span');
       title.textContent=labels[id] || p.attempt?.title || id;
-      progress.textContent=p.completed?'Concluído':p.attempt?.result?'Tentar novamente':p.attempt?'Em andamento':'Ainda não iniciado';
+      row.classList.toggle('completed', Boolean(p.completed));
+      progress.textContent=p.completed?'Concluído':p.attempt?.result?'Tentar novamente':p.attempt?'Em andamento':'A iniciar';
       row.append(title,progress);
       return row;
     });
@@ -75,14 +76,23 @@ function mountRanking(client) {
     new MutationObserver(fitPulse).observe(profile, {childList:true, subtree:true});
     document.fonts.ready.then(fitPulse);
 
+    const journey = stats.querySelector('details');
     for(const trigger of document.querySelectorAll('.stats-trigger')){
       trigger.hidden=false;
       trigger.addEventListener('click',()=>{
         renderStats();
+        journey.open = false;
         stats.showModal();
+        stats.scrollTop = 0;
       });
     }
     stats.addEventListener('keydown',event=>event.stopPropagation());
+    stats.addEventListener('cancel', event => {
+      if (!journey.open) return;
+      event.preventDefault();
+      journey.open = false;
+      journey.querySelector('summary').focus();
+    });
   }
 
   function update(data) {
