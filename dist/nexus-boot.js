@@ -24,6 +24,7 @@
       client.state=applyNexusJourney(client.journey,WORLDS,ACTIVITY_CONTENT);
       client.refresh=()=>client.state=applyNexusJourney(client.journey,WORLDS,ACTIVITY_CONTENT);
       globalThis.MathNexusConnection=client;
+      mountRanking(client);
       gate.remove();document.getElementById('universo').inert=false;
     }catch(error){message.textContent=error.name==='AbortError'?'A conexão demorou. Abra o Zenith novamente pelo Nexus.':error.message;back.hidden=embedded;return;}
   }

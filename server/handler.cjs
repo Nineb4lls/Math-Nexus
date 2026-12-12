@@ -2,6 +2,7 @@
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
 const {PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,publicJourney}=require('./learning.cjs');
 const {builtInBank}=require('./planet-banks.cjs');
+const {totalPoints,streamRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
 const COOKIE='__Host-math_session';
 const token=()=>randomBytes(32).toString('base64url');
@@ -19,7 +20,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
     try{
       if(req.method==='OPTIONS'){requireValue(launch&&incoming===PORTAL,403,'Origem não permitida.');res.statusCode=204;res.end();return;}
       const methods={'/api/math/launch':'POST','/api/math/session/exchange':'POST','/api/math/session':'GET','/api/math/journey':'GET','/api/math/attempts':'POST','/api/math/answers':'POST','/api/math/logout':'POST'};
-      methods['/api/math/reset-challenge']='POST';methods['/api/math/outfit']='POST';methods['/api/math/lesson-video']='POST';
+      methods['/api/math/ranking']='GET';methods['/api/math/reset-challenge']='POST';methods['/api/math/outfit']='POST';methods['/api/math/lesson-video']='POST';
       requireValue(methods[route],404,'Rota não encontrada.');requireValue(req.method===methods[route],405,'Método não permitido.');
       if(req.method==='POST')requireValue(incoming===(launch?PORTAL:origin),403,'Origem não permitida.');
       else requireValue(!incoming||incoming===origin,403,'Origem não permitida.');
@@ -77,6 +78,9 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         if(!session.embedded)res.setHeader('Set-Cookie',`${COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0`);
         send(200,{ok:true});return;
       }
+      if(route==='/api/math/ranking'){
+        await streamRanking(services,student,new URL(req.url,'https://local.invalid').searchParams.get('classId'),res);return;
+      }
       const path='students/'+session.uid;
       if(route==='/api/math/reset-challenge'){
         requireValue(student.role==='admin',403,'Apenas administradores podem resetar o próprio desafio.');
@@ -111,7 +115,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;
         });
       }else if(route==='/api/math/answers'){
-        updated=await services.transaction(path,current=>submitAnswer(current,body,now()));
+        updated=await services.transaction(path,current=>{
+          const record=submitAnswer(current,body,now());
+          if(record.planets[body.planetId].attempts[body.attemptId].result?.passed)record.rankingPoints=totalPoints(record);
+          return record;
+        });
       }else if(route==='/api/math/lesson-video'){
         updated=await services.transaction(path,current=>{
           const p=current?.planets?.soma,a=p?.attempts?.[p.currentId];

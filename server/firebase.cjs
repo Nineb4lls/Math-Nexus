@@ -47,6 +47,11 @@ function getServices(){
     },
     get:async path=>(await db.ref('math_nexus/'+path).get()).val(),
     set:(path,value)=>db.ref('math_nexus/'+path).set(value),
+    watch(path,update,onError){
+      const ref=db.ref('math_nexus/'+path), cb=snap=>update(snap.val());
+      ref.on('value',cb,onError);
+      return ()=>ref.off('value',cb);
+    },
     async transaction(path,update){
       const ref=db.ref('math_nexus/'+path);let problem;
       // Keep the current snapshot in the RTDB cache until the transaction ends.

@@ -1,0 +1,93 @@
+'use strict';
+function mountRanking(client) {
+  const panel = document.querySelector('#ranking');
+  const name = panel.querySelector('[data-name]'), personal = panel.querySelector('[data-personal]');
+  const status = panel.querySelector('[data-status]'), select = panel.querySelector('select');
+  const body = panel.querySelector('tbody'), isStudent = client.session.student.role === 'student';
+  let selected = '', controller, timer;
+  panel.hidden = false;
+  if (isStudent) name.textContent = 'Estudante';
+  else name.textContent = 'Classificação por turma';
+
+  function update(data) {
+    if (data.classes) {
+      selected = data.selected || '';
+      select.replaceChildren(...data.classes.map(c => new Option(c.name,c.id)));
+      select.value = selected;
+      select.parentElement.hidden = isStudent || !data.classes.length;
+    }
+    if (!data.rows) return;
+    const mine = data.rows.find(row => row.mine);
+    if (mine) {
+      name.textContent = mine.name;
+      personal.textContent = mine.points + ' pontos · ' + (mine.position ? mine.position+'º lugar' : 'Sem posição');
+    }
+    const medals = ['Ouro','Prata','Bronze'], colors = ['#ffcf59','#c7d6e8','#d69a6a'];
+    const fragment = document.createDocumentFragment();
+    for (const row of data.rows) {
+      const tr = document.createElement('tr');
+      if (row.mine) tr.className = 'mine';
+      for (const value of [row.position ? row.position+'º' : '—',row.name,row.points+' pts'])
+        tr.insertCell().textContent = value;
+      const badge = tr.insertCell();
+      if (row.position && row.position <= 3) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+        svg.setAttribute('viewBox','0 0 24 28'); svg.setAttribute('width','19');
+        svg.setAttribute('role','img'); svg.setAttribute('aria-label','Brasão de '+medals[row.position-1]);
+        const shield = document.createElementNS(svg.namespaceURI,'path');
+        shield.setAttribute('d','M2 3 L12 1 L22 3 V13 Q21 21 12 27 Q3 21 2 13 Z');
+        shield.setAttribute('fill',colors[row.position-1]);
+        const digit = document.createElementNS(svg.namespaceURI,'text');
+        digit.setAttribute('x','12'); digit.setAttribute('y','18'); digit.setAttribute('text-anchor','middle');
+        digit.setAttribute('fill','#202035'); digit.setAttribute('font-weight','bold'); digit.textContent=row.position;
+        svg.append(shield,digit);badge.append(svg);
+      }
+      fragment.append(tr);
+    }
+    body.replaceChildren(fragment);
+    status.textContent = data.rows.length ? '' : 'Nenhum estudante nesta seleção.';
+  }
+
+  async function connect() {
+    clearTimeout(timer);
+    controller?.abort();
+    if (document.hidden) return;
+    const current = controller = new AbortController();
+    let retry = 250;
+    try {
+      const token = client.session.frameToken;
+      const response = await fetch('/api/math/ranking'+(selected?'?classId='+encodeURIComponent(selected):''), {
+        credentials:client.embedded?'omit':'same-origin', cache:'no-store', signal:current.signal,
+        headers:token?{Authorization:'Bearer '+token}:{}
+      });
+      if (!response.ok) {
+        if ([401,403].includes(response.status)) {
+          body.replaceChildren(); personal.textContent=''; select.replaceChildren();selected='';
+          if(isStudent)name.textContent='Estudante';
+        }
+        throw new Error('Conexão indisponível');
+      }
+      const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer='';
+      while (true) {
+        const {value,done}=await reader.read();
+        if(done || current.signal.aborted) break;
+        buffer+=value;
+        const lines=buffer.split('\n');buffer=lines.pop();
+        for(const line of lines) if(line.trim()) update(JSON.parse(line));
+      }
+    } catch {
+      if (!current.signal.aborted) {
+        status.textContent='Reconectando ao ranking…'; retry=3000;
+      }
+    } finally {
+      if(!current.signal.aborted && !document.hidden) timer=setTimeout(connect,retry);
+    }
+  }
+  select.addEventListener('change',()=>{selected=select.value;body.replaceChildren();status.textContent='Carregando turma…';connect();});
+  document.addEventListener('visibilitychange',connect);
+  window.addEventListener('pagehide',()=>{clearTimeout(timer);controller?.abort();});
+  window.addEventListener('pageshow',e=>{if(e.persisted)connect();});
+  status.textContent='Carregando ranking…';
+  connect();
+}

@@ -1,0 +1,20 @@
+#ranking {
+  position: absolute; top: 100%; left: 0; z-index: 4; pointer-events: auto;
+  width: min(280px, 85vw); box-sizing: border-box; padding: 10px 14px;
+  color: #f4f5ff; background: rgba(10,15,27,.94); border: 1px solid #596078;
+  border-radius: 14px; font-size: .9rem; text-align: left;
+}
+#ranking[hidden], #universo:not([data-view="map"]):not([data-view="galaxy"]) #ranking,
+#ranking [hidden] { display: none; }
+#ranking [data-personal] {display:block; color:#ded8ff; font-variant-numeric:tabular-nums}
+#ranking summary {cursor:pointer; padding:5px 0; color:#d6caff}
+#ranking select {width:100%; background:#192033; color:white; padding:6px; border-radius:6px}
+#ranking table {width:100%; border-collapse:collapse}
+#ranking td {padding:5px 2px; border-top:1px solid #3a4154}
+#ranking td:first-child {width:2em}
+#ranking td:nth-child(3) {text-align:right; white-space:nowrap}
+#ranking td:last-child {width:1.6em;text-align:center}
+#ranking tr.mine {background:#302a51}
+#ranking [data-status]:empty {display:none}
+.ranking-scroll {max-height:min(35vh,260px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:640px){#ranking{width:min(230px,80vw);padding:6px 10px;font-size:.8rem}}
