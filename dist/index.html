@@ -73,8 +73,8 @@
     <header>
       <img class="marca" src="assets/zenith.svg" width="1510" height="700" alt="Zenith" draggable="false">
       <aside id="ranking" hidden aria-label="Ranking da turma">
-        <div class="rank-identity"><span class="rank-avatar" aria-hidden="true"></span><strong data-name>Ranking da turma</strong></div>
-        <span data-personal aria-live="polite"></span>
+        <div class="rank-profile"><div class="rank-identity"><span class="rank-avatar" aria-hidden="true"></span><strong data-name>Ranking da turma</strong></div>
+        <span data-personal aria-live="polite"></span><button type="button" class="stats-trigger" hidden aria-label="Abrir minhas conquistas" aria-haspopup="dialog"></button></div>
         <details><summary>Ranking da turma <svg class="rank-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m2 4 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
           <label hidden>Turma <select aria-label="Filtrar turma"></select></label>
           <p data-status role="status"></p>
@@ -95,9 +95,10 @@
       </button>
       <h1 class="map-heading" id="mapa-title" tabindex="-1">Sistema solar</h1>
       <div id="rank-hud" hidden role="group" aria-label="Indicadores do ranking">
+        <button type="button" class="stats-trigger" hidden aria-label="Ver minhas estatísticas" aria-haspopup="dialog"></button>
         <div data-metric="points"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#268fa8" d="m16 2 4.5 8.2 9.3 2-6.5 7.2.9 9.4L16 24l-8.2 4.8.9-9.4-6.5-7.2 9.3-2z"/><path fill="#91f2ff" d="m16 4 3.5 7.4 8.2 1.6-6.2 5.8.9 7.8-6.4-4-6.4 4 .9-7.8-6.2-5.8 8.2-1.6z"/><path fill="#46c9e6" d="m16 4 0 12 5.5 2.8.9 7.8-6.4-4z"/></svg><span><small>Pontos</small><b>—</b></span></div>
         <div data-metric="position"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#8156aa" d="M2 18h9v11H2zm10-8h9v19h-9zm10 11h8v8h-8z"/><path fill="#cfafff" d="M2 16h9v10H2zm10-8h9v18h-9zm10 11h8v7h-8z"/><path fill="none" stroke="#53316f" stroke-width="2" d="m14.3 14.5 2.5-2v8"/><path fill="#f1deff" d="m16.5 1 1 2.2 2.4.4-1.7 1.7.3 2.4-2-1.1-2.1 1.1.4-2.4-1.8-1.7 2.5-.4z"/></svg><span><small>Posição</small><b>—</b></span></div>
-        <div data-metric="credits"><svg viewBox="0 0 28 28" aria-hidden="true"><defs><linearGradient id="credit-gold" x2=".65" y2="1"><stop stop-color="#fff1ad"/><stop offset=".45" stop-color="#ffcf59"/><stop offset="1" stop-color="#dc9e35"/></linearGradient><path id="credit-z" d="M8 1h2v4h3V1h2v4h7v3L9 16h11v4h-5v3h-2v-3h-3v3H8v-3H2v-4l13-7H4V5h4z"/></defs><g transform="translate(2 2)"><use href="#credit-z" transform="translate(.55 1)" fill="#85591f"/><use href="#credit-z" fill="url(#credit-gold)"/><path d="M4.8 5.7h16M3 16.8l12.9-7.5" fill="none" stroke="#ffedab" stroke-width=".6"/></g></svg><span><small>Créditos</small><b>—</b></span></div>
+        <div data-metric="credits"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffcf59" d="M8 1h2v4h3V1h2v4h7v3L9 16h11v4h-5v3h-2v-3h-3v3H8v-3H2v-4l13-7H4V5h4z"/></svg><span><small>Créditos</small><b>—</b></span></div>
       </div>
     </header>
     <section id="galaxia" aria-labelledby="galaxia-titulo">
@@ -237,6 +238,22 @@
   <h2 id="reset-title">Resetar desafio?</h2>
   <p id="reset-description"></p>
   <div><button type="button" id="reset-cancel" autofocus>Cancelar</button><button type="button" id="reset-accept">Resetar desafio</button></div>
+</dialog>
+<dialog id="student-stats" aria-labelledby="stats-title">
+  <div class="stats-page">
+    <form method="dialog"><button class="outline" autofocus>← Voltar ao mapa</button></form>
+    <h2 id="stats-title">Minhas conquistas</h2>
+    <p data-stats-name></p>
+    <dl class="stats-grid">
+      <div class="stats-points"><dt>Pontos conquistados</dt><dd data-stat="points"></dd></div>
+      <div><dt>Posição na turma</dt><dd data-stat="position"></dd></div>
+      <div><dt>Brasão atual</dt><dd data-stat="badge"></dd></div>
+      <div><dt>Planetas concluídos</dt><dd data-stat="completed"></dd></div>
+      <div><dt>Missões perfeitas na primeira tentativa</dt><dd data-stat="perfect"></dd></div>
+    </dl>
+    <h3>Minha jornada pelos planetas</h3>
+    <ul data-stats-planets></ul>
+  </div>
 </dialog>
 </body>
 </html>

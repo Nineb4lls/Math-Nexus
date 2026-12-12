@@ -36,6 +36,41 @@ function mountRanking(client) {
   if (isStudent) name.textContent = 'Estudante';
   else name.textContent = 'Classificação por turma';
 
+  const stats = document.querySelector('#student-stats');
+  let ownStanding;
+  function renderStats() {
+    const planets = Object.entries(client.journey?.planets || {});
+    const labels = {soma:'Números', subtracao:'Subtração', multiplicacao:'Multiplicação', divisao:'Divisão', nucleo:'Desafio final'};
+    const position = ownStanding?.position;
+    const values = {
+      points:ownStanding ? format.format(ownStanding.points) : '—',
+      position:position ? position+'º lugar' : ownStanding ? 'Sem posição' : '—',
+      badge:medals[position-1] || (ownStanding ? 'Ainda sem brasão' : '—'),
+      completed:planets.filter(([,p])=>p.completed).length+' de '+planets.length,
+      perfect:planets.filter(([,p])=>p.completed && p.attempt?.number===1 && p.attempt.result?.correct===15).length
+    };
+    stats.querySelector('[data-stats-name]').textContent = ownStanding?.name || 'Estudante';
+    for(const field of stats.querySelectorAll('[data-stat]')) field.textContent=values[field.dataset.stat];
+    const rows=planets.map(([id,p])=>{
+      const row=document.createElement('li'), title=document.createElement('span'), progress=document.createElement('span');
+      title.textContent=labels[id] || p.attempt?.title || id;
+      progress.textContent=p.completed?'Concluído':p.attempt?.result?'Tentar novamente':p.attempt?'Em andamento':'Ainda não iniciado';
+      row.append(title,progress);
+      return row;
+    });
+    stats.querySelector('[data-stats-planets]').replaceChildren(...rows);
+  }
+  if(isStudent){
+    for(const trigger of document.querySelectorAll('.stats-trigger')){
+      trigger.hidden=false;
+      trigger.addEventListener('click',()=>{
+        renderStats();
+        stats.showModal();
+      });
+    }
+    stats.addEventListener('keydown',event=>event.stopPropagation());
+  }
+
   function update(data) {
     if (data.classes) {
       selected = data.selected || '';
@@ -46,6 +81,8 @@ function mountRanking(client) {
     if (!data.rows) return;
     const mine = data.rows.find(row => row.mine);
     if (isStudent) {
+      ownStanding=mine;
+      if(stats.open) renderStats();
       showMetrics([mine ? format.format(mine.points) : '—',mine?.position ? mine.position+'º' : '—',Number.isSafeInteger(mine?.credits) ? format.format(mine.credits) : '—']);
 
       name.textContent = mine?.name || 'Estudante';
@@ -99,6 +136,8 @@ function mountRanking(client) {
       });
       if (!response.ok) {
         if ([401,403].includes(response.status)) {
+          ownStanding=undefined;
+          if(stats.open) stats.close();
           showMetrics(['—','—','—']); 
           body.replaceChildren(); personal.textContent=''; select.replaceChildren();selected='';
           if(isStudent)name.textContent='Estudante';
