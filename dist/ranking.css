@@ -1,20 +1,60 @@
-#ranking {
-  position: absolute; top: 100%; left: 0; z-index: 4; pointer-events: auto;
-  width: min(280px, 85vw); box-sizing: border-box; padding: 10px 14px;
-  color: #f4f5ff; background: rgba(10,15,27,.94); border: 1px solid #596078;
-  border-radius: 14px; font-size: .9rem; text-align: left;
+#ranking, #rank-hud {
+  color:#f2f1ff; border:1px solid #9289c74f;
+  background:linear-gradient(130deg,#1b1932f5,#0c1324f5 78%);
+  box-shadow:0 6px 24px #0007,inset 0 1px #ffffff0b;
+  font-variant-numeric:tabular-nums;
 }
-#ranking[hidden], #universo:not([data-view="map"]):not([data-view="galaxy"]) #ranking,
-#ranking [hidden] { display: none; }
-#ranking [data-personal] {display:block; color:#ded8ff; font-variant-numeric:tabular-nums}
-#ranking summary {cursor:pointer; padding:5px 0; color:#d6caff}
-#ranking select {width:100%; background:#192033; color:white; padding:6px; border-radius:6px}
-#ranking table {width:100%; border-collapse:collapse}
-#ranking td {padding:5px 2px; border-top:1px solid #3a4154}
-#ranking td:first-child {width:2em}
-#ranking td:nth-child(3) {text-align:right; white-space:nowrap}
-#ranking td:last-child {width:1.6em;text-align:center}
-#ranking tr.mine {background:#302a51}
-#ranking [data-status]:empty {display:none}
-.ranking-scroll {max-height:min(35vh,260px);overflow:auto;overscroll-behavior:contain}
-@media(max-width:640px){#ranking{width:min(230px,80vw);padding:6px 10px;font-size:.8rem}}
+#ranking {
+  position:absolute;top:100%;left:0;z-index:4;pointer-events:auto;
+  width:min(264px,85vw);box-sizing:border-box;padding:12px 14px 4px;
+  border-radius:16px;text-align:left;font-size:.9rem;
+}
+.rank-identity {display:flex;align-items:center;gap:10px}
+.rank-avatar {display:grid;place-items:center;width:32px;height:32px;flex:none;
+  border-radius:50%;background:radial-gradient(at 30% 20%,#7772a7,#302b52 70%);
+  color:#fff;border:1px solid #bbb0ef80;font-weight:750}
+#ranking [data-name]{overflow-wrap:anywhere;line-height:1.15}
+#ranking [data-personal]{display:block;color:#c9c6df;font-size:.82rem;margin:4px 0 8px}
+#ranking summary{display:flex;justify-content:space-between;align-items:center;min-height:34px;
+  color:#e5dfff;border-top:1px solid #87819c48;cursor:pointer;font-weight:600}
+#ranking summary::-webkit-details-marker{display:none}
+#ranking summary span{font-size:1.15rem}
+#ranking details[open] summary span{transform:rotate(180deg)}
+#ranking label {display:block;font-size:.78rem;color:#c9c6df;margin:6px 0}
+#ranking select{width:100%;margin-top:3px;padding:7px;color:white;background:#212338;border:1px solid #77728e;border-radius:8px}
+#ranking table{width:100%;border-collapse:collapse;font-size:.84rem}
+#ranking td{padding:7px 3px;border-top:1px solid #8885a231}
+#ranking td:first-child{color:#c5bddc}
+#ranking td:nth-child(2){overflow-wrap:anywhere}
+#ranking td:nth-child(3){text-align:right;white-space:nowrap;font-weight:650}
+#ranking td:last-child{width:20px;text-align:center}
+#ranking tr.mine{background:#9380d126}
+#ranking [data-status]:empty{display:none}
+.ranking-scroll{max-height:min(32vh,260px);overflow:auto;overscroll-behavior:contain}
+#rank-hud{grid-area:1/1/2/-1;align-self:center;justify-self:center;display:flex;align-items:center;
+  border-radius:16px;padding:6px 4px;pointer-events:none;line-height:1.1}
+#rank-hud [data-metric]{display:flex;align-items:center;gap:8px;padding:3px 13px}
+#rank-hud [data-metric]+[data-metric]{border-left:1px solid #aba0c53d}
+#rank-hud svg{width:23px;height:23px;color:#f7c969;flex:none}
+#rank-hud [data-metric="position"] svg{color:#91daee}
+#rank-hud [data-metric="badge"] svg{color:#bda7fc}
+#rank-hud[data-podium="Ouro"] [data-metric="badge"] svg{color:#ffcf59}
+#rank-hud[data-podium="Prata"] [data-metric="badge"] svg{color:#c7d6e8}
+#rank-hud[data-podium="Bronze"] [data-metric="badge"] svg{color:#d69a6a}
+#rank-hud small,#rank-hud b{display:block}
+#rank-hud small{font-size:.7rem;color:#cac9db;margin-bottom:2px}
+#rank-hud b{font-size:1rem;color:#fff}
+#universo header #mapa-title{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#rank-hud[hidden],#universo:not([data-view="map"]) #rank-hud,
+#ranking[hidden],#universo:not([data-view="map"]):not([data-view="galaxy"]) #ranking,#ranking [hidden]{display:none}
+@media(max-width:920px){
+  #rank-hud{grid-row:2}
+}
+@media(max-width:640px),(max-height:520px){
+  #ranking{width:min(210px,85vw);padding:6px 10px 2px;font-size:.8rem}
+  #rank-hud{padding:4px 2px}
+  #rank-hud [data-metric]{padding:2px 8px;gap:5px}
+  #rank-hud svg{width:18px;height:18px}
+  #rank-hud b{font-size:.88rem}
+  .rank-avatar{width:23px;height:23px}
+}

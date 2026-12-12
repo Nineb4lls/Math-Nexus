@@ -5,6 +5,17 @@ function mountRanking(client) {
   const status = panel.querySelector('[data-status]'), select = panel.querySelector('select');
   const body = panel.querySelector('tbody'), isStudent = client.session.student.role === 'student';
   let selected = '', controller, timer;
+  const hud = document.querySelector('#rank-hud');
+  const meters = [...hud.querySelectorAll('[data-metric]')];
+  const format = new Intl.NumberFormat('pt-BR');
+  const medals = ['Ouro','Prata','Bronze'];
+  function showMetrics(values) {
+    meters.forEach((meter,i) => { meter.querySelector('b').textContent = values[i]; });
+  }
+  if (!isStudent) ['Pontos da turma','Classificados','Estudantes'].forEach((label,i) => {
+    meters[i].querySelector('small').textContent = label;
+  });
+  hud.hidden = false;
   panel.hidden = false;
   if (isStudent) name.textContent = 'Estudante';
   else name.textContent = 'Classificação por turma';
@@ -18,11 +29,21 @@ function mountRanking(client) {
     }
     if (!data.rows) return;
     const mine = data.rows.find(row => row.mine);
+    if (isStudent) {
+      showMetrics([mine ? format.format(mine.points) : '—',mine?.position ? mine.position+'º' : '—',medals[mine?.position-1] || '—']);
+      hud.dataset.podium = medals[mine?.position-1] || '';
+      name.textContent = mine?.name || 'Estudante';
+      panel.querySelector('.rank-avatar').textContent = mine?.name.trim().charAt(0).toLocaleUpperCase('pt-BR') || '✦';
+      personal.textContent = '';
+    } else {
+      showMetrics([format.format(data.rows.reduce((sum,row)=>sum+row.points,0)),format.format(data.rows.filter(row=>row.position).length),format.format(data.rows.length)]);
+      personal.textContent = select.selectedOptions[0]?.textContent || '';
+    }
     if (mine) {
       name.textContent = mine.name;
       personal.textContent = mine.points + ' pontos · ' + (mine.position ? mine.position+'º lugar' : 'Sem posição');
     }
-    const medals = ['Ouro','Prata','Bronze'], colors = ['#ffcf59','#c7d6e8','#d69a6a'];
+    const colors = ['#ffcf59','#c7d6e8','#d69a6a'];
     const fragment = document.createDocumentFragment();
     for (const row of data.rows) {
       const tr = document.createElement('tr');
@@ -62,6 +83,7 @@ function mountRanking(client) {
       });
       if (!response.ok) {
         if ([401,403].includes(response.status)) {
+          showMetrics(['—','—','—']); hud.dataset.podium='';panel.querySelector('.rank-avatar').textContent='✦';
           body.replaceChildren(); personal.textContent=''; select.replaceChildren();selected='';
           if(isStudent)name.textContent='Estudante';
         }
@@ -84,7 +106,7 @@ function mountRanking(client) {
       if(!current.signal.aborted && !document.hidden) timer=setTimeout(connect,retry);
     }
   }
-  select.addEventListener('change',()=>{selected=select.value;body.replaceChildren();status.textContent='Carregando turma…';connect();});
+  select.addEventListener('change',()=>{selected=select.value;showMetrics(['—','—','—']);personal.textContent=select.selectedOptions[0]?.textContent||'';body.replaceChildren();status.textContent='Carregando turma…';connect();});
   document.addEventListener('visibilitychange',connect);
   window.addEventListener('pagehide',()=>{clearTimeout(timer);controller?.abort();});
   window.addEventListener('pageshow',e=>{if(e.persisted)connect();});
