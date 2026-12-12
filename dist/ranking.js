@@ -15,6 +15,12 @@ function mountRanking(client) {
   if (!isStudent) ['Pontos da turma','Classificados','Estudantes'].forEach((label,i) => {
     meters[i].querySelector('small').textContent = label;
   });
+  if (!isStudent) {
+    const group = document.createElementNS('http://www.w3.org/2000/svg','path');
+    group.setAttribute('d','M16 21v-2a5 5 0 0 0-10 0v2m5-9a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7 2a4 4 0 0 1 3 4v3');
+    meters[2].querySelector('svg').replaceChildren(group);
+  }
+  hud.dataset.viewer = isStudent ? 'student' : 'staff';
   hud.hidden = false;
   panel.hidden = false;
   if (isStudent) name.textContent = 'Estudante';
@@ -30,10 +36,10 @@ function mountRanking(client) {
     if (!data.rows) return;
     const mine = data.rows.find(row => row.mine);
     if (isStudent) {
-      showMetrics([mine ? format.format(mine.points) : '—',mine?.position ? mine.position+'º' : '—',medals[mine?.position-1] || '—']);
-      hud.dataset.podium = medals[mine?.position-1] || '';
+      showMetrics([mine ? format.format(mine.points) : '—',mine?.position ? mine.position+'º' : '—',Number.isSafeInteger(mine?.credits) ? format.format(mine.credits) : '—']);
+
       name.textContent = mine?.name || 'Estudante';
-      panel.querySelector('.rank-avatar').textContent = mine?.name.trim().charAt(0).toLocaleUpperCase('pt-BR') || '✦';
+
       personal.textContent = '';
     } else {
       showMetrics([format.format(data.rows.reduce((sum,row)=>sum+row.points,0)),format.format(data.rows.filter(row=>row.position).length),format.format(data.rows.length)]);
@@ -83,7 +89,7 @@ function mountRanking(client) {
       });
       if (!response.ok) {
         if ([401,403].includes(response.status)) {
-          showMetrics(['—','—','—']); hud.dataset.podium='';panel.querySelector('.rank-avatar').textContent='✦';
+          showMetrics(['—','—','—']); 
           body.replaceChildren(); personal.textContent=''; select.replaceChildren();selected='';
           if(isStudent)name.textContent='Estudante';
         }
