@@ -97,10 +97,20 @@
 
 #ranking[data-viewer="student"] .rank-avatar{display:none}
 .rank-profile{position:relative}
+#ranking[data-viewer="student"] .rank-profile{
+  width:fit-content;
+  max-width:100%;
+  margin-bottom:14px;
+}
+#ranking[data-viewer="student"] [data-personal]{margin-bottom:0}
 .stats-trigger:not([hidden]){position:absolute;inset:-3px;z-index:1;width:auto;height:auto;display:block;pointer-events:auto;cursor:pointer;border:1px solid transparent;border-radius:12px;background:transparent;padding:0}
+.rank-profile .stats-trigger:not([hidden]){
+  inset:-8px -12px;
+  max-width:calc(var(--profile-text-width, 100%) + 24px);
+}
 .stats-trigger:focus-visible{outline:2px solid #b99aeb;outline-offset:2px}
 @media(prefers-reduced-motion:no-preference){.rank-profile .stats-trigger:not([hidden]){animation:stats-pulse 3.5s ease-in-out infinite}
-@keyframes stats-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 8px 1px #bca4e64f;border-color:#bca4e65c}}}
+@keyframes stats-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 6px #bca4e64f;border-color:#bca4e65c}}}
 #student-stats{box-sizing:border-box;width:min(760px,95vw);max-height:92dvh;margin:auto;padding:0;border:1px solid #6a6081;border-radius:20px;background:linear-gradient(140deg,#181627,#0b1220);color:#f5f3fa;overflow:auto}
 #student-stats::backdrop{background:#050813c9;backdrop-filter:blur(4px)}
 .stats-page{padding:clamp(18px,4vw,34px)}

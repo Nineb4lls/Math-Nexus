@@ -61,6 +61,20 @@ function mountRanking(client) {
     stats.querySelector('[data-stats-planets]').replaceChildren(...rows);
   }
   if(isStudent){
+    const profile = panel.querySelector('.rank-profile');
+    // Measure the longest rendered line, including names that wrap on small screens.
+    function fitPulse() {
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const nameWidth = range.getBoundingClientRect().width;
+      range.selectNodeContents(personal);
+      const width = Math.max(nameWidth, range.getBoundingClientRect().width);
+      if (width) profile.style.setProperty('--profile-text-width', Math.ceil(width) + 'px');
+    }
+    new ResizeObserver(fitPulse).observe(profile);
+    new MutationObserver(fitPulse).observe(profile, {childList:true, subtree:true});
+    document.fonts.ready.then(fitPulse);
+
     for(const trigger of document.querySelectorAll('.stats-trigger')){
       trigger.hidden=false;
       trigger.addEventListener('click',()=>{
