@@ -29,8 +29,8 @@ const ACTIVITY_CONTENT={
 // Keep a number's thousands together when a sentence wraps on a narrow screen.
 const activityText=value=>String(value).replace(/(\d) (?=\d{3}\b)/g,"$1\u00a0");
 class ActivityPresentation{
-  show(world,step){
-    const content=ACTIVITY_CONTENT[world.id],art=content.items[step],q=world.perguntas[step];
+  show(world,step,practice=null){
+    const content=ACTIVITY_CONTENT[world.id],art=practice?{unit:'',kind:practice.art?'numeracy':'remote',lesson:practice.art,questionId:practice.id,story:practice.story||'',prompt:practice.prompt,alt:practice.art?.alt||''}:content.items[step],q=world.perguntas[step];
     document.getElementById("activity-title").textContent=activityText(content.title);
     document.getElementById("activity-breadcrumb").textContent="· Etapa 1 · "+world.nome;
     const divider=q[0].lastIndexOf(". ");
@@ -43,7 +43,7 @@ class ActivityPresentation{
     track.setAttribute("aria-valuenow",String(step+1));
     track.setAttribute("aria-valuetext","Questão "+(step+1)+" de "+world.perguntas.length);
     track.firstElementChild.style.width=((step+1)/world.perguntas.length*100)+"%";
-    document.getElementById("quiz-progress").textContent="Questão "+(step+1)+" de "+world.perguntas.length;
+    document.getElementById("quiz-progress").textContent=(practice?"Reforço da questão ":"Questão ")+(step+1)+" de "+world.perguntas.length;
     const figure=document.getElementById("activity-figure");
     figure.hidden=art.kind==="remote";
     if(art.kind!=="remote"){

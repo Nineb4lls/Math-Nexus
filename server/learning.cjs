@@ -5,7 +5,7 @@ class ApiError extends Error {constructor(status,message){super(message);this.st
 function requireValue(condition,status,message){if(!condition)throw new ApiError(status,message);}
 const key=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
 function validateBank(bank){
-  requireValue(bank?.published===true&&key(bank.version)&&Array.isArray(bank.questions)&&bank.questions.length===150,503,'Banco de questões ainda não disponível.');
+  requireValue(bank?.published===true&&key(bank.version)&&Array.isArray(bank.questions)&&[150,300].includes(bank.questions.length),503,'Banco de questões ainda não disponível.');
   const ids=new Set();
   const groups=Array.from({length:15},()=>[]);
   for(const q of bank.questions){
@@ -15,7 +15,7 @@ function validateBank(bank){
     requireValue(new Set(choices).size===choices.length&&q.choices.every(c=>key(c.id)&&typeof c.text==='string'&&c.text.length<=1000)&&choices.includes(q.answerId),503,'Alternativas inválidas.');
     ids.add(q.id);groups[q.position-1].push(q);
   }
-  requireValue(groups.every(g=>g.length===10),503,'Cada posição precisa de dez variantes.');
+  requireValue(groups.every(g=>g.length===bank.questions.length/15),503,'Quantidade de variantes inconsistente.');
   return groups;
 }
 function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}={},now=Date.now(),pick=randomInt,role=null){
@@ -25,7 +25,10 @@ function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}=
   requireValue(role==='admin'||PLANETS.slice(0,index).every(id=>record.planets[id]?.completed===true),403,'Conclua o planeta anterior.');
   const planet=record.planets[planetId]||{completed:false,attempts:{},currentId:null};
   const current=planet.attempts?.[planet.currentId];
-  if(current&&!retry)return record;
+  if(current&&!retry){
+    if(!current.result&&!current.practicePool)attachPractice(current,bank,planetId,pick);
+    return record;
+  }
   if(retry){
     requireValue(key(previousAttemptId),400,'Tentativa anterior inválida.');
     if(current?.previousId===previousAttemptId)return record;
@@ -34,8 +37,18 @@ function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}=
   const groups=validateBank(bank);
   const questions=groups.map((g,i)=>{const pool=g.filter(q=>q.id!==current?.questions[i]?.id);return structuredClone(pool[pick(pool.length)]);});
   const attempt={id:randomUUID(),number:(current?.number||0)+1,previousId:current?.id||null,bankVersion:bank.version,title:bank.title||planetId,questions,responses:[],result:null,startedAt:now};
+  attachPractice(attempt,bank,planetId,pick,groups);
   planet.attempts??={};planet.attempts[attempt.id]=attempt;planet.currentId=attempt.id;record.planets[planetId]=planet;
   return record;
+}
+function attachPractice(attempt,bank,planetId,pick,groups){
+  if(bank.questions.length!==300&&!(planetId!=='soma'&&bank.version==='base-v1'))return;
+  groups??=validateBank(bank);
+  attempt.practicePool=groups.map((group,i)=>{
+    const others=group.filter(q=>q.id!==attempt.questions[i].id);
+    return structuredClone(others[pick(others.length)]);
+  });
+  if(attempt.responses?.at(-1)?.correct===false)attempt.pendingPractice=true;
 }
 function submitAnswer(record,body,now=Date.now()){
   const {planetId,attemptId,questionId,choiceId,activeMs,requestId}=body;
@@ -43,20 +56,44 @@ function submitAnswer(record,body,now=Date.now()){
   requireValue(requestId===attemptId+':'+questionId,400,'Identificador inválido.');
   const planet=record?.planets?.[planetId],attempt=planet?.attempts?.[attemptId];
   requireValue(attempt&&planet.currentId===attemptId,409,'A tentativa mudou. Reabra o desafio.');
-  const responses=attempt.responses||[],existing=responses.find(r=>r.questionId===questionId);
+  const responses=attempt.responses||[], practice=attempt.practiceResponses||[];
+  const existing=[...responses,...practice].find(r=>r.questionId===questionId);
   if(existing){requireValue(existing.choiceId===choiceId,409,'A resposta já foi registrada.');return record;}
-  const q=attempt.questions[responses.length];
+  requireValue(!attempt.videoDue,409,'Assista à videoaula antes de continuar.');
+  const isPractice=Boolean(attempt.pendingPractice);
+  const q=isPractice?attempt.practicePool[responses.length-1]:attempt.questions[responses.length];
   requireValue(!attempt.result&&q?.id===questionId&&q.choices.some(c=>c.id===choiceId),409,'Responda à questão atual.');
-  responses.push({questionId,choiceId,correct:choiceId===q.answerId,activeMs,answeredAt:now});attempt.responses=responses;
-  if(responses.length===15){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:responses.reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
+  const response={questionId,choiceId,correct:choiceId===q.answerId,activeMs,answeredAt:now};
+  if(isPractice){
+    response.parentQuestionId=attempt.questions[responses.length-1].id;
+    practice.push(response);attempt.practiceResponses=practice;delete attempt.pendingPractice;
+  }else{
+    responses.push(response);attempt.responses=responses;
+    if(attempt.practicePool&&!response.correct)attempt.pendingPractice=true;
+  }
+  if(responses.length===15&&!attempt.pendingPractice){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:[...responses,...practice].reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
+  if(planetId==='soma'&&!attempt.result){
+    const previous=responses.slice(0,-1);
+    let trailing=0;
+    if(attempt.wrongStreak==null)for(let i=previous.length-1;i>=0&&!previous[i].correct;i--)trailing++;
+    attempt.wrongStreak=response.correct?0:(attempt.wrongStreak??trailing)+1;
+    if(attempt.wrongStreak>=3){
+      attempt.videoDue=responses.length+practice.length;attempt.videoDueAt=now;
+    }
+  }
   return record;
+}
+function publicQuestion(q){
+  return {id:q.id,version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text}))};
 }
 function publicJourney(record){
   return {outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
       id:a.id,number:a.number,title:a.title,videoDue:a.videoDue||0,
-      questions:a.questions.map(q=>({id:q.id,version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:typeof q.story==='string'?q.story:'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text}))})),
+      practice:a.pendingPractice?publicQuestion(a.practicePool[a.responses.length-1]):null,
+      lastPractice:(a.practiceResponses||[]).at(-1)||null,
+      questions:a.questions.map(publicQuestion),
       responses:(a.responses||[]).map((r,i)=>({questionId:r.questionId,choiceId:r.choiceId,correct:r.correct,...(r.correct&&typeof a.questions[i].explanation==='string'?{explanation:a.questions[i].explanation}:{})})),
       result:a.result||null
     }:null}];

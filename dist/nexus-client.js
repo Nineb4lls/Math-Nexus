@@ -85,9 +85,9 @@ function applyNexusJourney(journey,worlds,content) {
         return {choiceIndex,correct:r.correct};
       });
       answered=responses.length;
-      if(answered===15&&(!attempt.result||attempt.result.correct!==correct||attempt.result.passed!==(correct>=11)))throw new Error('Resultado indisponível.');
+      if(answered===15&&!attempt.practice&&(!attempt.result||attempt.result.correct!==correct||attempt.result.passed!==(correct>=11)))throw new Error('Resultado indisponível.');
     }
-    const result={total:15,answered,correct,required:11,percent:correct/15*100,finished:answered===15,passed:answered===15&&attempt.result.passed};
+    const result={total:15,answered,correct,required:11,percent:correct/15*100,finished:Boolean(attempt?.result),passed:Boolean(attempt?.result?.passed)};
     updates.push({world,attempt,questions,result});
     state.solved.push(answered);state.completed.push(entry.completed);state.responses.push(responses);state.attempts.push(attempt?.number||0);
   }

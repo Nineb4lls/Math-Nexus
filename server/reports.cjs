@@ -35,13 +35,16 @@ function history(record,end){
     const responses=new Map((a.responses||[]).filter(r=>r.answeredAt<=end).map(r=>[r.questionId,r]));
     const items=a.questions.map(q=>{
       const r=responses.get(q.id),text=id=>q.choices.find(c=>c.id===id)?.text??null;
-      return {position:q.position,questionId:q.id,difficulty:q.difficulty,difficultyLabel:labels[q.difficulty],skillLabel:null,prompt:q.prompt,story:q.story||null,art:q.art||null,explanation:q.explanation||null,choices:q.choices,correctAnswerId:q.answerId,chosenChoiceId:r?.choiceId??null,chosenChoiceText:text(r?.choiceId),correctChoiceText:text(q.answerId),isAnswered:!!r,isCorrect:r?.correct??null,answeredAt:r?.answeredAt??null,activeMs:r?.activeMs??null};
+      const follow=(a.practiceResponses||[]).find(x=>x.parentQuestionId===q.id&&x.answeredAt<=end);
+      const extra=r&&!r.correct&&a.practicePool?.[q.position-1];
+      const reinforcement=extra?{questionId:extra.id,parentQuestionId:q.id,prompt:extra.prompt,art:extra.art||null,choices:extra.choices,correctAnswerId:extra.answerId,chosenChoiceId:follow?.choiceId??null,isCorrect:follow?.correct??null,answeredAt:follow?.answeredAt??null,activeMs:follow?.activeMs??null}:null;
+      return {reinforcement,position:q.position,questionId:q.id,difficulty:q.difficulty,difficultyLabel:labels[q.difficulty],skillLabel:null,prompt:q.prompt,story:q.story||null,art:q.art||null,explanation:q.explanation||null,choices:q.choices,correctAnswerId:q.answerId,chosenChoiceId:r?.choiceId??null,chosenChoiceText:text(r?.choiceId),correctChoiceText:text(q.answerId),isAnswered:!!r,isCorrect:r?.correct??null,answeredAt:r?.answeredAt??null,activeMs:r?.activeMs??null};
     });
     const times=items.filter(i=>i.activeMs!==null);
     return {attemptId:a.id,planetId,planetLabel:names[index],number:a.number,bankVersion:a.bankVersion??null,startedAt:a.startedAt,finishedAt:done?a.finishedAt:null,status:done?(done.passed?'Completo':'Incompleto'):'Em andamento',correct:items.filter(i=>i.isCorrect).length,total:items.length,answeredCount:responses.size,percent:done?Math.round(done.percent):null,activeMs:done?.activeMs??(times.length?times.reduce((s,i)=>s+i.activeMs,0):null),difficultyBreakdown:difficulty(items),skillBreakdown:[],items};
   })).sort((a,b)=>a.startedAt-b.startedAt||a.number-b.number);
 }
-function activity(a){return Math.max(a.startedAt,a.finishedAt||0,...a.items.map(i=>i.answeredAt||0));}
+function activity(a){return Math.max(a.startedAt,a.finishedAt||0,...a.items.map(i=>Math.max(i.answeredAt||0,i.reinforcement?.answeredAt||0)));}
 function summary(id,list){
   const a=list.filter(x=>x.planetId===id),done=a.filter(x=>x.finishedAt),last=done.at(-1),current=a.at(-1);
   return {planetId:id,planetLabel:names[PLANETS.indexOf(id)],status:current?.status||'Pendente',attemptsCount:a.length,completedAttemptsCount:done.length,bestPercent:done.length?Math.max(...done.map(x=>x.percent)):null,lastCompletedPercent:last?.percent??null,lastCompletedCorrect:last?.correct??null,lastCompletedTotal:last?.total??null,inProgressAnsweredCount:current?.status==='Em andamento'?current.answeredCount:null,lastActivityAt:current?activity(current):null};

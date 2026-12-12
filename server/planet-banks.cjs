@@ -89,6 +89,7 @@ function numeracyArt(position,prompt){
 }
 
 function builtInBank(planet){
+  if(planet==='soma')return require('./numeros-300.json');
   if(!Object.hasOwn(titles,planet))return null;
   const questions=Array.from({length:150},(_,i)=>{
     const position=Math.floor(i/10)+1,v=i%10;

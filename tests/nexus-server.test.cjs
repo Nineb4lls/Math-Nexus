@@ -11,7 +11,7 @@ test('150 variants produce 5 easy, 5 medium and 5 hard with stable resume',()=>{
 });
 test('failed retry keeps history, changes every variant, and is idempotent',()=>{
   let record=startAttempt(null,'soma',bank());const previous=record.planets.soma.currentId;
-  for(let i=0;i<15;i++)record=submitAnswer(record,answer(record,i,i<10));
+  for(let i=0;i<15;i++)record=submitAnswer(record,answer(record,i,i%3!==0));
   const first=structuredClone(record.planets.soma.attempts[previous]);
   record=startAttempt(record,'soma',bank(),{retry:true,previousAttemptId:previous});
   const second=record.planets.soma.attempts[record.planets.soma.currentId];
@@ -23,7 +23,7 @@ test('11/15 unlocks next planet; 10/15 does not; answers cannot be changed',()=>
     let record=startAttempt(null,'soma',bank());const first=answer(record,0);
     record=submitAnswer(record,first);assert.deepEqual(submitAnswer(structuredClone(record),first),record);
     assert.throws(()=>submitAnswer(record,{...first,choiceId:'no'}));
-    for(let i=1;i<15;i++)record=submitAnswer(record,answer(record,i,i<correct));
+    for(let i=1;i<15;i++)record=submitAnswer(record,answer(record,i,i%3!==1||i>=(15-correct)*3));
     assert.equal(record.planets.soma.completed,correct>=11);
     if(correct===10)assert.throws(()=>startAttempt(record,'subtracao',bank()));else assert.ok(startAttempt(record,'subtracao',bank()).planets.subtracao);
   }
@@ -110,11 +110,11 @@ test('ship and lesson survive reopening and stay isolated across user switches w
   assert.equal(again.planets.soma.attempt.responses[0].questionId,q.id);
 });
 
-test('every bundled planet supplies ten playable variants at each of fifteen positions',()=>{
+test('every bundled planet supplies its published number of playable variants at each of fifteen positions',()=>{
   const {builtInBank}=require('../server/planet-banks.cjs');
   for(const planet of require('../server/learning.cjs').PLANETS){
     for(const group of validateBank(builtInBank(planet))){
-      assert.equal(new Set(group.map(q=>q.prompt)).size,10);
+      assert.equal(new Set(group.map(q=>q.id)).size,planet==='soma'?20:10);
       for(const q of group)assert.equal(new Set(q.choices.map(c=>c.text)).size,4);
     }
   }
@@ -163,4 +163,60 @@ test('apenas o administrador pode começar fora de ordem e apagar o próprio pla
   const next=await s.request('/attempts',start,headers);
   assert.notEqual(next.body.planets.nucleo.attempt.id,attemptId);
   assert.equal((await s.request('/reset-challenge',{planetId,attemptId},headers)).statusCode,409);
+});
+
+test('cada erro gera um único reforço da mesma posição, até a última questão',()=>{
+  const bank=require('../server/numeros-300.json');
+  const record=startAttempt(null,'soma',bank);
+  const attempt=record.planets.soma.attempts[record.planets.soma.currentId];
+  function send(q,right){
+    const choice=right?q.answerId:q.choices.find(c=>c.id!==q.answerId).id;
+    const body={planetId:'soma',attemptId:attempt.id,questionId:q.id,choiceId:choice,requestId:attempt.id+':'+q.id,activeMs:100};
+    submitAnswer(record,body);submitAnswer(record,body);
+  }
+  for(const [index,q] of attempt.questions.entries()){
+    send(q,false);
+    const state=publicJourney(record).planets.soma.attempt,extra=attempt.practicePool[index];
+    assert.equal(state.practice.position,q.position);assert.notEqual(extra.id,q.id);
+    assert.equal(state.practice.answerId,undefined);assert.equal(attempt.result,null);
+    if(index<14)assert.throws(()=>send(attempt.questions[index+1],true),{status:409});
+    send(extra,true);assert.equal(publicJourney(record).planets.soma.attempt.practice,null);
+  }
+  assert.equal(attempt.practiceResponses.length,15);assert.equal(attempt.responses.length,15);
+  assert.equal(attempt.result.correct,0);assert.equal(attempt.result.passed,false);
+  assert.equal(attempt.result.activeMs,3000);
+});
+test('erro no reforço entra na sequência do vídeo e não cria outro reforço',()=>{
+  const rec=startAttempt(null,'soma',require('../server/numeros-300.json'));
+  const a=rec.planets.soma.attempts[rec.planets.soma.currentId];
+  const wrong=q=>submitAnswer(rec,{planetId:'soma',attemptId:a.id,questionId:q.id,choiceId:q.choices.find(c=>c.id!==q.answerId).id,requestId:a.id+':'+q.id,activeMs:99});
+  wrong(a.questions[0]);wrong(a.practicePool[0]);assert.ok(!a.pendingPractice);
+  wrong(a.questions[1]);assert.equal(a.videoDue,3);assert.ok(a.pendingPractice);
+  assert.throws(()=>wrong(a.practicePool[1]),{status:409});
+});
+test('ADM retoma a questão 2 errada, faz o reforço na posição 2 e segue para a 3',async()=>{
+  const s=setup();s.users.alice.role='admin';
+  const login=await s.login('alice'),headers={cookie:login.cookie,'x-math-csrf':login.csrf};
+  const planetId='soma';
+  const open=()=>s.request('/attempts',{planetId,retry:false},headers);
+  let attempt=(await open()).body.planets.soma.attempt;
+  const bank=require('../server/numeros-300.json'),get=id=>bank.questions.find(q=>q.id===id);
+  async function answerItem(q,right){
+    const choiceId=right?get(q.id).answerId:q.choices.find(c=>c.id!==get(q.id).answerId).id;
+    const reply=await s.request('/answers',{planetId,attemptId:attempt.id,questionId:q.id,choiceId,requestId:attempt.id+':'+q.id,activeMs:123},headers);
+    assert.equal(reply.statusCode,200);return reply.body.planets.soma.attempt;
+  }
+  await answerItem(attempt.questions[0],true);
+  attempt=await answerItem(attempt.questions[1],false);
+  assert.equal(attempt.practice.position,2);
+  assert.notEqual(attempt.practice.id,attempt.questions[1].id);
+  // A pre-update attempt keeps its original questions and answers on reopening.
+  const stored=s.data.get('students/alice').planets.soma.attempts[attempt.id];
+  delete stored.practicePool;delete stored.pendingPractice;
+  attempt=(await open()).body.planets.soma.attempt;
+  assert.equal(attempt.practice.position,2);
+  attempt=await answerItem(attempt.practice,false);
+  assert.equal(attempt.practice,null);assert.equal(attempt.responses.length,2);
+  attempt=await answerItem(attempt.questions[2],true);
+  assert.equal(attempt.responses.length,3);
 });

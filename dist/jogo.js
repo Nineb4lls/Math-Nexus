@@ -52,7 +52,7 @@ function firstIncomplete(){
   return at===-1?total-1:at;
 }
 const complete=i=>completed[i]===true;
-const finished=i=>i<total&&solved[i]>=WORLDS[i].perguntas.length;
+const finished=i=>i<total&&(WORLDS[i].serverManaged?WORLDS[i].serverResult.finished:solved[i]>=WORLDS[i].perguntas.length);
 const allComplete=()=>completed.every(Boolean);
 let lastPlanet=null;
 try{if(!nexus)lastPlanet=localStorage.getItem(visitKey);}catch{progressIssue();}
@@ -450,14 +450,16 @@ function question(){
   if(due||(!quiz.review&&WORLDS[quiz.world].id==="soma"&&quiz.step===0&&quiz.videoOffered!==quiz.attempt)){
     presentVideo(due);return;
   }
+  quiz.practice=!quiz.review&&nexus?.journey?.planets[WORLDS[quiz.world].id]?.attempt?.practice||null;
+  if(quiz.practice)quiz.step=quiz.practice.position-1;
   positionLessonActions();
   answerResult.reset();
   quiz.screen="questions";quiz.answered=false;quiz.correct=false;quiz.selected=null;
   byId("activity-content").hidden=false;byId("lesson-result").hidden=true;byId("review-lesson").hidden=true;
-  const w=WORLDS[quiz.world],q=w.perguntas[quiz.step];
+  const w=WORLDS[quiz.world],q=quiz.practice?[quiz.practice.prompt,quiz.practice.choices.map(c=>c.text)]:w.perguntas[quiz.step];
   if(!q){showLessonResult();return;}
   if(!activityPresentation)activityPresentation=new ActivityPresentation();
-  const art=activityPresentation.show(w,quiz.step);
+  const art=activityPresentation.show(w,quiz.step,quiz.practice);
   const choices=byId("answers");choices.replaceChildren();
   byId("feedback").textContent="";byId("feedback").dataset.kind="";
   byId("next").hidden=true;
@@ -476,12 +478,12 @@ function question(){
       byId("confirm-answer").disabled=false;
     });choices.append(b);
   }
-  if(quiz.review||quiz.step<solved[quiz.world])showAnswer(responses[quiz.world][quiz.step]);
+  if(!quiz.practice&&(quiz.review||quiz.step<solved[quiz.world]))showAnswer(responses[quiz.world][quiz.step]);
   else byId("question").focus({preventScroll:true});
   if(nexus)updateNexusClock();
 }
 function showAnswer(response){
-  const w=WORLDS[quiz.world],q=w.perguntas[quiz.step],feedback=byId("feedback");
+  const w=WORLDS[quiz.world],q=quiz.practice?[quiz.practice.prompt,quiz.practice.choices.map(c=>c.text),null,null,""]:w.perguntas[quiz.step],feedback=byId("feedback");
   quiz.answered=true;quiz.correct=response?.correct??false;quiz.selected=null;
   for(const [index,item] of [...byId("answers").children].entries()){
     item.disabled=true;item.setAttribute("aria-pressed",String(index===response?.choiceIndex));
@@ -493,7 +495,7 @@ function showAnswer(response){
   feedback.dataset.kind=response?(response.correct?"right":"wrong"):"";
   feedback.textContent=response?.correct?"Isso mesmo! "+q[4]:"Resposta incorreta.";
   byId("confirm-answer").disabled=true;byId("confirm-answer").hidden=true;
-  byId("next").textContent=quiz.step+1<w.perguntas.length?"Próximo desafio":"Ver resultado";
+  byId("next").textContent=!quiz.review&&nexus?.journey?.planets[w.id]?.attempt?.practice?"Praticar esta habilidade":quiz.step+1<w.perguntas.length?"Próximo desafio":"Ver resultado";
   byId("next").hidden=false;byId("next").focus({preventScroll:true});
 }
 function showLessonResult(){
@@ -528,13 +530,13 @@ async function answer(n,b){
   const q=WORLDS[quiz.world].perguntas[quiz.step],choiceIndex=[...byId("answers").children].indexOf(b);
   if(choiceIndex<0)return;
   if(nexus){
-    const current=quiz,planet=WORLDS[current.world].id,remote=nexus.journey.planets[planet].attempt.questions[current.step];
+    const current=quiz,planet=WORLDS[current.world].id,remote=current.practice||nexus.journey.planets[planet].attempt.questions[current.step];
     nexusBusy=true;byId("confirm-answer").disabled=true;
     for(const item of byId("answers").children)item.disabled=true;
     try{
       await nexus.answer(planet,remote.id,remote.choices[choiceIndex].id);
       mergeSavedProgress(nexus.refresh());
-      const response=responses[current.world][current.step];
+      const response=current.practice?{choiceIndex,correct:nexus.journey.planets[planet].attempt.lastPractice.correct}:responses[current.world][current.step];
       if(!response)throw new Error("Resposta ainda não confirmada. Tente novamente.");
       if(quiz===current){showAnswer(response);answerResult.show(response.correct?"right":"wrong");scheduleRequiredVideo();}
     }catch(error){if(quiz===current){byId("feedback").textContent=error.message;byId("confirm-answer").disabled=false;}}
@@ -549,7 +551,15 @@ async function answer(n,b){
 }
 function scheduleRequiredVideo(){
   const current=quiz,due=videoCheckpoint();
-  if(due)setTimeout(()=>{if(quiz===current&&videoCheckpoint()===due&&!planetVideo.dialog.open)presentVideo(due);},1900);
+  if(due){
+    setTimeout(()=>{if(quiz===current&&videoCheckpoint()===due&&!planetVideo.dialog.open)presentVideo(due);},1900);
+    return;
+  }
+  const planet=WORLDS[current.world].id,practice=nexus?.journey?.planets[planet]?.attempt?.practice;
+  if(practice)setTimeout(()=>{
+    if(quiz===current&&quiz.answered&&!quiz.practice&&!quiz.review&&
+       nexus.journey.planets[planet].attempt.practice?.id===practice.id)question();
+  },1900);
 }
 function closeQuiz(advance=false){
   if(!quiz||nexusBusy)return;
@@ -583,6 +593,7 @@ byId("next").addEventListener("click",async()=>{
     if(!restartLesson(quiz.world,quiz.attempt)){syncQuizFromProgress();return;}
     quiz.attempt=attempts[quiz.world];quiz.step=0;quiz.review=false;question();return;
   }
+  if(!quiz.review&&nexus?.journey?.planets[WORLDS[quiz.world].id]?.attempt?.practice){question();return;}
   if(quiz.step+1>=WORLDS[quiz.world].perguntas.length){showLessonResult();return;}
   quiz.step++;question();
 });
@@ -621,7 +632,7 @@ function updateNexusClock(){
   if(!nexus)return;
   const playing=!planetVideo.dialog.open&&quiz&&quiz.screen==="questions"&&!quiz.answered&&!quiz.review&&!nexus.pending;
   const attempt=playing?nexus.journey.planets[WORLDS[quiz.world].id].attempt:null;
-  const key=attempt?attempt.id+":"+attempt.questions[quiz.step].id:nexus.clockKey;
+  const key=attempt?attempt.id+":"+(quiz.practice||attempt.questions[quiz.step]).id:nexus.clockKey;
   nexus.track(key,Boolean(playing&&!document.hidden&&document.hasFocus()));
 }
 if(nexus){
