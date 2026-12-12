@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
   <defs>
-    <linearGradient id="metal" x2=".85" y2="1"><stop stop-color="#f2f3f5"/><stop offset=".42" stop-color="#b6bac2"/><stop offset=".53" stop-color="#f2f3f5"/><stop offset="1" stop-color="#646873"/></linearGradient>
+    <linearGradient id="metal" x2=".85" y2="1"><stop stop-color="#fff0ac"/><stop offset=".42" stop-color="#deb34d"/><stop offset=".53" stop-color="#fff0ac"/><stop offset="1" stop-color="#896623"/></linearGradient>
     <pattern id="grain" width="3" height="3" patternUnits="userSpaceOnUse"><path d="m-1 2 3-3m-2 5 5-5" stroke="white" opacity=".27" stroke-width=".55"/></pattern>
     <g id="shape"><path d="M6 20h6v9H6zM15 14h6v15h-6zM24 6h6v23h-6z"/><path d="M4 30h28v2H4z"/></g>
   </defs>
-  <use href="#shape" fill="url(#metal)" stroke="#646873" stroke-width=".7"/>
+  <use href="#shape" fill="url(#metal)" stroke="#896623" stroke-width=".7"/>
   <use href="#shape" fill="url(#grain)"/>
-  <path d="M7 21h4m5-6h4m5-8h4" stroke="#ffffff"/>
+  <path d="M7 21h4m5-6h4m5-8h4" stroke="#fff2c1"/>
 </svg>

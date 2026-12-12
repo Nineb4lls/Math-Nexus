@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
   <defs>
-    <linearGradient id="metal" x2=".85" y2="1"><stop stop-color="#f2f3f5"/><stop offset=".42" stop-color="#b6bac2"/><stop offset=".53" stop-color="#f2f3f5"/><stop offset="1" stop-color="#646873"/></linearGradient>
+    <linearGradient id="metal" x2=".85" y2="1"><stop stop-color="#fff0ac"/><stop offset=".42" stop-color="#deb34d"/><stop offset=".53" stop-color="#fff0ac"/><stop offset="1" stop-color="#896623"/></linearGradient>
     <pattern id="grain" width="3" height="3" patternUnits="userSpaceOnUse"><path d="m-1 2 3-3m-2 5 5-5" stroke="white" opacity=".27" stroke-width=".55"/></pattern>
     <g id="shape"><path d="M23 5a6 6 0 1 1 0 12 6 6 0 1 1 0-12zm-4 15c6-4 14-1 14 7v3H23z"/><path d="M12 8a7 7 0 1 1 0 14 7 7 0 1 1 0-14zM2 32v-3c0-4 4-7 10-7s11 3 11 7v3z"/></g>
   </defs>
-  <use href="#shape" fill="url(#metal)" stroke="#646873" stroke-width=".7"/>
+  <use href="#shape" fill="url(#metal)" stroke="#896623" stroke-width=".7"/>
   <use href="#shape" fill="url(#grain)"/>
-  <rect x="7" y="12" width="10" height="6" rx="3" fill="#353940"/><path d="M9 14h4m8-5h5" stroke="#ecedf0" stroke-linecap="round"/><path d="M7 27h4" stroke="#ffffff"/>
+  <rect x="7" y="12" width="10" height="6" rx="3" fill="#514019"/><path d="M9 14h4m8-5h5" stroke="#ffedab" stroke-linecap="round"/><path d="M7 27h4" stroke="#fff2c1"/>
 </svg>
