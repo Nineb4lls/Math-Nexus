@@ -8,11 +8,11 @@ const WORLDS = [
     perguntas:PLANET_ONE_QUESTIONS.map(q=>[q.story+" "+q.question,q.choices,q.choices[q.correct],q.hint,q.explanation])
   },
   {
-    id:"subtracao", nome:"Subtração", prefixo:"Planeta da", destino:"à Subtração", cor:[.38,.80,1], rot:.53, eixo:.18, radius:1.00, spin:.061, ice:true,
+    id:"subtracao", nome:"Mapas e figuras", prefixo:"Planeta de", destino:"ao planeta de Mapas e figuras", cor:[.38,.80,1], rot:.53, eixo:.18, radius:1.00, spin:.061, ice:true,
     perguntas:[
-      ["A nave começou o voo com 63 unidades de energia e usou 28. Quantas restaram?",[45,41,35,31],35,"Retire 20 de 63. Depois retire mais 8.","63 − 20 − 8 = 35 unidades."],
-      ["De 90 amostras de gelo, 34 seguiram para análise. Quantas ficaram no compartimento?",[56,64,54,66],56,"Retire primeiro 30 e depois 4.","90 − 34 = 56 amostras."],
-      ["O salto até o próximo sinal tem 120 km. A nave já percorreu 47 km. Quantos quilômetros faltam?",[83,67,77,73],73,"De 47 até 50 faltam 3. De 50 até 120 faltam 70.","120 − 47 = 73 km."]
+      ["Qual casa fica bem em frente à casa 6, do outro lado da rua?",[3,1,7,5],7,"Olhe na mesma coluna.","A casa 7 está na outra calçada, em frente à casa 6."],
+      ["Qual placa manda virar à direita, sem oferecer outra opção?",[1,2,3,4],2,"Siga a ponta da seta.","A seta da placa 2 faz a curva à direita."],
+      ["A estrela está na linha 3. Qual é o número da linha logo abaixo dela?",[4,2,3,1],2,"Veja os números à esquerda da malha.","A linha 2 fica logo abaixo da linha 3."]
     ]
   },
   {

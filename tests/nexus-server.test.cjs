@@ -114,7 +114,7 @@ test('every bundled planet supplies its published number of playable variants at
   const {builtInBank}=require('../server/planet-banks.cjs');
   for(const planet of require('../server/learning.cjs').PLANETS){
     for(const group of validateBank(builtInBank(planet))){
-      assert.equal(new Set(group.map(q=>q.id)).size,planet==='soma'?20:10);
+      assert.equal(new Set(group.map(q=>q.id)).size,['soma','subtracao'].includes(planet)?20:10);
       for(const q of group)assert.equal(new Set(q.choices.map(c=>c.text)).size,4);
     }
   }

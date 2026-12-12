@@ -1,6 +1,6 @@
 'use strict';
 const {ApiError,key,PLANETS}=require('./learning.cjs');
-const names=['Números','Subtração','Multiplicação','Divisão','Desafio final'];
+const names=['Números','Mapas e figuras','Multiplicação','Divisão','Desafio final'];
 const labels={easy:'Fácil',medium:'Média',hard:'Difícil'};
 const statuses=['Completo','Incompleto','Em andamento','Pendente'];
 const day=86400000, offset=3*3600000;

@@ -1,8 +1,8 @@
 'use strict';
 
 // Built-in lesson sets for installations without a published Firebase bank.
-// Each position has ten fixed variants so IDs remain stable in saved attempts.
-const titles={soma:'Números até 9 999',subtracao:'Subtração',multiplicacao:'Multiplicação',divisao:'Divisão',nucleo:'Desafio final'};
+// Each position has a fixed set of variants so IDs remain stable in saved attempts.
+const titles={soma:'Números até 9 999',subtracao:'Mapas e figuras',multiplicacao:'Multiplicação',divisao:'Divisão',nucleo:'Desafio final'};
 const fmt=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 function numbers(position,v){
   const d=2+v%8,base=1000+v*701, hundreds=1+v%9;
@@ -33,19 +33,6 @@ function operation(planet,p,v){
   if(planet==='soma')return numbers(p,v);
   const tier=Math.floor((p-1)/5),a=2+v+p,b=2+(p-1)%5+tier,c=2+v%3;
   const slot=(p-1)%5;
-  if(planet==='subtracao'){
-    const start=23+p*3+v*2+tier*90,used=b+v+7;
-    const reserve=tier===2?c:0;
-    const stories=[
-      `Havia ${start} amostras. A equipe enviou ${used} para a Terra.`,
-      `O tanque comporta ${start} litros e já tem ${used} litros.`,
-      `A rota tem ${start} km e a nave percorreu ${used} km.`,
-      `A sonda azul recebeu ${start} sinais e a verde recebeu ${used}.`,
-      `Das ${start} peças do estoque, ${used} estão na oficina.`];
-    const prompts=['Quantas amostras ficaram?','Quantos litros ainda cabem?','Quantos quilômetros faltam?','Quantos sinais a azul recebeu a mais?','Quantas peças estão fora da oficina?'];
-    if(reserve)return [`A missão começou com ${start} cristais. Usou ${used} no setor ${slot+1} e mais ${reserve} no retorno. Quantos sobraram?`,start-used-reserve];
-    return [stories[slot]+' '+prompts[slot],start-used];
-  }
   if(planet==='multiplicacao'){
     const items=['fotos','amostras','peças','baterias','antenas'][slot];
     const total=a*b;
@@ -90,6 +77,7 @@ function numeracyArt(position,prompt){
 
 function builtInBank(planet){
   if(planet==='soma')return require('./numeros-300.json');
+  if(planet==='subtracao')return require('./mapas-300.cjs');
   if(!Object.hasOwn(titles,planet))return null;
   const questions=Array.from({length:150},(_,i)=>{
     const position=Math.floor(i/10)+1,v=i%10;

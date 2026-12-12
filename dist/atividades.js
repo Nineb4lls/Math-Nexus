@@ -4,11 +4,11 @@
 // WORLDS and jogo.js; the diagrams never calculate or reveal the answer.
 const ACTIVITY_CONTENT={
   soma:{title:"Números até 9 999",items:PLANET_ONE_QUESTIONS.map(q=>({unit:"",kind:"numeracy",lesson:q.art,story:q.story,prompt:q.question,questionId:q.id,alt:q.art.alt}))},
-  subtracao:{title:"Subtração",items:[
-    {unit:"unidades",kind:"battery",groups:[{label:"63 unidades",detail:"energia inicial"},{label:"28 unidades",detail:"energia utilizada"}]},
-    {unit:"amostras",kind:"bins",groups:[{count:90,color:"blue",label:"90 amostras",detail:"ao todo"},{count:34,color:"blue",label:"34 amostras",detail:"enviadas para análise"}]},
-    {unit:"km",kind:"route",groups:[{label:"120 km",detail:"trajeto completo"},{label:"47 km",detail:"já percorridos"}]}
-  ]},
+  subtracao:{title:"Mapas e figuras",items:[
+    {model:"street",houses:[4,6,3,2,8,7,1,5],alt:"De cima para baixo, casas 4, 6, 3 e 2 na primeira fileira e 8, 7, 1 e 5 na segunda."},
+    {model:"signs",panel:[2,1,0,5],alt:"Placas numeradas em ordem, com setas para a esquerda, para a direita, em frente e para a direita com faixa de proibição."},
+    {model:"grid",w:5,h:4,cells:[{at:"D3",icon:"estrela"}],alt:"Malha com uma estrela em D3. Linhas numeradas de baixo para cima."}
+  ].map(art=>({unit:"",kind:"numeracy",lesson:{type:"mapas",...art},alt:art.alt}))},
   multiplicacao:{title:"Multiplicação",items:[
     {unit:"cristais",kind:"bins",groups:Array.from({length:4},(_,i)=>({count:6,label:"6 cristais",detail:"caixa "+(i+1)}))},
     {unit:"fotos",kind:"orbits",groups:[{label:"3 voltas",detail:"ao redor do planeta"},{label:"7 fotos",detail:"em cada volta"}]},
