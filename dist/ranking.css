@@ -19,6 +19,17 @@
   #ranking details[open] .ranking-scroll{animation:ranking-drop .2s ease-out both}
   @keyframes ranking-drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 }
+@supports selector(details::details-content) and (interpolate-size:allow-keywords){
+  @media(prefers-reduced-motion:no-preference){
+    #ranking details{interpolate-size:allow-keywords}
+    #ranking details::details-content{
+      overflow:clip;block-size:0;opacity:0;transform:translateY(-6px);
+      transition:block-size .22s ease-in-out,opacity .22s ease-in-out,transform .22s ease-in-out,content-visibility .22s allow-discrete;
+    }
+    #ranking details[open]::details-content{block-size:auto;opacity:1;transform:translateY(0)}
+    #ranking details[open] .ranking-scroll{animation:none}
+  }
+}
 @media(prefers-reduced-motion:reduce){#ranking .rank-chevron{transition:none}}
 #ranking label {display:block;font-size:.78rem;color:#c9c6df;margin:6px 0}
 #ranking select{width:100%;margin-top:3px;padding:7px;color:white;background:#212338;border:1px solid #77728e;border-radius:8px}
