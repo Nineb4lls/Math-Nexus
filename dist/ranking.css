@@ -14,8 +14,10 @@
 #ranking summary::-webkit-details-marker{display:none}
 #ranking .rank-chevron{display:block;flex:none;transition:transform .16s ease}
 #ranking details[open] .rank-chevron{transform:rotate(180deg)}
-#ranking[data-viewer="staff"],#rank-hud[data-viewer="staff"]{background:#070707;border:1px solid #fff;border-radius:10px;box-sizing:border-box}
-#rank-hud[data-viewer="staff"]{padding:8px 5px}
+#ranking[data-viewer="staff"],#rank-hud[data-viewer="staff"]{background:#0d151dcc;border:1px solid var(--line);border-radius:100px;backdrop-filter:blur(8px);box-sizing:border-box}
+#ranking[data-viewer="staff"]{padding:10px 26px}
+#ranking[data-viewer="staff"]:has(details[open]){border-radius:28px}
+#rank-hud[data-viewer="staff"]{padding:8px 12px}
 #rank-hud[data-viewer="staff"]::before{top:42px;left:5px;right:5px}
 @media(prefers-reduced-motion:no-preference){
   #ranking details[open] .ranking-scroll{animation:ranking-drop .2s ease-out both}
