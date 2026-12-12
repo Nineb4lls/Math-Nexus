@@ -67,18 +67,17 @@
   width:clamp(230px,29vw,410px);position:relative;pointer-events:none;color:#f3f2ec;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000}
 #rank-hud::before{content:"";position:absolute;left:0;right:0;top:34px;height:20px;border-top:1px solid #cccbd173;border-radius:50%}
 #rank-hud [data-metric]{position:relative;line-height:1.15}
-#rank-hud[data-viewer="student"] [data-metric]:not(:nth-child(2)){transform:translateY(3px)}
 #rank-hud [data-metric]::after{content:"";position:absolute;top:32px;left:calc(50% - 2.5px);width:5px;height:5px;background:#eeeae0;border-radius:50%}
 #rank-hud svg{width:16px;height:16px;display:block;margin:0 auto 2px}
 #rank-hud[data-viewer="student"]{
   align-self:start;align-items:start;width:clamp(270px,28vw,395px);
-  transform:translateY(-6px);padding-bottom:9px
+  transform:translateY(-6px);padding-bottom:12px
 }
 #rank-hud[data-viewer="student"] [data-metric]{display:flex;align-items:center;justify-content:center;gap:5px;text-align:left}
 #rank-hud[data-viewer="student"] svg{width:clamp(29px,2.6vw,40px);height:auto;flex:none;margin:0;filter:drop-shadow(0 1px 2px #000)}
 #rank-hud[data-viewer="student"] small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #rank-hud[data-viewer="student"] b{margin-top:1px;font-size:clamp(1.1rem,1.45vw,1.45rem)}
-#rank-hud[data-viewer="student"]::before{top:auto;bottom:-11px}
+#rank-hud[data-viewer="student"]::before{top:100%;bottom:auto}
 #rank-hud[data-viewer="student"] [data-metric]::after{content:none}
 @media(max-width:920px){#rank-hud[data-viewer="student"]{transform:none;width:min(300px,90vw)}}
 #rank-hud small,#rank-hud b{display:block}
@@ -100,7 +99,7 @@
 .rank-profile{position:relative}
 .stats-trigger:not([hidden]){position:absolute;inset:-3px;z-index:1;width:auto;height:auto;display:block;pointer-events:auto;cursor:pointer;border:1px solid transparent;border-radius:12px;background:transparent;padding:0}
 .stats-trigger:focus-visible{outline:2px solid #b99aeb;outline-offset:2px}
-@media(prefers-reduced-motion:no-preference){.stats-trigger:not([hidden]){animation:stats-pulse 3.5s ease-in-out infinite}
+@media(prefers-reduced-motion:no-preference){.rank-profile .stats-trigger:not([hidden]){animation:stats-pulse 3.5s ease-in-out infinite}
 @keyframes stats-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 8px 1px #bca4e64f;border-color:#bca4e65c}}}
 #student-stats{box-sizing:border-box;width:min(760px,95vw);max-height:92dvh;margin:auto;padding:0;border:1px solid #6a6081;border-radius:20px;background:linear-gradient(140deg,#181627,#0b1220);color:#f5f3fa;overflow:auto}
 #student-stats::backdrop{background:#050813c9;backdrop-filter:blur(4px)}
