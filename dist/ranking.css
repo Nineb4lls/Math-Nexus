@@ -30,7 +30,9 @@
 #rank-hud[data-viewer="staff"]{padding:8px 12px;border-radius:100px}
 #rank-hud[data-viewer="staff"]::before,#rank-hud[data-viewer="staff"] [data-metric]::after{content:none}
 #rank-hud[data-viewer="staff"] [data-metric]{transform:none}
-#rank-hud[data-viewer="staff"] b{margin-top:4px}
+#rank-hud[data-viewer="staff"] img{display:block;width:clamp(25px,2vw,34px);height:auto;margin:0 auto 3px}
+#rank-hud[data-viewer="staff"] small{font:600 clamp(.69rem,.82vw,.83rem)/1.15 "Trebuchet MS",Arial,sans-serif;color:#ecf2f7}
+#rank-hud[data-viewer="staff"] b{margin-top:4px;font:700 clamp(1.1rem,1.4vw,1.4rem)/1.05 ui-monospace,Consolas,monospace}
 @media(prefers-reduced-motion:no-preference){
   #ranking details[open] .ranking-scroll{animation:ranking-drop .2s ease-out both}
   @keyframes ranking-drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}

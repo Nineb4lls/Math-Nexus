@@ -12,13 +12,21 @@ function mountRanking(client) {
   function showMetrics(values) {
     meters.forEach((meter,i) => { meter.querySelector('b').textContent = values[i]; });
   }
-  if (!isStudent) ['Pontos da turma','Classificados','Estudantes'].forEach((label,i) => {
-    meters[i].querySelector('small').textContent = label;
-  });
   if (!isStudent) {
-    const group = document.createElementNS('http://www.w3.org/2000/svg','path');
-    group.setAttribute('d','M16 21v-2a5 5 0 0 0-10 0v2m5-9a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7 2a4 4 0 0 1 3 4v3');
-    meters[2].querySelector('svg').replaceChildren(group);
+    const metrics = [
+      ['Pontos da turma','points'],
+      ['Classificados','podium'],
+      ['Estudantes','crew']
+    ];
+    metrics.forEach(([label, asset], index) => {
+      const meter = meters[index];
+      meter.querySelector('small').textContent = label;
+      const icon = document.createElement('img');
+      icon.src = 'assets/rank-' + asset + '.svg';
+      icon.alt = '';
+      icon.width = icon.height = 32;
+      meter.querySelector('svg').replaceWith(icon);
+    });
   }
   hud.dataset.viewer = isStudent ? 'student' : 'staff';
   panel.dataset.viewer = hud.dataset.viewer;
