@@ -3,12 +3,8 @@
   width:min(315px,85vw);box-sizing:border-box;padding:12px 14px 4px;
   border-radius:16px;text-align:left;font-size:.9rem;
 }
-.rank-identity {display:flex;align-items:center;gap:10px}
-.rank-avatar{width:7px;height:7px;position:relative;border-radius:50%;background:#eeeae1;flex:none}
-.rank-avatar::after{content:"";position:absolute;left:7px;top:3px;width:10px;height:1px;background:#c8c7c280}
-.rank-identity{gap:20px}
-#ranking [data-name]{overflow-wrap:anywhere;line-height:1.15}
-#ranking [data-personal]{display:block;color:#c9c6df;font-size:.82rem;margin:4px 0 8px}
+#ranking [data-name]{display:block;overflow-wrap:anywhere;line-height:1.15}
+#ranking [data-personal]{display:block;color:#c9c6df;font-size:.82rem;margin:4px 0 0}
 #ranking summary{display:flex;justify-content:flex-start;gap:7px;align-items:center;min-height:34px;
   color:#e5dfff;border:0;cursor:pointer;font-weight:600}
 #ranking summary::-webkit-details-marker{display:none}
@@ -18,21 +14,26 @@
   --map-control-fill:#0d151dcc;
   --map-control-edge:var(--line);
 }
-#ranking[data-viewer="staff"],#rank-hud[data-viewer="staff"],
 #universo[data-view="map"] :is(#nav,#som,#voltar-galaxia){
   background:var(--map-control-fill);border:1px solid var(--map-control-edge);box-sizing:border-box
 }
 #universo[data-view="map"] :is(#nav,#som,#voltar-galaxia):is(:hover,:focus-visible){
   background:#1b2732;border-color:#96a8b8
 }
-#ranking[data-viewer="staff"]{width:fit-content;min-width:min(228px,85vw);max-width:min(315px,85vw);padding:10px 16px 5px;border-radius:15px}
+#ranking[data-viewer="staff"]{
+  width:fit-content;max-width:min(315px,85vw);pointer-events:none;
+  max-height:calc(100dvh - 100% - max(26px,5dvh,env(safe-area-inset-top)));overflow:auto;scrollbar-width:thin
+}
+#ranking[data-viewer="staff"] summary{width:fit-content;pointer-events:auto}
+#ranking[data-viewer="staff"] [data-personal]{min-height:1.3em}
 #ranking[data-viewer="staff"] summary:is(:hover,:focus-visible){color:white;text-decoration:underline;text-underline-offset:3px}
-#rank-hud[data-viewer="staff"]{align-items:center;display:flex;width:max-content;gap:clamp(10px,1.5vw,22px);padding:7px 16px;border-radius:100px}
-#rank-hud[data-viewer="staff"]::before,#rank-hud[data-viewer="staff"] [data-metric]::after{content:none}
-#rank-hud[data-viewer="staff"] [data-metric]{display:flex;align-items:center;gap:5px;transform:none;pointer-events:auto}
-#rank-hud[data-viewer="staff"] img{display:block;width:clamp(25px,2vw,34px);height:auto;margin:0}
-#rank-hud[data-viewer="staff"] small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#rank-hud[data-viewer="staff"] b{margin:0;font:700 clamp(1.1rem,1.4vw,1.4rem)/1.05 ui-monospace,Consolas,monospace}
+#ranking[data-viewer="staff"] .rank-content{
+  display:flex;flex-direction:column;gap:6px;width:min(285px,85vw - 28px);
+  margin-top:4px;padding:10px 12px;pointer-events:auto;
+  border:1px solid #ffffff70;border-radius:14px;background:#000;
+  max-height:clamp(126px,100dvh - 330px,340px);overflow:auto;overscroll-behavior:contain
+}
+#ranking[data-viewer="staff"] .ranking-scroll{min-height:0;scrollbar-width:thin}
 @media(prefers-reduced-motion:no-preference){
   #ranking details[open] .ranking-scroll{animation:ranking-drop .2s ease-out both}
   @keyframes ranking-drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
@@ -49,8 +50,8 @@
   }
 }
 @media(prefers-reduced-motion:reduce){#ranking .rank-chevron{transition:none}}
-#ranking label {display:block;font-size:.78rem;color:#c9c6df;margin:6px 0}
-#ranking select{width:100%;margin-top:3px;padding:7px;color:white;background:#212338;border:1px solid #77728e;border-radius:8px}
+#ranking label{display:flex;align-items:center;gap:10px;color:#c9c6df;font-size:.8rem}
+#ranking select{min-width:0;flex:1;padding:7px;color:white;font:inherit;background:#0d151d;border:1px solid var(--line);border-radius:8px}
 #ranking table,#ranking tbody{display:block}
 #ranking table{font-size:.88rem;font-variant-numeric:tabular-nums}
 #ranking tr{display:flex;align-items:center;gap:6px;padding:5px 0}
@@ -63,46 +64,52 @@
 #ranking tr.mine{font-weight:750}
 #ranking [data-status]:empty{display:none}
 .ranking-scroll{max-height:min(32vh,260px);overflow:auto;overscroll-behavior:contain}
-#rank-hud{grid-area:1/1/2/-1;align-self:center;justify-self:center;display:grid;grid-template-columns:repeat(3,1fr);
-  width:clamp(230px,29vw,410px);position:relative;pointer-events:none;color:#f3f2ec;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000}
-#rank-hud::before{content:"";position:absolute;left:0;right:0;top:34px;height:20px;border-top:1px solid #cccbd173;border-radius:50%}
-#rank-hud [data-metric]{position:relative;line-height:1.15}
-#rank-hud [data-metric]::after{content:"";position:absolute;top:32px;left:calc(50% - 2.5px);width:5px;height:5px;background:#eeeae0;border-radius:50%}
-#rank-hud svg{width:16px;height:16px;display:block;margin:0 auto 2px}
-#rank-hud[data-viewer="student"]{
-  align-self:start;align-items:start;width:clamp(270px,28vw,395px);
-  transform:translateY(-6px);padding-bottom:12px
+/* Both views use the same three counters and orbit. Only their data changes. */
+#rank-hud{
+  grid-area:1/1/2/-1;align-self:start;justify-self:center;display:grid;grid-template-columns:repeat(3,1fr);
+  width:clamp(270px,28vw,395px);transform:translateY(-6px);padding-bottom:12px;
+  position:relative;pointer-events:none;color:#f3f2ec;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000
 }
-#rank-hud[data-viewer="student"] [data-metric]{display:flex;align-items:center;justify-content:center;gap:5px;text-align:left}
-#rank-hud[data-viewer="student"] svg{width:clamp(29px,2.6vw,40px);height:auto;flex:none;margin:0;filter:drop-shadow(0 1px 2px #000)}
-#rank-hud[data-viewer="student"] small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#rank-hud[data-viewer="student"] b{margin-top:1px;font-size:clamp(1.1rem,1.45vw,1.45rem)}
-#rank-hud[data-viewer="student"]::before{top:100%;bottom:auto}
-#rank-hud[data-viewer="student"] [data-metric]::after{content:none}
-@media(max-width:920px){#rank-hud[data-viewer="student"]{transform:none;width:min(300px,90vw)}}
-#rank-hud small,#rank-hud b{display:block}
-#rank-hud small{font-size:.7rem;font-weight:500}
-#rank-hud b{margin-top:12px;font-size:1.13rem}
+#rank-hud::before{content:"";position:absolute;inset:100% 0 auto;height:20px;border-top:1px solid #cccbd173;border-radius:50%}
+#rank-hud [data-metric]{display:flex;align-items:center;justify-content:center;gap:5px;line-height:1.15}
+#rank-hud[data-viewer="staff"] [data-metric]{pointer-events:auto}
+#rank-hud svg{display:block;width:clamp(29px,2.6vw,40px);height:auto;flex:none;filter:drop-shadow(0 1px 2px #000)}
+#rank-hud small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#rank-hud b{display:block;margin-top:1px;font-size:clamp(1.1rem,1.45vw,1.45rem)}
 #ranking{color:#f0eee9;text-shadow:0 1px 4px #000}
 #universo header #mapa-title{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 #rank-hud[hidden],#universo:not([data-view="map"]) #rank-hud,
 #ranking[hidden],#universo:not([data-view="map"]):not([data-view="galaxy"]) #ranking,#ranking [hidden]{display:none}
 @media(max-width:920px){
-  #rank-hud{grid-row:2}
+  #rank-hud{grid-row:2;transform:none;width:min(300px,90vw)}
+  #universo[data-view="map"] #ranking[data-viewer="staff"]{padding-top:16px}
 }
 @media(max-width:640px),(max-height:520px){
   #ranking{width:min(280px,85vw);padding:6px 10px 2px;font-size:.8rem}
-  #rank-hud{width:min(255px,80vw)}
+}
+@media(max-height:520px) and (min-width:480px){
+  #rank-hud[data-viewer="staff"]{grid-row:1;transform:none;width:clamp(220px,38vw,300px)}
+  #universo[data-view="map"] #ranking[data-viewer="staff"]{padding-top:6px}
+  #ranking[data-viewer="staff"] .rank-profile{margin-bottom:4px}
+  #universo[data-view="map"] #ranking[data-viewer="staff"] .rank-content{max-height:clamp(105px,100dvh - 188px,240px)}
+}
+@media(max-height:520px) and (min-width:480px) and (max-width:759px){
+  #universo[data-view="map"] .marca:has(~ #ranking[data-viewer="staff"]){width:min(122px,20vw)}
+  #universo[data-view="map"] #ranking[data-viewer="staff"] ~ #nav{width:44px;padding:9px}
+  #universo[data-view="map"] #ranking[data-viewer="staff"] ~ #nav span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media(max-height:390px) and (max-width:479px){
+  #universo[data-view="map"] .marca:has(~ #ranking[data-viewer="staff"]){width:104px}
+  #ranking[data-viewer="staff"] .rank-profile{margin-bottom:2px}
+  #ranking[data-viewer="staff"] .rank-content{max-height:clamp(92px,100dvh - 200px,166px);padding-block:6px}
 }
 
-#ranking[data-viewer="student"] .rank-avatar{display:none}
-.rank-profile{position:relative}
-#ranking[data-viewer="student"] .rank-profile{
+.rank-profile{
+  position:relative;
   width:fit-content;
   max-width:100%;
   margin-bottom:14px;
 }
-#ranking[data-viewer="student"] [data-personal]{margin-bottom:0}
 .stats-trigger:not([hidden]){position:absolute;inset:-3px;z-index:1;width:auto;height:auto;display:block;pointer-events:auto;cursor:pointer;border:1px solid transparent;border-radius:12px;background:transparent;padding:0}
 .rank-profile .stats-trigger:not([hidden]){
   inset:-8px -12px;

@@ -14,27 +14,27 @@ function mountRanking(client) {
   }
   if (!isStudent) {
     const metrics = [
-      ['Pontos da turma','points'],
-      ['Classificados','podium'],
-      ['Estudantes','crew']
+      ['points','Pontos da turma'],
+      ['classified','Classificados'],
+      ['students','Estudantes']
     ];
-    metrics.forEach(([label, asset], index) => {
+    hud.setAttribute('aria-label','Indicadores da turma');
+    metrics.forEach(([key,label], index) => {
       const meter = meters[index];
+      meter.dataset.metric = key;
       meter.title = label;
       meter.querySelector('small').textContent = label;
-      const icon = document.createElement('img');
-      icon.src = 'assets/rank-' + asset + '.svg';
-      icon.alt = '';
-      icon.width = icon.height = 32;
-      meter.querySelector('svg').replaceWith(icon);
     });
+    const group = meters[2].querySelector('svg');
+    group.setAttribute('viewBox','0 0 32 32');
+    group.querySelector('use').setAttribute('href','#students-icon');
   }
   hud.dataset.viewer = isStudent ? 'student' : 'staff';
   panel.dataset.viewer = hud.dataset.viewer;
   hud.hidden = false;
   panel.hidden = false;
-  if (isStudent) name.textContent = 'Estudante';
-  else name.textContent = 'Classificação por turma';
+  const defaultName = isStudent ? 'Estudante' : 'Classificação por turma';
+  name.textContent = defaultName;
 
   const stats = document.querySelector('#student-stats');
   let ownStanding;
@@ -101,24 +101,28 @@ function mountRanking(client) {
       select.replaceChildren(...data.classes.map(c => new Option(c.name,c.id)));
       select.value = selected;
       select.parentElement.hidden = isStudent || !data.classes.length;
+      if (!isStudent) name.textContent = select.selectedOptions[0]?.textContent || defaultName;
     }
     if (!data.rows) return;
-    const mine = data.rows.find(row => row.mine);
     if (isStudent) {
+      const mine = data.rows.find(row => row.mine);
       ownStanding=mine;
       if(stats.open) renderStats();
       showMetrics([mine ? format.format(mine.points) : '—',mine?.position ? mine.position+'º' : '—',Number.isSafeInteger(mine?.credits) ? format.format(mine.credits) : '—']);
-
-      name.textContent = mine?.name || 'Estudante';
-
-      personal.textContent = '';
+      name.textContent = mine?.name || defaultName;
+      personal.textContent = mine ? mine.points + ' pontos · ' + (mine.position ? mine.position+'º lugar' : 'Sem posição') : '';
+    } else if (selected) {
+      const points = data.rows.reduce((sum,row)=>sum+row.points,0);
+      const classified = data.rows.filter(row=>row.position).length;
+      const count = data.rows.length;
+      const values = [points,classified,count].map(value=>format.format(value));
+      showMetrics(values);
+      personal.textContent = count
+        ? values[0]+(points===1?' ponto':' pontos')+' · '+values[1]+' de '+values[2]+(count===1?' classificado':' classificados')
+        : 'Turma sem estudantes';
     } else {
-      showMetrics([format.format(data.rows.reduce((sum,row)=>sum+row.points,0)),format.format(data.rows.filter(row=>row.position).length),format.format(data.rows.length)]);
-      personal.textContent = select.selectedOptions[0]?.textContent || '';
-    }
-    if (mine) {
-      name.textContent = mine.name;
-      personal.textContent = mine.points + ' pontos · ' + (mine.position ? mine.position+'º lugar' : 'Sem posição');
+      showMetrics(['—','—','—']);
+      personal.textContent = 'Nenhuma turma disponível';
     }
     const colors = ['#ffcf59','#c7d6e8','#d69a6a'];
     const fragment = document.createDocumentFragment();
@@ -164,7 +168,7 @@ function mountRanking(client) {
           if(stats.open) stats.close();
           showMetrics(['—','—','—']); 
           body.replaceChildren(); personal.textContent=''; select.replaceChildren();selected='';
-          if(isStudent)name.textContent='Estudante';
+          name.textContent=defaultName;select.parentElement.hidden=true;
         }
         throw new Error('Conexão indisponível');
       }
@@ -185,7 +189,12 @@ function mountRanking(client) {
       if(!current.signal.aborted && !document.hidden) timer=setTimeout(connect,retry);
     }
   }
-  select.addEventListener('change',()=>{selected=select.value;showMetrics(['—','—','—']);personal.textContent=select.selectedOptions[0]?.textContent||'';body.replaceChildren();status.textContent='Carregando turma…';connect();});
+  select.addEventListener('change',()=>{
+    selected=select.value;
+    name.textContent=select.selectedOptions[0]?.textContent || defaultName;
+    showMetrics(['—','—','—']);personal.textContent='';
+    body.replaceChildren();status.textContent='Carregando turma…';connect();
+  });
   document.addEventListener('visibilitychange',connect);
   window.addEventListener('pagehide',()=>{clearTimeout(timer);controller?.abort();});
   window.addEventListener('pageshow',e=>{if(e.persisted)connect();});

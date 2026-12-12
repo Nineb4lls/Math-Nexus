@@ -94,7 +94,9 @@ function placeMap(points,worlds,mapAmount,sun,obstacles){
     sunName.style.left=sun.x+"px";sunName.style.top=(sun.y+SOL.r*sun.k+4)+"px";
   }
   if(!labelSizes||labelSizes.width!==innerWidth||labelSizes.height!==innerHeight){
-    const fixed=[...document.querySelectorAll(".marca,#voltar-galaxia,#nav,#som,.map-heading")].map(el=>{
+    const fixed=[...document.querySelectorAll(
+      '.marca,#voltar-galaxia,#nav,#som,.map-heading,#rank-hud[data-viewer="staff"],#ranking[data-viewer="staff"] :is(.rank-profile,summary)'
+    )].map(el=>{
       const r=el.getBoundingClientRect();return {x:r.x-3,y:r.y-3,w:r.width+6,h:r.height+6};
     });
     labelSizes={width:innerWidth,height:innerHeight,fixed,prior:[],items:hitButtons.map(button=>{
@@ -215,6 +217,8 @@ const galaxy=new GalaxyMenu(stages,stage=>{
   try{return readProgress(stage.key,stage.worlds);}catch{progressIssue();return fresh(stage.worlds);}
 },adminAccess);
 document.fonts.ready.then(()=>{labelSizes=null;});
+const classProfile=document.querySelector('#ranking[data-viewer="staff"] .rank-profile');
+if(classProfile)new ResizeObserver(()=>{labelSizes=null;}).observe(classProfile);
 const destinations=byId("destinos");
 function holdMap(){if(scene)scene.mapHold=destinations.matches(":focus-within")||!!destinations.querySelector(".planet-hit:hover");}
 for(const event of ["pointerover","pointerout","focusin","focusout"])destinations.addEventListener(event,()=>queueMicrotask(holdMap));

@@ -65,6 +65,16 @@
     <symbol id="points-icon" viewBox="0 0 32 32"><path fill="#268fa8" d="m16 2 4.5 8.2 9.3 2-6.5 7.2.9 9.4L16 24l-8.2 4.8.9-9.4-6.5-7.2 9.3-2z"/><path fill="#91f2ff" d="m16 4 3.5 7.4 8.2 1.6-6.2 5.8.9 7.8-6.4-4-6.4 4 .9-7.8-6.2-5.8 8.2-1.6z"/><path fill="#46c9e6" d="m16 4 0 12 5.5 2.8.9 7.8-6.4-4z"/></symbol>
     <symbol id="credits-icon" viewBox="0 0 24 24"><path fill="#ffcf59" d="M8 1h2v4h3V1h2v4h7v3L9 16h11v4h-5v3h-2v-3h-3v3H8v-3H2v-4l13-7H4V5h4z"/></symbol>
     <symbol id="podium-icon" viewBox="0 0 32 32"><path fill="#8156aa" d="M2 18h9v11H2zm10-8h9v19h-9zm10 11h8v8h-8z"/><path fill="#cfafff" d="M2 16h9v10H2zm10-8h9v18h-9zm10 11h8v7h-8z"/><path fill="none" stroke="#53316f" stroke-width="2" d="m14.3 14.5 2.5-2v8"/><path fill="#f1deff" d="m16.5 1 1 2.2 2.4.4-1.7 1.7.3 2.4-2-1.1-2.1 1.1.4-2.4-1.8-1.7 2.5-.4z"/></symbol>
+    <symbol id="students-icon" viewBox="0 0 32 32">
+      <g fill="#e7a534" stroke="#aa6e12" stroke-width=".65">
+        <circle cx="7" cy="11" r="4.5"/><circle cx="25" cy="11" r="4.5"/>
+        <path d="M1 25v-2a6 6 0 0 1 12 0v2zm18 0v-2a6 6 0 0 1 12 0v2z"/>
+      </g>
+      <g fill="#ffcf59" stroke="#ad7310" stroke-width=".8">
+        <circle cx="16" cy="9" r="6"/><path d="M7 29v-3a9 9 0 0 1 18 0v3z"/>
+      </g>
+      <path d="M12.6 8a3.6 3.6 0 0 1 3-2.6M10 25a6.1 6.1 0 0 1 5-5.3" fill="none" stroke="#fff1af" stroke-width="1.6" stroke-linecap="round"/>
+    </symbol>
   </svg>
   <main id="universo" data-view="galaxy" data-sky="preto">
     <div id="space" aria-hidden="true">
@@ -76,12 +86,17 @@
     <header>
       <img class="marca" src="assets/zenith.svg" width="1510" height="700" alt="Zenith" draggable="false">
       <aside id="ranking" hidden aria-label="Ranking da turma">
-        <div class="rank-profile"><div class="rank-identity"><span class="rank-avatar" aria-hidden="true"></span><strong data-name>Ranking da turma</strong></div>
-        <span data-personal aria-live="polite"></span><button type="button" class="stats-trigger" hidden aria-label="Abrir minhas conquistas" aria-haspopup="dialog"></button></div>
+        <div class="rank-profile">
+          <strong data-name>Ranking da turma</strong>
+          <span data-personal aria-live="polite"></span>
+          <button type="button" class="stats-trigger" hidden aria-label="Abrir minhas conquistas" aria-haspopup="dialog"></button>
+        </div>
         <details><summary>Ranking da turma <svg class="rank-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m2 4 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <label hidden>Turma <select aria-label="Filtrar turma"></select></label>
-          <p data-status role="status"></p>
-          <div class="ranking-scroll"><table aria-label="Classificação da turma"><tbody></tbody></table></div>
+          <div class="rank-content">
+            <label hidden>Turma <select aria-label="Filtrar turma"></select></label>
+            <p data-status role="status"></p>
+            <div class="ranking-scroll"><table aria-label="Classificação da turma"><tbody></tbody></table></div>
+          </div>
         </details>
       </aside>
       <div class="titulos-galacticos">
