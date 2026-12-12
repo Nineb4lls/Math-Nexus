@@ -515,7 +515,7 @@ class StarJourney {
   mapAttitude(attitude){
     return this.visibleMapRotation===IDENTITY3?attitude:mul3(this.visibleMapRotation,attitude);
   }
-  submitShip(cam,still=false){
+  submitShip(cam,still=false,shipGlow=0){
     if(this.lessonTakeoff){
       const target={...this.berthPose(this.restPoint(this.active),1),size:SHIP_SCALE};
       const pose=lessonTakeoffPose(this.lessonTakeoff,this.worlds[this.active],target),pos=pose.pos;
@@ -525,7 +525,7 @@ class StarJourney {
     const landing=this.lessonLanding||this.lessonDocked;
     if(landing){
       const body=this.worlds[this.active],pose=this.lessonLanding?lessonLandingPose(landing,body):dockedLandingPose(landing,body,this.surfaceRotation(this.active)),pos=pose.pos;
-      this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],pose.size,pose.rotation,pose.thrust,this.lightAt(pos),still,0,pose.gear,pose.suspension);
+      this.planets.shuttle([pos.x-cam.x,cam.y-pos.y,cam.z-pos.z],pose.size,pose.rotation,pose.thrust,this.lightAt(pos),still,0,pose.gear,pose.suspension,shipGlow);
       this.lastShip=pose;return null;
     }
     const f=this.flight,p=f?f.percent:0;
@@ -620,6 +620,7 @@ class StarJourney {
     const enteringTunnel=departure?.centered&&!departure.reduced;
     const scenery=enteringTunnel?1-ease((departure.time-.25)/(JUMP_FIRE-.25)):1;
     this.drawOrbits(cam);this.drawCorona(cam,scenery);
+    const lights=this.conquestBurst?conquestLights(this.conquestBurst):null;
     this.planets.begin(this.w,this.h,cam.f,cam.map);
     const sun=this.project(SOL,cam);
     if(scenery>.003&&sun&&sun.depth>SOL.r*.85&&sun.x+sun.k*SOL.r*1.4>0&&sun.x-sun.k*SOL.r*1.4<this.w&&sun.y+sun.k*SOL.r*1.4>0&&sun.y-sun.k*SOL.r*1.4<this.h)
@@ -660,7 +661,7 @@ class StarJourney {
       const body=this.worlds[i],group=this.mapAttitude(this.planetRotation(i));
       const rotation=this.surfaceRotation(i,group);
       const ring=mul3(group,RING_ORIENTATION);
-      this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,this.lightAt(body));
+      this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,this.lightAt(body),WORLDS[i],i===this.active?lights?.planet:0);
       if(this.isConquered?.(i)){
         submitConquestFlag(this.planets,i,body,cam,rotation,this.lightAt(body),this.reduced.matches?0:this.clock,
           this.isPerfect?.(i),this.conquestSites[i]?.rotation);
@@ -675,7 +676,7 @@ class StarJourney {
       const s=this.workshopShip;
       this.planets.shuttle(s.center,s.size,s.rotation,s.thrust,s.light);
     }else if(!this.workshopPhase){
-      const departureArea=this.submitShip(cam,!!still);
+      const departureArea=this.submitShip(cam,!!still,lights?.ship);
       if(departureArea)labelObstacles.push(departureArea);
     }
     const frame=still?[this.w,this.h,this.displayDensity,orbit.toYaw,orbit.toPitch,this.reduced.matches].join("|"):null;

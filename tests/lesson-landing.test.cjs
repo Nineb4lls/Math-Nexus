@@ -132,3 +132,31 @@ test('return restores touchdown after a long quiz, respects reduced motion and c
   })()`,ctx);
   assert.ok(result.visible&&result.ended&&result.left&&result.reduced);
 });
+
+test('white light starts at emission on the planet and only at hull contact on the ship',()=>{
+  const result=vm.runInContext(`(()=>{
+    const body={x:-1,y:0,z:12,r:1.12};
+    const pose=lessonLandingPose({t:LESSON_LANDING_SECONDS,rotation:IDENTITY3,size:.2,offset:[0,0,0]},body);
+    const dock=anchorLandingPose(pose,body,mul3(rotY(.63),rotX(.4)));
+    const burst=conquestBurst(dock,null,generator(47));
+    const lightsAt=time=>{burst.time=time;return conquestLights(burst);};
+    const firstLaunch=Math.min(...burst.particles.map(p=>p.delay));
+    const firstHit=Math.min(...burst.particles.map(p=>p.contact));
+    const lastHit=Math.max(...burst.particles.map(p=>p.contact));
+    const contacts=burst.particles.every(p=>{
+      const point=sparkPosition(burst,p,(p.contact-p.delay)/p.flight);
+      const distance=Math.hypot(...point.map((v,k)=>v-dock.local[k]))/dock.scale;
+      return p.contact>p.delay&&p.contact<p.delay+p.flight&&distance>.3&&distance<1.1;
+    });
+    return {contacts,before:lightsAt(firstLaunch),launch:lightsAt(firstLaunch+.45),approach:lightsAt(firstHit-.001),
+      overlap:lightsAt(firstHit+.35),late:lightsAt(lastHit),fade:lightsAt(lastHit+.43),done:lightsAt(burst.duration)};
+  })()`,setup());
+  assert.ok(result.contacts);
+  assert.equal(result.before.planet,0);
+  assert.ok(result.launch.planet>0&&result.launch.planet<1);
+  assert.equal(result.approach.ship,0);
+  assert.ok(result.overlap.planet>0&&result.overlap.ship>0&&result.overlap.ship<1);
+  assert.equal(result.late.planet,0);
+  assert.ok(result.late.ship>result.fade.ship&&result.fade.ship>0);
+  assert.equal(result.done.planet,0);assert.equal(result.done.ship,0);
+});

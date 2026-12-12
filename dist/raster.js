@@ -75,7 +75,7 @@ class OrbitRaster {
   }
   draw(cmd,writeDepth){
     const mesh=cmd.mesh,inData=mesh.vertices,idx=mesh.indices,m=cmd.orientation,count=inData.length/VERTEX_SIZE;
-    const bay=cmd.kind===MATERIAL.bay;
+    const bay=cmd.kind===MATERIAL.bay,whiteGlow=cmd.whiteGlow??0;
     let projected=this.work.get(mesh);if(!projected){projected=new Float32Array((count+(bay?idx.length/3*2:0))*12);this.work.set(mesh,projected);}
     const k=cmd.kind,globe=k===MATERIAL.planet,ring=k===MATERIAL.ring,air=k===MATERIAL.air,jet=k===MATERIAL.jet,glow=k===MATERIAL.glow;
     const star=k===MATERIAL.star,radialScale=cmd.size*(air?1.105:1),[cx,cy,cz]=cmd.center,[sx,sy,sz]=cmd.light;
@@ -106,6 +106,11 @@ class OrbitRaster {
         const fill=this.chartFill*(.16+.14*Math.max(0,-.20*nx+.30*ny+.93*nz));r+=fill;g+=fill;bl+=fill;
         const rim=Math.pow(1-nv,3.65)*(.16+.38*smooth(-.43,.76,nd));
         ar=cmd.tint[0]*rim;ag=cmd.tint[1]*rim;ab=cmd.tint[2]*rim;
+        if(whiteGlow){
+          const amount=whiteGlow*(.08+.22*(1-nv)**2);
+          r*=1-amount;g*=1-amount;bl*=1-amount;
+          ar=mix(ar,1,amount);ag=mix(ag,1,amount);ab=mix(ab,1,amount);
+        }
       }else if(star){
         const limb=Math.pow(nv,.56);r=.99+.055*limb;g=.61+.445*limb;bl=.41+.64*limb;
       }else if(bay){
@@ -138,14 +143,19 @@ class OrbitRaster {
         }
         if(this.chartFill<0){const gain=gloss>1.4?.72:.93;r*=gain;g*=gain;bl*=gain;}
         const shade=cmd.shade??1;r*=shade;g*=shade;bl*=shade;
+        if(whiteGlow){
+          const amount=whiteGlow*(.22+.20*(1-nv)**2);
+          r=mix(r,1,amount);g=mix(g,1,amount);bl=mix(bl,1,amount);
+        }
       }else if(ring){
         const front=lx*sx+ly*sy+lz*sz,perp=Math.hypot(lx-sx*front,ly-sy*front,lz-sz*front);
         const light=front<0?.42+.58*smooth(.91,1.035,perp):1,t=.48+.35*Math.cos(34*u);
         r=(.60+.40*t)*light;g=(.52+.33*t)*light;bl=(.71+.09*t)*light;
       }else if(air){
         const impact=Math.hypot(vy*cz-vz*cy,vz*cx-vx*cz,vx*cy-vy*cx)/cmd.size,light=smooth(-.65,.85,nd);
-        alpha*=Math.exp(-Math.max(0,impact-1)*34)*(1-smooth(1.065,1.105,impact))*(.26+.32*light);
+        alpha*=Math.exp(-Math.max(0,impact-1)*(34-14*whiteGlow))*(1-smooth(1.065,1.105,impact))*(.26+.32*light+.22*whiteGlow);
         const t=light*.28;r=cmd.tint[0]*(1-t)+.99*t;g=cmd.tint[1]*(1-t)+.8*t;bl=cmd.tint[2]*(1-t)+.58*t;
+        if(whiteGlow){r=mix(r,1,.88*whiteGlow);g=mix(g,1,.88*whiteGlow);bl=mix(bl,1,.88*whiteGlow);}
       }else if(glow){
         [r,g,bl]=cmd.tint;alpha*=Math.max(0,-nx*vx-ny*vy-nz*vz)**6;
       }else{

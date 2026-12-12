@@ -29,7 +29,7 @@ precision highp int;
 uniform sampler2D albedo, terrain;
 uniform vec3 center,tint,ringAxis,sun;
 uniform mat3 orientation;
-uniform float size,alpha,thrust,chartFill,modelShade;
+uniform float size,alpha,thrust,chartFill,modelShade,whiteGlow;
 uniform int kind;
 uniform vec3 surfaceFx;
 varying vec3 eyePosition, localPosition, eyeNormal;
@@ -103,6 +103,7 @@ void main(){
     col+=tint*rim*(.16+.42*smoothstep(-.43,.76,nd));
     if(surfaceFx.y>.5)col+=vec3(.55,.82,.92)*.19*pow(max(0.,dot(n,normalize(s+v))),24.)*direct;
     if(surfaceFx.z>.5)col+=base*smoothstep(.06,.52,base.r-base.b)*(.34+.68*(1.-direct));
+    col=mix(col,vec3(1.),whiteGlow*(.08+.22*(1.-nv)*(1.-nv)));
   }else if(kind==1){
     float nd=max(dot(n,s),0.),nv=clamp(dot(n,v),0.,1.),gloss=coating.a;
     vec3 ref=reflect(-v,n),halfway=normalize(s+v);
@@ -131,6 +132,7 @@ void main(){
     if(gloss>1.4)col=mix(coating.rgb*1.09,vec3(.94,.99,1.),.80*clamp(thrust,0.,1.));
     if(chartFill<0.)col*=gloss>1.4?.72:.93;
     col*=modelShade;
+    col=mix(col,vec3(1.),whiteGlow*(.22+.20*(1.-nv)*(1.-nv)));
   }else if(kind==2){
     float r=uv.x;
     vec3 pos=orientation*localPosition;
@@ -140,10 +142,11 @@ void main(){
     opacity*=band(r);
   }else if(kind==3){
     float impact=length(cross(normalize(eyePosition),center))/size;
-    float glow=exp(-max(0.,impact-1.)*34.)*(1.-smoothstep(1.065,1.105,impact));
+    float glow=exp(-max(0.,impact-1.)*(34.-14.*whiteGlow))*(1.-smoothstep(1.065,1.105,impact));
     vec3 rad=normalize(orientation*localPosition);float lit=smoothstep(-.65,.85,dot(rad,s));
     col=mix(tint,vec3(.99,.80,.58),lit*.28);
-    opacity*=glow*(.26+.32*lit);
+    col=mix(col,vec3(1.),.88*whiteGlow);
+    opacity*=glow*(.26+.32*lit+.22*whiteGlow);
   }else if(kind==5){
     float limb=pow(clamp(dot(n,v),0.,1.),.56);
     col=texture2D(albedo,uv).rgb*mix(vec3(.99,.61,.41),vec3(1.045,1.055,1.05),limb);
@@ -222,7 +225,7 @@ class OrbitRenderer {
       if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
       gl.useProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
       this.u={};this.attributes={};
-      for(const k of ["center","orientation","projection","size","alpha","kind","surfaceFx","tint","ringAxis","sun","albedo","terrain","thrust","chartFill","modelShade"])this.u[k]=gl.getUniformLocation(program,k);
+      for(const k of ["center","orientation","projection","size","alpha","kind","surfaceFx","tint","ringAxis","sun","albedo","terrain","thrust","chartFill","modelShade","whiteGlow"])this.u[k]=gl.getUniformLocation(program,k);
       for(const k of ["position","normal","texcoord","paint"]){const loc=gl.getAttribLocation(program,k);this.attributes[k]=loc;gl.enableVertexAttribArray(loc);}
       gl.uniform1i(this.u.albedo,0);gl.uniform1i(this.u.terrain,1);gl.uniform3fv(this.u.sun,SUN);
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -303,17 +306,18 @@ class OrbitRenderer {
   star(center,r,orientation,alpha=1){
     this.solid.push({kind:MATERIAL.star,center,size:r,mesh:this.atmosphere,orientation,i:this.textures.length,alpha,tint:[1,.7,.2],ringAxis:[0,1,0],thrust:1,light:SUN});
   }
-  planet(i,center,r,screenR,orientation,ringRotation,alpha,light,world=WORLDS[i]){
+  planet(i,center,r,screenR,orientation,ringRotation,alpha,light,world=WORLDS[i],whiteGlow=0){
     const axis=ringRotation.slice(3,6),base={center,size:r,i,world,alpha,tint:world.cor,ringAxis:axis,thrust:1,light};
-    this.solid.push({...base,kind:MATERIAL.planet,mesh:this.geometry(i,screenR),orientation});
-    if(!world.airless)this.transparent.push({...base,kind:MATERIAL.air,mesh:this.atmosphere,orientation});
+    this.solid.push({...base,kind:MATERIAL.planet,mesh:this.geometry(i,screenR),orientation,whiteGlow});
+    if(!world.airless)this.transparent.push({...base,kind:MATERIAL.air,mesh:this.atmosphere,orientation,whiteGlow});
     if(world.rings)this.transparent.push({...base,kind:MATERIAL.ring,mesh:this.rings,orientation:ringRotation});
   }
-  shuttle(center,size,orientation,thrust,light,still=false,heat=0,gear=0,suspension=0){
+  shuttle(center,size,orientation,thrust,light,still=false,heat=0,gear=0,suspension=0,whiteGlow=0){
     const cmd={center,size,orientation,thrust,shuttle:true,i:0,alpha:1,tint:[.4,.8,1],ringAxis:[0,1,0],light};
     const model=(this.ready||still)&&size*this.focal/Math.max(.11,-center[2])>32?this.ship:this.distantShip;
     // The hull draw uses this channel for the emissive nozzle faces, the jet draw for exhaust length.
-    this.solid.push({...cmd,thrust:heat,kind:MATERIAL.ship,mesh:model.hull});
+    this.solid.push({...cmd,thrust:heat,kind:MATERIAL.ship,mesh:model.hull,whiteGlow});
+    if(whiteGlow>0)this.glow(center,size*2.12,[1,1,1],.40*whiteGlow);
     if(gear>0)this.solid.push({...cmd,thrust:0,kind:MATERIAL.ship,mesh:landingGearGeometry(gear,suspension)});
     if(thrust>0)this.transparent.push({...cmd,kind:MATERIAL.jet,mesh:model.exhaust});
   }
@@ -351,7 +355,7 @@ class OrbitRenderer {
     gl.uniform1f(u.size,cmd.size);gl.uniform1f(u.alpha,cmd.alpha);gl.uniform1i(u.kind,k);
     gl.uniform3f(u.surfaceFx,cmd.world?.asteroid?-1:cmd.world?.rings?1:0,cmd.world?.ice?1:0,cmd.world?.lava?1:0);
     gl.uniform3fv(u.tint,cmd.tint);gl.uniform3fv(u.ringAxis,cmd.ringAxis);gl.uniform1f(u.thrust,cmd.thrust);
-    gl.uniform3fv(u.sun,cmd.light);gl.uniform1f(u.modelShade,cmd.shade??1);
+    gl.uniform3fv(u.sun,cmd.light);gl.uniform1f(u.modelShade,cmd.shade??1);gl.uniform1f(u.whiteGlow,cmd.whiteGlow??0);
     if(k===MATERIAL.star){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture(this.starTexture));}
     if(k===MATERIAL.bay){
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture(this.textures[0]));

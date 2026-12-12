@@ -78,6 +78,7 @@ function conquestSparkGeometry(){
   },row=>[.83+.17*ease(row/3),.91+.09*ease(row/3),1,1.6],{wrap:true,flip:true});
   return sparkMesh=mesh.finish();
 }
+const CONQUEST_LIGHT_SECONDS=.56;
 function conquestBurst(dock,field,random=Math.random){
   const burst={time:0,duration:0,particles:[],up:unit(dock.local),target:Math.hypot(...dock.local),
     right:dock.attitude.slice(0,3),front:dock.attitude.slice(6,9)};
@@ -85,7 +86,8 @@ function conquestBurst(dock,field,random=Math.random){
     const p={delay:(i+random())*.031,flight:1.18+random()*.66,size:.0055+random()*.009,
       angle:.37+random()*.92,bearing:((i*.618+random()*.24)%1)*Math.PI,bend:(random()-.5)*.97,lift:.18+random()*.18};
     p.start=surfaceRadius(field,sparkDirection(burst,p,0));
-    burst.duration=Math.max(burst.duration,p.delay+p.flight);
+    p.contact=sparkContactTime(burst,p,dock);
+    burst.duration=Math.max(burst.duration,p.delay+p.flight,p.contact+CONQUEST_LIGHT_SECONDS);
     burst.particles.push(p);
   }
   return burst;
@@ -99,6 +101,27 @@ function sparkDirection(burst,p,t){
 function sparkPosition(burst,p,t){
   const radius=mix(p.start,burst.target,t)+4*p.lift*t*(1-t);
   return sparkDirection(burst,p,t).map(v=>v*radius);
+}
+// The flight ends at the ship's centre. Find the earlier contact with an
+// ellipsoid fitted to the hull and canopy, once in the landing frame.
+function sparkContactTime(burst,p,dock){
+  let lo=0,hi=1;
+  for(let j=0;j<8;j++){
+    const t=(lo+hi)/2,d=sparkPosition(burst,p,t).map((v,k)=>(v-dock.local[k])/dock.scale);
+    const x=vdot(d,burst.right)/1.04,y=vdot(d,burst.up)/.56,z=vdot(d,burst.front)/.46;
+    if(x*x+y*y+z*z>1)lo=t;else hi=t;
+  }
+  return p.delay+hi*p.flight;
+}
+function conquestLights(burst){
+  const pulse=age=>ease(age/.11)*ease((CONQUEST_LIGHT_SECONDS-age)/.42);
+  let planet=0,ship=0;
+  for(const p of burst.particles){
+    planet+=pulse(burst.time-p.delay);
+    ship+=pulse(burst.time-p.contact);
+  }
+  // Overlapping pulses blend into one glow with a soft upper limit.
+  return {planet:1-Math.exp(-.18*planet),ship:1-Math.exp(-.21*ship)};
 }
 function submitConquestBurst(renderer,burst,body,cam,rotation,screenRadius){
   const origin=[body.x-cam.x,cam.y-body.y,cam.z-body.z],scale=body.r*limit(205/screenRadius,1,1.65);
