@@ -160,3 +160,34 @@ test('white light starts at emission on the planet and only at hull contact on t
   assert.ok(result.late.ship>result.fade.ship&&result.fade.ship>0);
   assert.equal(result.done.planet,0);assert.equal(result.done.ship,0);
 });
+
+test('lunar flights clear the parent and moon in portrait and landscape',()=>{
+  const ctx=setup();
+  const rows=vm.runInContext(`(()=>{
+    const rows=[];
+    for(const [w,h] of [[1536,742],[390,844],[844,390]]){
+      const scene=Object.create(StarJourney.prototype);
+      Object.assign(scene,{w,h,portrait:w/h<.9,mode:'home',active:0,current:0,clock:0,
+        orbit:{yaw:0,pitch:0},mapRotation:IDENTITY3,reduced:{matches:false},moonButton:{style:{}}});
+      scene.chart=new SolarChart(w,h);
+      for(let t=0;t<600;t+=13){
+        scene.orbitalTime=t;scene.syncView();scene.placeMoonTarget(scene.camera);
+        if(scene.moonButton.hidden)continue;
+        const parent=scene.worlds[0];scene.landForLesson(()=>{},null,true);
+        const trip=scene.lessonLanding;
+        for(let frame=0;frame<=60;frame++){
+          trip.t=frame*MOON_LANDING_SECONDS/60;scene.syncView();
+          const pose=moonLandingPose(trip,trip.moon),p=pose.pos,q=scene.project(p,scene.camera);
+          const gap=b=>Math.hypot(p.x-b.x,p.y-b.y,p.z-b.z)-b.r;
+          if(!q||!(q.x>=0&&q.x<=w&&q.y>=0&&q.y<=h&&gap(parent)>pose.size&&gap(scene.lunarPosition)>pose.size*.54))
+            throw Error('Invalid approach at '+[w,t,frame]);
+        }
+        scene.finishLessonLanding();scene.takeOffFromLesson(()=>{});
+        rows.push(!!scene.lessonTakeoff.moon);
+        scene.lessonTakeoff=null;scene.lastShip=null;
+      }
+    }
+    return rows;
+  })()`,ctx);
+  assert.ok(rows.length>90&&rows.every(Boolean));
+});

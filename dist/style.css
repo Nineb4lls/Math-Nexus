@@ -151,3 +151,17 @@ noscript{position:absolute;inset:40% 15% auto;background:#14243a;color:white;pad
 #reset-confirm{margin:auto;max-width:min(400px,90vw);padding:22px;border:1px solid #655d7d;border-radius:16px;background:#161421;color:#f7f5ff}
 #reset-confirm::backdrop{background:#0009}#reset-confirm p{margin:12px 0 20px}
 #reset-confirm button{padding:9px 13px;margin-right:8px;border:1px solid #655d7d;border-radius:8px;background:#292537;color:white;cursor:pointer}
+
+#moon-extra{
+  position:absolute;z-index:2;transform:translate(-50%,-50%);border:0;background:transparent;
+  border-radius:50%;padding:0;touch-action:manipulation
+}
+#moon-extra::before{
+  content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid #b8dfff;
+  box-shadow:0 0 15px #8acaff42,inset 0 0 12px #8acaff29;animation:planet-invitation 3.2s ease-in-out infinite
+}
+#moon-extra:is(:hover,:focus-visible)::before{border-color:white;box-shadow:0 0 18px #a4dfff88}
+#universo:not([data-view="home"]) #moon-extra,#universo[data-saindo] #moon-extra,
+.lesson-landing #moon-extra,.moon-flight #orbitar{display:none}
+.moon-flight #home{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#moon-extra::before{animation:none;opacity:.5}}

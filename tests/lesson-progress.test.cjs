@@ -253,3 +253,39 @@ test('aula opcional no planeta certo, retorno obrigatório após erros intercala
     assert.equal(state().quiz.practice.id,'reforco-3');
   }
 });
+
+test('a lua permite pular o vídeo e concluir sem reforço ou segunda tentativa',async()=>{
+  const {NexusClient,applyNexusJourney}=require('../dist/nexus-client.js');
+  const ws=[world('soma',15)],client=new NexusClient();
+  const moon={id:'lunar',number:1,title:'Lua dos Números',responses:[],questions:Array.from({length:7},(_,i)=>({
+    id:'q'+i,version:'v1',position:i+1,difficulty:i<3?'medium':'hard',prompt:'Quanto?',choices:[{id:'a',text:'1'},{id:'b',text:'2'}]
+  }))};
+  client.session={student:{role:'student'}};
+  client.journey={moon,planets:{soma:{attempt:null,completed:false}}};
+  client.refresh=()=>client.state=applyNexusJourney(client.journey,ws,{});
+  client.request=async(path,body)=>{
+    assert.equal(body.planetId,'lua-soma');
+    if(path==='/answers'){
+      assert.equal(body.attemptId,moon.id);
+      moon.responses.push({questionId:body.questionId,choiceId:body.choiceId,correct:false});
+      if(moon.responses.length===7)moon.result={correct:0,total:7,points:0,credits:0};
+    }else assert.equal(path,'/attempts');
+    return client.journey;
+  };
+  client.refresh();
+  const app=setup(new Map(),{nexus:client,worlds:ws}),{ctx,nodes}=app;
+  await ctx.openMoonLesson();
+  assert.equal(nodes['planet-video'].open,true);
+  assert.equal(nodes['.video-action'].disabled,false);
+  await nodes['.video-action'].onclick();
+  for(let i=0;i<7;i++){
+    assert.equal(app.state().quiz.step,i);
+    await ctx.answer('1',nodes.answers.children[0]);
+    assert.equal(nodes['planet-video'].open,false);
+    app.next();
+  }
+  assert.equal(nodes['lesson-result-count'].textContent,'0 de 7 acertos');
+  assert.equal(nodes.next.textContent,'Concluir');
+  assert.equal(app.state().solved[0],0);
+  app.review();assert.equal(app.state().quiz.answered,true);
+});

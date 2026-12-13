@@ -66,3 +66,28 @@ function lessonTakeoffPose(takeoff,body,target){
   }
   return {pos:{x:body.x+position[0],y:body.y+position[1],z:body.z+position[2]},rotation,size,gear:1-smootherstep((t-.45)/1.25),suspension:mix(start.suspension||0,0,smootherstep(t/.35)),thrust:.25*smootherstep(t/.6)*(1-.6*smootherstep((t-2.5)/.7))};
 }
+
+const MOON_APPROACH=2.9;
+const MOON_LANDING_SECONDS=MOON_APPROACH+LESSON_LANDING_SECONDS-1.65;
+
+// Cross the foreground first, then brake above the moving target. The last
+// part shares the hover, gear deployment and suspension of the planet landing.
+function moonLandingPose(flight,body){
+  const t=flight.t,normal=unit([-.18,-.94,-.29]);
+  const pose=lessonLandingPose({...flight,t:1.65+Math.max(0,t-MOON_APPROACH)},body);
+  if(t>=MOON_APPROACH)return pose;
+  const u=smootherstep(t/MOON_APPROACH),v=1-u;
+  const end=[pose.pos.x-body.x,pose.pos.y-body.y,pose.pos.z-body.z];
+  const start=flight.offset;
+  const z=Math.min(start[2],-body.r*2);
+  // Quintic Bézier with a long, near-camera transit and an upright approach.
+  const a=[start[0],start[1]-.18,z-.45],b=[start[0]*.52,start[1]*.6-.25,z-.7];
+  const c=[end[0],end[1]-.10,z-.45],d=end.map((n,i)=>n+normal[i]*.09);
+  const offset=start.map((n,i)=>v**5*n+5*u*v**4*a[i]+10*u*u*v**3*b[i]+10*u**3*v*v*c[i]+5*u**4*v*d[i]+u**5*end[i]);
+  const bank=.21*Math.sin(Math.PI*u)*Math.sin(2*Math.PI*u);
+  pose.pos={x:body.x+offset[0],y:body.y+offset[1],z:body.z+offset[2]};
+  pose.rotation=mul3(blendRotation(flight.rotation,pose.rotation,u),rotX(bank));
+  pose.size=mix(flight.size,pose.size,u);
+  pose.thrust+=.23*(1-u);
+  return pose;
+}

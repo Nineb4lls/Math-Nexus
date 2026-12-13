@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,publicJourney}=require('./learning.cjs');
+const {MOON_ID,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,publicJourney}=require('./learning.cjs');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
@@ -111,10 +111,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       let updated;
       if(route==='/api/math/attempts'){
         requireValue(key(body.planetId)&&typeof body.retry==='boolean',400,'Tentativa inválida.');
-        requireValue(PLANETS.includes(body.planetId),400,'Planeta inválido.');
-        const stored=await services.get('banks/'+body.planetId);
-        const oldNumbers=body.planetId==='soma'&&stored?.questions?.length===150&&stored.questions.every(q=>q.id?.startsWith('soma-p'));
-        const bank=oldNumbers||!stored?builtInBank(body.planetId):stored;
+        const source=body.planetId===MOON_ID?'soma':body.planetId;
+        requireValue(PLANETS.includes(source),400,'Planeta inválido.');
+        const stored=await services.get('banks/'+source);
+        const oldNumbers=source==='soma'&&stored?.questions?.length===150&&stored.questions.every(q=>q.id?.startsWith('soma-p'));
+        const bank=oldNumbers||!stored?builtInBank(source):stored;
         updated=await services.transaction(path,current=>{
           const record=startAttempt(current,body.planetId,bank,body,now(),undefined,student.role);
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;
@@ -122,7 +123,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }else if(route==='/api/math/answers'){
         updated=await services.transaction(path,current=>{
           const record=submitAnswer(current,body,now());
-          return record.planets[body.planetId].attempts[body.attemptId].result?.passed ? syncRewards(record) : record;
+          return (body.planetId===MOON_ID?record.moon.result:record.planets[body.planetId].attempts[body.attemptId].result?.passed) ? syncRewards(record) : record;
         });
       }else if(route==='/api/math/lesson-video'){
         updated=await services.transaction(path,current=>completeLessonVideo(current,body,now()));

@@ -371,3 +371,54 @@ test('Planeta 3 usa o banco publicado no Firebase e preserva uma tentativa anter
   assert.equal(resume.statusCode,200);
   assert.deepEqual(s.data.get('students/alice').planets[planetId],before);
 });
+
+test('Lua dos Números: tentativa única, crédito proporcional e progresso independente',async()=>{
+  for(let hits=0;hits<=7;hits++){
+    const s=setup(),session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
+    const planetId='lua-soma',post=(url,body)=>s.request(url,body,headers);
+    const open=()=>post('/attempts',{planetId,retry:false});
+    const main=(await post('/attempts',{planetId:'soma',retry:false})).body.planets.soma;
+    const [one,two]=await Promise.all([open(),open()]);
+    const a=one.body.moon;
+    assert.equal(one.statusCode,200);
+    assert.equal(two.body.moon.id,a.id);
+    assert.deepEqual(a.questions.map(q=>q.difficulty),['medium','medium','medium','hard','hard','hard','hard']);
+    assert.ok(a.questions.every(q=>!('answerId' in q)&&!main.attempt.questions.some(old=>old.id===q.id)));
+    const stored=()=>s.data.get('students/alice');
+    let payload;
+    for(let i=0;i<7;i++){
+      const q=stored().moon.questions[i];
+      const choiceId=i<hits?q.answerId:q.choices.find(c=>c.id!==q.answerId).id;
+      payload={planetId,attemptId:a.id,questionId:q.id,choiceId,requestId:a.id+':'+q.id,activeMs:100};
+      const res=await post('/answers',payload);
+      assert.equal(res.statusCode,200);
+      assert.equal(res.body.moon.responses.length,i+1);
+      assert.ok(!res.body.moon.videoDue&&!res.body.moon.practice);
+      if(i===2)assert.equal((await open()).body.moon.responses.length,3);
+      if(i<6)assert.ok(!res.body.moon.result);
+    }
+    assert.equal((await post('/answers',payload)).statusCode,200);
+    assert.equal((await post('/attempts',{planetId,retry:true,previousAttemptId:a.id})).statusCode,409);
+    const journey=(await open()).body;
+    assert.equal(journey.moon.id,a.id);
+    assert.equal(journey.moon.result.correct,hits);
+    assert.equal(stored().rankingPoints,hits===7?105:hits*10);
+    assert.equal(journey.credits,hits===7?52:hits*5);
+    assert.deepEqual(journey.planets.soma,main);
+    const first=stored().planets.soma.attempts[main.attempt.id];
+    assert.equal((await post('/answers',{...payload,planetId:'soma'})).statusCode,409);
+    if(hits===7){
+      for(const q of first.questions){
+        const r=await post('/answers',{planetId:'soma',attemptId:first.id,questionId:q.id,choiceId:q.answerId,
+          requestId:first.id+':'+q.id,activeMs:200});
+        assert.equal(r.statusCode,200);
+      }
+      const mainReward=(await open()).body.planets.soma.attempt.result;
+      assert.equal(stored().rankingPoints,105+mainReward.points);
+      assert.equal(stored().credits,52+mainReward.credits);
+      assert.equal((await post('/attempts',{planetId:'subtracao',retry:false})).statusCode,200);
+      continue;
+    }
+    assert.equal((await post('/attempts',{planetId:'subtracao',retry:false})).statusCode,403);
+  }
+});

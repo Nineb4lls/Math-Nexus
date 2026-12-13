@@ -185,6 +185,7 @@ function enterFirstSystem(){
     scene=new StarJourney(to,placeMap,flightProgress);
     scene.isConquered=complete;
     scene.isPerfect=perfect;
+    if(nexus){scene.moonButton=byId("moon-extra");updateMoonLabel();}
     oficina=new ShipWorkshop(scene,sound,announce,progressIssue);
   }
   switchView("jump");nav("Pular voo","ir-icon");
@@ -376,6 +377,69 @@ function positionLessonActions(swapped=false){
   byId("lesson-footer-actions").append(swapped?close:next);
   close.className=swapped?"primary":"activity-exit";next.className=swapped?"activity-exit":"primary quiz-next";
 }
+// The moon shares the lesson renderer, never the planet's progress or unlocks.
+function updateMoonLabel(){
+  const a=nexus.journey.moon;
+  const label=a?.result?"Rever desafio extra · "+a.result.correct+" de 7 acertos":
+    a?.responses.length?"Continuar desafio extra · "+a.responses.length+" de 7 respondidas":
+    "Desafio extra · 7 questões · Uma tentativa";
+  byId("moon-extra").title=label;
+  byId("moon-extra").setAttribute("aria-label","Lua dos Números · "+label);
+}
+function moonLesson(attempt){
+  const world={id:"lua-soma",nome:"Desafio extra",serverManaged:true};
+  world.perguntas=attempt.questions.map(q=>[q.prompt,q.choices.map(c=>c.text),null,"",""]);
+  ACTIVITY_CONTENT[world.id]={title:attempt.title,items:attempt.questions.map(q=>({
+    unit:"",kind:q.art?"numeracy":"remote",lesson:q.art,questionId:q.id,
+    story:q.story||"",prompt:q.prompt,alt:q.art?.alt||""
+  }))};
+  return world;
+}
+function moonResponse(i){
+  const a=nexus.journey.moon,r=a.responses[i];
+  return r&&{choiceIndex:a.questions[i].choices.findIndex(c=>c.id===r.choiceId),correct:r.correct};
+}
+function lunarBusy(value){
+  byId("universo").classList.toggle("lesson-landing",value);
+  byId("nav").disabled=value;byId("voltar-galaxia").disabled=value;
+  byId("reset-challenge").disabled=value||!adminAccess||!nexus.journey.planets.soma?.attempt;
+}
+function leaveMoon(){
+  lunarBusy(true);
+  scene.takeOffFromLesson(()=>{
+    byId("universo").classList.remove("moon-flight");
+    lunarBusy(false);
+    byId("orbitar").focus({preventScroll:true});
+  });
+}
+async function openMoonLesson(){
+  try{
+    await nexus.attempt("lua-soma");
+    mergeSavedProgress(nexus.refresh());
+    const a=nexus.journey.moon;
+    quiz={world:0,moon:moonLesson(a),attempt:a.id,step:a.responses.length,screen:"questions",review:false,answered:false};
+    positionLessonActions();byId("close-quiz").before(soundButton);
+    byId("quiz").showModal();sound.setView("quiz");
+    if(nexus.pending?.planetId==="lua-soma"&&a.responses.some(r=>r.questionId===nexus.pending.questionId))nexus.pending=null;
+    if(a.result)showLessonResult();else question();
+  }catch(error){
+    if(quiz?.moon){quiz=null;byId("quiz").close();byId("nav").after(soundButton);}
+    byId("storage-notice").textContent=error.message;byId("storage-notice").hidden=false;
+    leaveMoon();
+  }finally{nexusBusy=false;}
+}
+function beginMoonLanding(){
+  if(!nexus||nexusBusy||view!=="home"||active!==0||quiz||scene.tween||scene.lessonLanding||scene.lessonTakeoff)return;
+  if(scene.lessonDocked){leaveLandedPlanet(beginMoonLanding);return;}
+  lunarBusy(true);nexusBusy=true;
+  byId("universo").classList.add("moon-flight");
+  announce("Pousando na Lua dos Números para o desafio extra.");
+  scene.landForLesson(openMoonLesson,()=>{
+    byId("universo").classList.remove("moon-flight");
+    lunarBusy(false);nexusBusy=false;
+  },true);
+}
+byId("moon-extra").addEventListener("click",beginMoonLanding);
 function openLesson(prepared=false){
   if(nexus&&!prepared&&active!==WORKSHOP_INDEX){prepareNexusLesson();return;}
   if(view!=="home"||quiz)return;
@@ -434,7 +498,7 @@ function videoStorageKey(current){
   return storageKey+".video."+(id==="soma"?"":id+".")+current.attempt;
 }
 function videoCheckpoint(){
-  if(!quiz||quiz.review||finished(quiz.world))return 0;
+  if(!quiz||quiz.moon||quiz.review||finished(quiz.world))return 0;
   const planetId=WORLDS[quiz.world].id;
   if(!Object.hasOwn(planetLessons,planetId))return 0;
   if(nexus)return nexus.journey.planets[planetId].attempt.videoDue||0;
@@ -454,7 +518,7 @@ function presentVideo(due){
         mergeSavedProgress(nexus.refresh());
       }else localStorage.setItem(videoStorageKey(current),String(due));
     }
-    if(quiz===current){current.step=solved[current.world];question();}
+    if(quiz===current){current.step=current.moon?nexus.journey.moon.responses.length:solved[current.world];question();}
   });
 }
 function question(){
@@ -462,15 +526,21 @@ function question(){
   if(due||(!quiz.review&&Object.hasOwn(planetLessons,WORLDS[quiz.world].id)&&
       !(WORLDS[quiz.world].id==="multiplicacao"&&nexus?.journey?.planets.multiplicacao?.attempt?.title==="Multiplicação")&&
       !(WORLDS[quiz.world].id==="divisao"&&nexus?.journey?.planets.divisao?.attempt?.title==="Divisão")&&quiz.step===0&&quiz.videoOffered!==quiz.attempt)){
-    presentVideo(due);return;
+    presentVideo(due);
+    if(quiz.moon){
+      planetVideo.dialog.querySelector("#planet-video-title").textContent="Desafio extra · Lua dos Números";
+      planetVideo.message="Uma tentativa de 7 questões. Cada acerto vale 10 pontos e 5 moedas. Com 7 acertos, você ganha 105 pontos e 52 moedas. O vídeo é opcional.";
+      planetVideo.status.textContent=planetVideo.message;
+    }
+    return;
   }
-  quiz.practice=!quiz.review&&nexus?.journey?.planets[WORLDS[quiz.world].id]?.attempt?.practice||null;
+  quiz.practice=!quiz.moon&&!quiz.review&&nexus?.journey?.planets[WORLDS[quiz.world].id]?.attempt?.practice||null;
   if(quiz.practice)quiz.step=quiz.practice.position-1;
   positionLessonActions();
   answerResult.reset();
   quiz.screen="questions";quiz.answered=false;quiz.correct=false;quiz.selected=null;
   byId("activity-content").hidden=false;byId("lesson-result").hidden=true;byId("review-lesson").hidden=true;
-  const w=WORLDS[quiz.world],q=quiz.practice?[quiz.practice.prompt,quiz.practice.choices.map(c=>c.text)]:w.perguntas[quiz.step];
+  const w=quiz.moon||WORLDS[quiz.world],q=quiz.practice?[quiz.practice.prompt,quiz.practice.choices.map(c=>c.text)]:w.perguntas[quiz.step];
   if(!q){showLessonResult();return;}
   if(!activityPresentation)activityPresentation=new ActivityPresentation();
   const art=activityPresentation.show(w,quiz.step,quiz.practice);
@@ -492,12 +562,13 @@ function question(){
       byId("confirm-answer").disabled=false;
     });choices.append(b);
   }
-  if(!quiz.practice&&(quiz.review||quiz.step<solved[quiz.world]))showAnswer(responses[quiz.world][quiz.step]);
+  if(quiz.moon&&moonResponse(quiz.step))showAnswer(moonResponse(quiz.step));
+  else if(!quiz.moon&&!quiz.practice&&(quiz.review||quiz.step<solved[quiz.world]))showAnswer(responses[quiz.world][quiz.step]);
   else byId("question").focus({preventScroll:true});
   if(nexus)updateNexusClock();
 }
 function showAnswer(response){
-  const w=WORLDS[quiz.world],q=quiz.practice?[quiz.practice.prompt,quiz.practice.choices.map(c=>c.text),null,null,""]:w.perguntas[quiz.step],feedback=byId("feedback");
+  const w=quiz.moon||WORLDS[quiz.world],q=quiz.practice?[quiz.practice.prompt,quiz.practice.choices.map(c=>c.text),null,null,""]:w.perguntas[quiz.step],feedback=byId("feedback");
   quiz.answered=true;quiz.correct=response?.correct??false;quiz.selected=null;
   for(const [index,item] of [...byId("answers").children].entries()){
     item.disabled=true;item.setAttribute("aria-pressed",String(index===response?.choiceIndex));
@@ -514,20 +585,21 @@ function showAnswer(response){
 }
 function showLessonResult(){
   if(!quiz)return;
-  const w=WORLDS[quiz.world],result=lessonResult(w,responses[quiz.world]);
-  if(!result.finished){quiz.step=solved[quiz.world];quiz.review=false;question();return;}
-  positionLessonActions(result.passed&&quiz.world<total-1);
+  const w=quiz.moon||WORLDS[quiz.world],result=quiz.moon?
+    {...nexus.journey.moon.result,finished:!!nexus.journey.moon.result,passed:true}:lessonResult(w,responses[quiz.world]);
+  if(!result.finished){quiz.step=quiz.moon?nexus.journey.moon.responses.length:solved[quiz.world];quiz.review=false;question();return;}
+  positionLessonActions(!quiz.moon&&result.passed&&quiz.world<total-1);
   answerResult.reset();activityPresentation?.hide();
   quiz.screen="result";quiz.review=false;quiz.answered=true;quiz.selected=null;
   byId("activity-content").hidden=true;byId("lesson-result").hidden=false;
   byId("lesson-result").dataset.state=result.passed?"complete":"incomplete";
   byId("activity-title").textContent=activityText(ACTIVITY_CONTENT[w.id]?.title||w.nome);
   byId("activity-breadcrumb").textContent="· Etapa 1 · "+w.nome;
-  byId("quiz-progress").textContent="Resultado da aula";
+  byId("quiz-progress").textContent=quiz.moon?"Resultado do desafio extra":"Resultado da aula";
   const track=byId("activity-track");
   track.setAttribute("aria-valuemax",String(result.total));track.setAttribute("aria-valuenow",String(result.total));
   track.setAttribute("aria-valuetext",result.correct+" acertos em "+result.total+" questões");track.firstElementChild.style.width="100%";
-  byId("lesson-result-title").textContent=result.passed?"Aula completa!":"Aula incompleta";
+  byId("lesson-result-title").textContent=quiz.moon?(result.correct===7?"Desafio perfeito! Bônus de 50%":"Desafio extra concluído!") :result.passed?"Aula completa!":"Aula incompleta";
   const earned=w.serverManaged?result:lessonRewards(result,quiz.attempt+1);
   const gain=value=>value>0?"+"+value:"0";
   byId("lesson-result-points").textContent=gain(earned.points);
@@ -538,25 +610,27 @@ function showLessonResult(){
   byId("feedback").dataset.kind="";
   byId("confirm-answer").hidden=true;byId("confirm-answer").disabled=true;
   byId("review-lesson").hidden=false;
-  byId("next").textContent=result.passed?(quiz.world<total-1?"Viajar para "+WORLDS[quiz.world+1].nome:"Concluir etapa"):"Tentar aula novamente";
+  byId("next").textContent=quiz.moon?"Concluir":result.passed?(quiz.world<total-1?"Viajar para "+WORLDS[quiz.world+1].nome:"Concluir etapa"):"Tentar aula novamente";
   byId("next").hidden=false;
   document.querySelector(".activity-scroll").scrollTop=0;
   byId("lesson-result-title").focus({preventScroll:true});
 }
 async function answer(n,b){
   if(!quiz||quiz.answered||quiz.review||nexusBusy||(!nexus&&b.disabled))return;
-  const q=WORLDS[quiz.world].perguntas[quiz.step],choiceIndex=[...byId("answers").children].indexOf(b);
+  const q=(quiz.moon||WORLDS[quiz.world]).perguntas[quiz.step],choiceIndex=[...byId("answers").children].indexOf(b);
   if(choiceIndex<0)return;
   if(nexus){
-    const current=quiz,planet=WORLDS[current.world].id,remote=current.practice||nexus.journey.planets[planet].attempt.questions[current.step];
+    const current=quiz,planet=(current.moon||WORLDS[current.world]).id;
+    const attempt=current.moon?nexus.journey.moon:nexus.journey.planets[planet].attempt;
+    const remote=current.practice||attempt.questions[current.step];
     nexusBusy=true;byId("confirm-answer").disabled=true;
     for(const item of byId("answers").children)item.disabled=true;
     try{
       await nexus.answer(planet,remote.id,remote.choices[choiceIndex].id);
       mergeSavedProgress(nexus.refresh());
-      const response=current.practice?{choiceIndex,correct:nexus.journey.planets[planet].attempt.lastPractice.correct}:responses[current.world][current.step];
+      const response=current.moon?moonResponse(current.step):current.practice?{choiceIndex,correct:nexus.journey.planets[planet].attempt.lastPractice.correct}:responses[current.world][current.step];
       if(!response)throw new Error("Resposta ainda não confirmada. Tente novamente.");
-      if(quiz===current){showAnswer(response);answerResult.show(response.correct?"right":"wrong");scheduleRequiredVideo();}
+      if(quiz===current){showAnswer(response);answerResult.show(response.correct?"right":"wrong");if(!current.moon)scheduleRequiredVideo();}
     }catch(error){if(quiz===current){byId("feedback").textContent=error.message;byId("confirm-answer").disabled=false;}}
     finally{nexusBusy=false;}
     return;
@@ -585,6 +659,7 @@ function closeQuiz(advance=false){
   answerResult.reset();
   const q=quiz;quiz=null;activityPresentation?.hide();byId("quiz").close();
   byId("nav").after(soundButton);
+  if(q.moon){updateMoonLabel();sound.setView("home");leaveMoon();return;}
   if(advance===true&&q.screen==="result"&&complete(q.world)&&q.world<total-1){
     launch(q.world,q.world+1);return;
   }
@@ -599,6 +674,11 @@ function closeQuiz(advance=false){
 byId("next").addEventListener("click",async()=>{
   if(nexusBusy)return;
   if(!quiz?.answered)return;
+  if(quiz.moon){
+    if(quiz.screen==="result"){closeQuiz();return;}
+    if(++quiz.step>=quiz.moon.perguntas.length)showLessonResult();else question();
+    return;
+  }
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(quiz.attempt!==attempts[quiz.world]){syncQuizFromProgress();return;}
   if(quiz.screen==="result"){
@@ -619,6 +699,7 @@ byId("next").addEventListener("click",async()=>{
 });
 byId("review-lesson").addEventListener("click",()=>{
   if(!quiz||quiz.screen!=="result")return;
+  if(quiz.moon){quiz.review=true;quiz.step=0;question();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(quiz.attempt!==attempts[quiz.world]){syncQuizFromProgress();return;}
   quiz.review=true;quiz.step=0;question();
@@ -651,7 +732,7 @@ window.addEventListener("storage",e=>{
 function updateNexusClock(){
   if(!nexus)return;
   const playing=!planetVideo.dialog.open&&quiz&&quiz.screen==="questions"&&!quiz.answered&&!quiz.review&&!nexus.pending;
-  const attempt=playing?nexus.journey.planets[WORLDS[quiz.world].id].attempt:null;
+  const attempt=playing?(quiz.moon?nexus.journey.moon:nexus.journey.planets[WORLDS[quiz.world].id].attempt):null;
   const key=attempt?attempt.id+":"+(quiz.practice||attempt.questions[quiz.step]).id:nexus.clockKey;
   nexus.track(key,Boolean(playing&&!document.hidden&&document.hasFocus()));
 }
