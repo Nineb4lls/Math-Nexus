@@ -237,8 +237,9 @@ function switchView(next){
   byId("galaxia").hidden=!galactic;
   byId("galaxia").inert=next!=="galaxy";
   if(galaxy.exterior.visible!==galactic)galaxy.exterior.setVisible(galactic,oficina?.equipped);
-  byId("voltar-galaxia").hidden=next!=="map";
-  byId("voltar-galaxia").disabled=next!=="map";
+  const canReturn=next==="map"||next==="home";
+  byId("voltar-galaxia").hidden=!canReturn;
+  byId("voltar-galaxia").disabled=!canReturn;
   byId("home").hidden=screen!=="home";byId("home").inert=departing;
   byId("mapa").hidden=screen!=="map"&&screen!=="arrival";byId("viagem").hidden=next!=="flight";
   byId("mapa").inert=next!=="map";
@@ -254,9 +255,11 @@ function showGalaxy(selected=null,{focus=true,park=true}={}){
 }
 function returnToGalaxy(){
   if(scene?.lessonLanding||scene?.lessonTakeoff)return;
-  if(view!=="map")return;
+  if(view!=="map"&&view!=="home")return;
+  if(scene.lessonDocked){leaveLandedPlanet(returnToGalaxy);return;}
+  const fromMap=view==="map";
   switchView("departure");nav("Pular voo","ir-icon");
-  byId("nav").focus({preventScroll:true});announce("A nave vai contornar "+DESTINATIONS[scene.current].nome+" e voltar à galáxia.");
+  byId("nav").focus({preventScroll:true});announce(fromMap?"A nave vai contornar "+DESTINATIONS[scene.current].nome+" e voltar à galáxia.":"Voltando à galáxia.");
   scene.depart(galaxy.exterior.warp,(time,duration)=>{
     if(duration<1)return;
     sound.setProgress(time/duration,duration);

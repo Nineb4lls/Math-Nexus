@@ -99,3 +99,25 @@ test('the stereo pass sweeps right and drops in pitch as the hull leaves',()=>{
   assert.ok(approach.pan<0&&exit.pan>0&&approach.pitch>exit.pitch);
   assert.ok(flybyMix(pass).gain>flybyMix(lap).gain);
 });
+
+test('Galáxia fica disponível no planeta e no mapa e aguarda a decolagem',()=>{
+  const game=fs.readFileSync(path.join(__dirname,'../dist/jogo.js'),'utf8');
+  const nodes={},byId=id=>nodes[id]??={dataset:{},style:{removeProperty(){}},toggleAttribute(){},focus(){},addEventListener(){}};
+  let takeoff,departures=0;
+  const scene={current:0,takeOffFromLesson(cb){takeoff=cb;},depart(){departures++;}};
+  const ui=vm.createContext({byId,scene,oficina:null,view:'galaxy',galaxy:{exterior:{visible:false,setVisible(){}}},sound:{setView(){}},
+    nav(){},announce(){},clearTimeout,mapTimer:0,DESTINATIONS:[{nome:'Números'}]});
+  byId('universo').classList={add(){},remove(){}};
+  vm.runInContext(game.slice(game.indexOf('function switchView('),game.indexOf('function home(i,'))+
+    game.slice(game.indexOf('function leaveLandedPlanet('),game.indexOf('function map(){')),ui);
+  const back=byId('voltar-galaxia');
+  for(const mode of ['flight','arrival','jump','galaxy','map','home']){
+    ui.switchView(mode);
+    assert.equal(back.hidden,!['map','home'].includes(mode));
+    assert.equal(back.disabled,back.hidden);
+  }
+  scene.lessonDocked=true;ui.returnToGalaxy();assert.equal(departures,0);
+  scene.lessonDocked=false;takeoff();assert.equal(departures,1);
+  assert.equal(back.hidden,true);ui.returnToGalaxy();assert.equal(departures,1);
+  ui.switchView('map');ui.returnToGalaxy();assert.equal(departures,2);
+});

@@ -229,6 +229,7 @@ test('aula opcional no planeta certo, retorno obrigatório após erros intercala
     assert.equal(tabs.hidden,!part);
     if(part){
       assert.equal(tabs.children.length,2);
+      assert.deepEqual(tabs.children.map(b=>b.firstElementChild.textContent),['Contas sem reagrupamento','Contas com reagrupamento']);
       for(const [i,v] of [player,nodes['.video-second']].entries()){
         tabs.children[i].onclick();
         assert.equal(v.hidden,false);

@@ -14,10 +14,12 @@
   --map-control-fill:#0d151dcc;
   --map-control-edge:var(--line);
 }
-#universo[data-view="map"] :is(#nav,#som,#voltar-galaxia){
+#universo[data-view="map"] :is(#nav,#som,#voltar-galaxia),
+#universo[data-view="home"] #voltar-galaxia{
   background:var(--map-control-fill);border:1px solid var(--map-control-edge);box-sizing:border-box
 }
-#universo[data-view="map"] :is(#nav,#som,#voltar-galaxia):is(:hover,:focus-visible){
+#universo[data-view="map"] :is(#nav,#som,#voltar-galaxia):is(:hover,:focus-visible),
+#universo[data-view="home"] #voltar-galaxia:is(:hover,:focus-visible){
   background:#1b2732;border-color:#96a8b8
 }
 #ranking[data-viewer="staff"]{
