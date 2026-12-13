@@ -158,7 +158,6 @@
       </button>
       <h1 class="map-heading" id="mapa-title" tabindex="-1">Sistema solar</h1>
       <div id="rank-hud" hidden role="group" aria-label="Indicadores do ranking">
-        <button type="button" class="stats-trigger" hidden aria-label="Ver minhas estatísticas" aria-haspopup="dialog"><span></span><span></span><span></span></button>
         <div data-metric="points"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#hud-points"></use></svg><span><small>Pontos</small><b>—</b></span></div>
         <div data-metric="position"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#hud-podium"></use></svg><span><small>Posição</small><b>—</b></span></div>
         <div data-metric="credits"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#hud-credits"></use></svg><span><small>Créditos</small><b>—</b></span></div>
@@ -333,12 +332,12 @@
   </form>
   <div class="stats-scroll" tabindex="0" role="region" aria-label="Pontuação, ranking e jornada">
     <p class="stats-points">
-      <svg width="54" height="54" aria-hidden="true"><use href="#points-icon"></use></svg>
+      <svg width="54" height="54" viewBox="0 0 48 48" aria-hidden="true"><use href="#hud-points"></use></svg>
       <strong data-stat="points"></strong> <span>pontos</span>
     </p>
     <dl class="stats-grid">
       <div>
-        <dt><svg class="stats-icon" aria-hidden="true"><use href="#podium-icon"></use></svg>Posição na turma</dt>
+        <dt><svg class="stats-icon stats-trophy" viewBox="0 0 48 48" aria-hidden="true"><use href="#hud-podium"></use></svg>Posição na turma</dt>
         <dd data-stat="position"></dd>
       </div>
       <div>

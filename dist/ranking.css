@@ -74,7 +74,7 @@
 }
 #rank-hud::before{content:"";position:absolute;inset:100% 0 auto;height:20px;border-top:1px solid #cccbd173;border-radius:50%}
 #rank-hud [data-metric]{display:flex;align-items:center;justify-content:center;gap:clamp(6px,.62vw,11px);line-height:1.15}
-#rank-hud[data-viewer="staff"] [data-metric]{pointer-events:auto}
+#rank-hud [data-metric]{pointer-events:auto;cursor:default}
 #rank-hud [data-metric="points"]{--glow:#42b1ff}
 #rank-hud :is([data-metric="position"],[data-metric="classified"]){--glow:#bb80ff}
 #rank-hud [data-metric="credits"]{--glow:#ffda35}
@@ -82,19 +82,9 @@
   display:block;width:clamp(29px,2.6vw,40px);height:auto;flex:none;overflow:visible;
   filter:drop-shadow(0 0 4px color-mix(in srgb,var(--glow,#000) 34%,transparent))
 }
-/* Three hover zones share the existing achievements button and tab stop. */
-#rank-hud .stats-trigger:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);align-items:stretch}
-@media (prefers-reduced-motion:no-preference){
-  #rank-hud svg{transition:transform .24s ease,filter .24s ease}
-  #rank-hud .stats-trigger:focus-visible ~ [data-metric] svg{
-    filter:drop-shadow(0 0 6px color-mix(in srgb,var(--glow) 65%,transparent))
-  }
-}
 @media (hover:hover) and (prefers-reduced-motion:no-preference){
-  #rank-hud .stats-trigger:has(span:nth-child(1):hover) ~ [data-metric="points"] svg,
-  #rank-hud .stats-trigger:has(span:nth-child(2):hover) ~ [data-metric="position"] svg,
-  #rank-hud .stats-trigger:has(span:nth-child(3):hover) ~ [data-metric="credits"] svg,
-  #rank-hud[data-viewer="staff"] [data-metric]:hover svg{
+  #rank-hud svg{transition:transform .24s ease,filter .24s ease}
+  #rank-hud [data-metric]:hover svg{
     transform:translateY(-2px) scale(1.1);
     filter:drop-shadow(0 0 6px color-mix(in srgb,var(--glow,#ffda35) 65%,transparent))
   }
@@ -170,6 +160,8 @@
 }
 .stats-heading button:hover{color:white;background:#ffffff09;border-color:#96a8b8}
 .stats-points{display:flex;align-items:center;justify-content:center;gap:11px;margin:29px auto 30px}
+.stats-points svg{overflow:visible;filter:drop-shadow(0 0 4px #42b1ff57)}
+.stats-trophy{filter:drop-shadow(0 0 4px #bb80ff57)}
 .stats-points strong{font-size:52px;letter-spacing:-.025em;font-weight:710;line-height:1}
 .stats-points span{font-size:20px;font-weight:510;letter-spacing:-.02em;margin-top:12px;color:#cbd7e3}
 .stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
