@@ -76,35 +76,18 @@ function mountRanking(client) {
     new MutationObserver(fitPulse).observe(profile, {childList:true, subtree:true});
     document.fonts.ready.then(fitPulse);
 
-    const journey = stats.querySelector('[data-journey]');
-    const general = stats.querySelector('[data-general]');
-    const loadBoard = mountGeneralBoard(client, general, format);
-    general.addEventListener('toggle',()=>{
-      if(general.open){
-        journey.open=false;
-        loadBoard('class');
-      }
-    });
-    journey.addEventListener('toggle',()=>{if(journey.open)general.open=false;});
-    stats.addEventListener('close',()=>{general.open=false;});
+    const scroller=stats.querySelector('.stats-scroll');
+    const loadBoard=mountGeneralBoard(client,stats.querySelector('[data-general]'),format);
     for(const trigger of document.querySelectorAll('.stats-trigger')){
       trigger.hidden=false;
       trigger.addEventListener('click',()=>{
         renderStats();
-        general.open = false;
-        journey.open = false;
         stats.showModal();
-        stats.scrollTop = 0;
+        scroller.scrollTop=0;
+        loadBoard('class');
       });
     }
     stats.addEventListener('keydown',event=>event.stopPropagation());
-    stats.addEventListener('cancel', event => {
-      const expanded = general.open ? general : journey;
-      if (!expanded.open) return;
-      event.preventDefault();
-      expanded.open = false;
-      expanded.querySelector('summary').focus();
-    });
   }
 
   function update(data) {
@@ -219,21 +202,15 @@ function mountGeneralBoard(client,section,format){
   const status=section.querySelector('.board-info'),retry=section.querySelector('.board-retry');
   const table=section.querySelector('table'),body=table.querySelector('tbody');
   let version=0,scope='class';
-  function fit(){
-    const dialog=section.closest('dialog');
-    const overflow=section.getBoundingClientRect().bottom-dialog.getBoundingClientRect().bottom;
-    if(overflow>0)dialog.scrollTop+=Math.min(overflow+10,Math.max(0,section.offsetTop-dialog.scrollTop));
-  }
   async function select(next){
     const current=++version;
     scope=next;
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.scope===scope));
     retry.hidden=true;table.hidden=true;
     status.textContent='Carregando classificação…';
-    fit();
     try{
       const data=await client.request('/ranking?scope='+scope);
-      if(current!==version||!section.open)return;
+      if(current!==version||!section.closest('dialog').open)return;
       const mine=data.rows.find(row=>row.mine);
       const label=data.scope==='school'?'Escola · 3º ao 5º ano':data.label;
       status.textContent=label+' · '+(mine?.position?'Você está em '+mine.position+'º lugar':'Você ainda não tem posição')+
@@ -260,11 +237,10 @@ function mountGeneralBoard(client,section,format){
       body.replaceChildren(...rows);
       table.hidden=false;
     }catch{
-      if(current!==version||!section.open)return;
+      if(current!==version||!section.closest('dialog').open)return;
       status.textContent='Não foi possível carregar o ranking.';
       retry.hidden=false;
     }
-    fit();
   }
   buttons.forEach(b=>b.addEventListener('click',()=>select(b.dataset.scope)));
   retry.addEventListener('click',()=>select(scope));

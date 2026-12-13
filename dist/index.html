@@ -288,62 +288,64 @@
       <svg width="20" height="20" aria-hidden="true"><use href="#fechar-icon"></use></svg>
     </button>
   </form>
-  <p class="stats-points">
-    <svg width="54" height="54" aria-hidden="true"><use href="#points-icon"></use></svg>
-    <strong data-stat="points"></strong> <span>pontos</span>
-  </p>
-  <dl class="stats-grid">
-    <div>
-      <dt><svg class="stats-icon" aria-hidden="true"><use href="#podium-icon"></use></svg>Posição na turma</dt>
-      <dd data-stat="position"></dd>
-    </div>
-    <div>
-      <dt>
-        <svg class="stats-icon stats-badge" aria-hidden="true" viewBox="0 0 34 38">
-          <path fill="var(--badge-edge, #9198ab)" d="M3 6 17 1 31 6v11q0 11-14 19Q3 28 3 17z"/>
-          <path fill="var(--badge-light, #e2e7f1)" d="M4.5 7 17 2.6 29.5 7v9.5q0 9.6-12.5 17.5Q4.5 26.1 4.5 16.5z"/>
-          <path fill="var(--badge-shade, #b2bdcf)" d="M17 2.6V34q12.5-7.9 12.5-17.5V7z"/>
-          <path d="m17 10 2.1 4.6 5 .5-3.7 3.6 1 4.9-4.4-2.4-4.4 2.4.9-4.9-3.6-3.6 5-.5z" fill="var(--badge-star, #5c667b)"/>
-        </svg>
-        Brasão atual
-      </dt>
-      <dd data-stat="badge"></dd>
-    </div>
-    <div>
-      <dt><span class="stats-icon stats-planet" aria-hidden="true"></span>Planetas concluídos</dt>
-      <dd data-stat="completed"></dd>
-    </div>
-    <div>
-      <dt title="15 acertos na primeira tentativa">
-        <svg class="stats-icon" aria-hidden="true" viewBox="0 0 38 38">
-          <path fill="#be7827" d="m17 3 4.4 10.3 11 1-8.6 7.3L27 33 17 26 7 33l3-11.4-8.6-7.3 11.2-1z"/>
-          <path fill="#ffda74" d="m17 2 4.4 10.3 11 1-8.6 7.3L27 31 17 25 7 31l3-10.4-8.6-7.3 11.2-1z"/>
-          <path fill="#ffb94c" d="M17 2v15.4L27 31l-3.2-10.4 8.6-7.3-11-1z"/>
-          <path fill="#fff1bf" d="M31 0q.7 5.5 5.5 6Q31.6 7 31 12q-.7-5-5.5-6Q30.3 5.5 31 0"/>
-        </svg>
-        Missões perfeitas<span class="sr-only"> na primeira tentativa</span>
-      </dt>
-      <dd data-stat="perfect"></dd>
-    </div>
-  </dl>
-  <details class="stats-journey stats-ranking" data-general>
-    <summary>Ranking geral <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-    <div class="board-switch" role="group" aria-label="Grupo de comparação">
-      <button type="button" data-scope="class" aria-pressed="true">Turma</button>
-      <button type="button" data-scope="grade" aria-pressed="false">Série/Ano</button>
-      <button type="button" data-scope="school" aria-pressed="false">Escola</button>
-    </div>
-    <p class="board-info" role="status"></p>
-    <button type="button" class="board-retry" hidden>Tentar novamente</button>
-    <table aria-label="Ranking geral" hidden>
-      <thead><tr><th scope="col">Posição</th><th scope="col">Estudante</th><th scope="col">Turma</th><th scope="col">Pontos</th></tr></thead>
-      <tbody></tbody>
-    </table>
-  </details>
-  <details class="stats-journey" data-journey>
-    <summary>Minha jornada <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-    <ul data-stats-planets></ul>
-  </details>
+  <div class="stats-scroll" tabindex="0" role="region" aria-label="Pontuação, ranking e jornada">
+    <p class="stats-points">
+      <svg width="54" height="54" aria-hidden="true"><use href="#points-icon"></use></svg>
+      <strong data-stat="points"></strong> <span>pontos</span>
+    </p>
+    <dl class="stats-grid">
+      <div>
+        <dt><svg class="stats-icon" aria-hidden="true"><use href="#podium-icon"></use></svg>Posição na turma</dt>
+        <dd data-stat="position"></dd>
+      </div>
+      <div>
+        <dt>
+          <svg class="stats-icon stats-badge" aria-hidden="true" viewBox="0 0 34 38">
+            <path fill="var(--badge-edge, #9198ab)" d="M3 6 17 1 31 6v11q0 11-14 19Q3 28 3 17z"/>
+            <path fill="var(--badge-light, #e2e7f1)" d="M4.5 7 17 2.6 29.5 7v9.5q0 9.6-12.5 17.5Q4.5 26.1 4.5 16.5z"/>
+            <path fill="var(--badge-shade, #b2bdcf)" d="M17 2.6V34q12.5-7.9 12.5-17.5V7z"/>
+            <path d="m17 10 2.1 4.6 5 .5-3.7 3.6 1 4.9-4.4-2.4-4.4 2.4.9-4.9-3.6-3.6 5-.5z" fill="var(--badge-star, #5c667b)"/>
+          </svg>
+          Brasão atual
+        </dt>
+        <dd data-stat="badge"></dd>
+      </div>
+      <div>
+        <dt><span class="stats-icon stats-planet" aria-hidden="true"></span>Planetas concluídos</dt>
+        <dd data-stat="completed"></dd>
+      </div>
+      <div>
+        <dt title="15 acertos na primeira tentativa">
+          <svg class="stats-icon" aria-hidden="true" viewBox="0 0 38 38">
+            <path fill="#be7827" d="m17 3 4.4 10.3 11 1-8.6 7.3L27 33 17 26 7 33l3-11.4-8.6-7.3 11.2-1z"/>
+            <path fill="#ffda74" d="m17 2 4.4 10.3 11 1-8.6 7.3L27 31 17 25 7 31l3-10.4-8.6-7.3 11.2-1z"/>
+            <path fill="#ffb94c" d="M17 2v15.4L27 31l-3.2-10.4 8.6-7.3-11-1z"/>
+            <path fill="#fff1bf" d="M31 0q.7 5.5 5.5 6Q31.6 7 31 12q-.7-5-5.5-6Q30.3 5.5 31 0"/>
+          </svg>
+          Missões perfeitas<span class="sr-only"> na primeira tentativa</span>
+        </dt>
+        <dd data-stat="perfect"></dd>
+      </div>
+    </dl>
+    <section class="stats-journey stats-ranking" data-general>
+      <h3>Ranking geral</h3>
+      <div class="board-switch" role="group" aria-label="Grupo de comparação">
+        <button type="button" data-scope="class" aria-pressed="true">Turma</button>
+        <button type="button" data-scope="grade" aria-pressed="false">Série/Ano</button>
+        <button type="button" data-scope="school" aria-pressed="false">Escola</button>
+      </div>
+      <p class="board-info" role="status"></p>
+      <button type="button" class="board-retry" hidden>Tentar novamente</button>
+      <table aria-label="Ranking geral" hidden>
+        <thead><tr><th scope="col">Posição</th><th scope="col">Estudante</th><th scope="col">Turma</th><th scope="col">Pontos</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+    <section class="stats-journey" data-journey>
+      <h3>Minha jornada</h3>
+      <ul data-stats-planets></ul>
+    </section>
+  </div>
 </dialog>
 </body>
 </html>

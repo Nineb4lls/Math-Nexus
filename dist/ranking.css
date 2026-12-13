@@ -123,13 +123,23 @@
 
 /* Minhas conquistas */
 #student-stats{
-  width:min(626px,100vw - 26px);max-width:none;max-height:calc(100dvh - 24px);
-  margin:auto;padding:25px 30px 0;border:1px solid var(--line);border-radius:26px;
+  box-sizing:border-box;width:min(900px,100vw - 24px);max-width:none;max-height:min(94dvh,100dvh - 20px);
+  margin:auto;padding:0;border:1px solid var(--line);border-radius:26px;
   background:#0d151df5;box-shadow:0 22px 55px #0009;backdrop-filter:blur(9px);
-  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#586672 transparent
+  overflow:hidden;overscroll-behavior:contain
 }
+#student-stats[open]{display:flex;flex-direction:column}
+.stats-scroll{
+  min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  scrollbar-gutter:stable;scrollbar-color:#7792aa #14202d;scrollbar-width:auto;
+  padding:0 32px 16px 40px;touch-action:pan-y pinch-zoom
+}
+.stats-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.stats-scroll::-webkit-scrollbar{width:12px}
+.stats-scroll::-webkit-scrollbar-track{background:#14202d}
+.stats-scroll::-webkit-scrollbar-thumb{background:#7792aa;border:3px solid #14202d;border-radius:20px}
 #student-stats::backdrop{background:#000a;backdrop-filter:blur(1px)}
-.stats-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stats-heading{flex:none;padding:22px 32px 18px 40px;border-bottom:1px solid #96a8b82b;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .stats-heading h2{font-weight:660;font-size:clamp(24px,3.15vw,31px);line-height:1.16}
 .stats-heading button{
   flex:none;display:grid;place-items:center;width:35px;height:35px;padding:0;
@@ -149,16 +159,7 @@
 [data-medal="3"] .stats-badge{--badge-edge:#af6c4a;--badge-light:#efba8e;--badge-shade:#d59061;--badge-star:#673d2a}
 [data-medal=""] .stats-badge{--badge-light:#17212b;--badge-shade:#23303d;--badge-star:transparent}
 .stats-journey{margin-top:8px}
-.stats-journey summary{
-  display:flex;align-items:center;justify-content:center;gap:8px;min-height:62px;
-  list-style:none;cursor:pointer;font-weight:570;font-size:16px;letter-spacing:-.015em
-}
-.stats-journey summary::-webkit-details-marker{display:none}
-.stats-journey summary:hover{color:var(--accent)}
-.stats-journey summary:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:14px}
-.stats-journey summary svg{color:#c6d5e2}
-.stats-journey[open] summary svg{transform:rotate(180deg)}
-@media(prefers-reduced-motion:no-preference){.stats-journey summary svg{transition:transform .16s ease}}
+.stats-journey h3{margin:0;padding:22px 0 16px;text-align:center;font-size:19px;font-weight:620;letter-spacing:-.015em}
 .stats-journey ul{margin:0;padding:0 0 18px;list-style:none}
 .stats-journey li{display:flex;align-items:center;gap:11px;padding:12px 6px;border-top:1px solid #96a8b83a;font-size:15px;font-weight:550}
 .stats-journey li::before{content:"";box-sizing:border-box;width:10px;height:10px;flex:none;border:1.5px solid #8494a5;border-radius:50%}
@@ -166,7 +167,9 @@
 .stats-journey .completed::before{background:#75dcaf;border-color:#75dcaf}
 .stats-journey .completed span:last-child{color:#92e4ba}
 @media(max-width:590px){
-  #student-stats{padding:19px 16px 0;border-radius:21px}
+  #student-stats{border-radius:21px}
+  .stats-heading{padding:16px}
+  .stats-scroll{padding:0 12px 12px 16px;scrollbar-width:thin}
   .stats-heading button{width:31px;height:31px}
   .stats-points{margin:23px auto 26px}
   .stats-points strong{font-size:44px}
@@ -177,7 +180,7 @@
   .stats-grid dt{font-size:12px}
   .stats-grid dd{font-size:19px}
   .stats-icon{left:13px;width:27px;height:27px}
-  .stats-journey summary{min-height:54px;font-size:15px}
+  .stats-journey h3{font-size:17px;padding:18px 0 14px}
 }
 @media(max-width:430px){
   .stats-grid>div{padding-inline:4px;text-align:center}
