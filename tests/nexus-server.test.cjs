@@ -604,7 +604,16 @@ test('final: eight independent videos, optional credit, resume at last gate and 
   const done=await snapshot();
   assert.deepEqual(done.watched,[1,3,7,8]);
   assert.equal(done.result.correct,23);
-  assert.ok(done.result.passed&&done.result.points>0);
+  assert.ok(done.result.passed);
+  const student=s.data.get('students/alice');
+  Object.assign(student,{rankingPoints:72,credits:35});
+  for(let i=0;i<2;i++){
+    const journey=await s.request('/journey',undefined,headers);
+    assert.equal(journey.body.planets.final.attempt.result.points,144);
+    assert.equal(journey.body.credits,71);
+    assert.equal(s.data.get('students/alice').rankingPoints,144);
+    assert.equal(s.data.get('students/alice').credits,71);
+  }
 });
 
 test('final: all eight gates can occur and completed lessons carry over after failure',()=>{

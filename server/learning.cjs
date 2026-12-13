@@ -208,12 +208,12 @@ function journeyRewards(record){
     const result=record?.[field]?.result;
     points+=result?.points??0;credits+=result?.credits??0;
   }
-  for(const planet of Object.values(record?.planets||{})){
+  for(const [planetId,planet] of Object.entries(record?.planets||{})){
     const approved=Object.values(planet.attempts||{}).filter(a=>a.result?.passed&&!a.pendingPractice)
       .sort((a,b)=>a.number-b.number)[0];
     if(!approved)continue;
     const errors=(approved.practiceResponses||[]).filter(r=>r.correct===false).length;
-    const reward=lessonRewards(approved.result,approved.number,errors);
+    const reward=lessonRewards(approved.result,approved.number,errors,planetId);
     byAttempt.set(approved,reward);
     points+=reward.points;
     credits+=reward.credits;

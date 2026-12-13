@@ -4,10 +4,14 @@ const LESSON_PASS_PERCENT=70;
 const questionSetVersions=worlds=>worlds.map(w=>w.questionVersion||"original-v1");
 const requiredLessonAnswers=total=>Math.ceil(total*LESSON_PASS_PERCENT/100);
 // Shared by the server and the offline demo. Only the server grants a balance.
-function lessonRewards({correct,total=15,passed},attemptNumber=1,practiceErrors=0){
+function lessonRewards({correct,total=15,passed},attemptNumber=1,practiceErrors=0,planetId=null){
   if(!passed||!Number.isInteger(total)||total<=0||!Number.isInteger(correct)||
     correct<requiredLessonAnswers(total)||correct>total)return {points:0,credits:0};
   const perfect=correct===total&&practiceErrors===0;
+  if(planetId==='final'){
+    if(perfect&&attemptNumber===1)return {points:400,credits:200};
+    return {points:Math.round(correct*200/total),credits:Math.floor(correct*100/total)};
+  }
   const points=perfect&&attemptNumber===1 ? 150 : Math.max(0,Math.round(correct*100/total-practiceErrors*2));
   const credits=Math.floor(correct*50/total)+(perfect?10:0);
   return {points,credits};

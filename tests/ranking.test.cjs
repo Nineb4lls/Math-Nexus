@@ -145,3 +145,24 @@ test('a última escolha do estudante prevalece quando a conexão demora',async()
   const retryClick=retry.click();pending.class.resolve({scope:'class',label:'3º ano C',count:0,rows:[]});await retryClick;
   assert.match(status.textContent,/3º ano C/);assert.equal(retry.hidden,true);
 });
+
+test('final rewards scale once, double only on the first perfect run and leave regular planets unchanged',()=>{
+  const {publicJourney}=require('../server/learning.cjs');
+  for(const [correct,total,number,points,credits] of [
+    [22,32,1,0,0],[23,32,1,144,71],[24,32,1,150,75],[31,32,1,194,96],
+    [32,32,1,400,200],[32,32,2,200,100],[24,24,1,400,200],[18,24,2,150,75]
+  ]){
+    const current={id:'run',number,questions:[],responses:[],result:{correct,total,passed:correct>=Math.ceil(total*.7)}};
+    const final={currentId:'run',attempts:{run:current}};
+    const saved=syncRewards({planets:{final}});
+    assert.equal(saved.rankingPoints,points);
+    assert.equal(saved.credits,credits);
+    assert.deepEqual(syncRewards(saved),saved);
+    const result=publicJourney(saved).planets.final.attempt.result;
+    assert.equal(result.points,points);
+    assert.equal(result.credits,credits);
+    const mixed=syncRewards({planets:{final,soma:planet(attempt(15,1))}});
+    assert.equal(mixed.rankingPoints,points+150);
+    assert.equal(mixed.credits,credits+60);
+  }
+});

@@ -655,7 +655,11 @@ function showLessonResult(){
   track.setAttribute("aria-valuemax",String(result.total));track.setAttribute("aria-valuenow",String(result.total));
   track.setAttribute("aria-valuetext",result.correct+" acertos em "+result.total+" questões");track.firstElementChild.style.width="100%";
   byId("lesson-result-title").textContent=quiz.moon?(result.correct===7?"Desafio perfeito! Bônus de 50%":"Desafio extra concluído!") :result.passed?"Aula completa!":"Aula incompleta";
-  const earned=w.serverManaged?result:lessonRewards(result,quiz.attempt+1);
+  const earned=w.serverManaged?result:lessonRewards(result,quiz.attempt+1,0,w.id);
+  if(w.id==="final"){
+    byId("lesson-result-title").textContent=earned.points===400?"Desafio perfeito! Recompensa em dobro":
+      result.passed?"Desafio final concluído!":"Desafio final incompleto";
+  }
   const gain=value=>value>0?"+"+value:"0";
   byId("lesson-result-points").textContent=gain(earned.points);
   byId("lesson-result-score").textContent=Math.floor(result.correct*100/result.total)+"%";

@@ -115,7 +115,16 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         await services.transaction(path,current=>({...current,outfit}));
         send(200,{outfit});return;
       }
-      if(route==='/api/math/journey'){send(200,publicJourney(await services.get(path),student.role));return;}
+      if(route==='/api/math/journey'){
+        let record=await services.get(path);
+        // Refresh cached balances for finals passed before the reward change.
+        if(record?.planets?.final?.completed){
+          const expected=syncRewards(record);
+          if(record.rankingPoints!==expected.rankingPoints||record.credits!==expected.credits)
+            record=await services.transaction(path,current=>current?.planets?.final?.completed?syncRewards(current):current);
+        }
+        send(200,publicJourney(record,student.role));return;
+      }
       let updated;
       if(route==='/api/math/attempts'){
         requireValue(key(body.planetId)&&typeof body.retry==='boolean',400,'Tentativa inválida.');
