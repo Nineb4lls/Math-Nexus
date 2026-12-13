@@ -231,8 +231,8 @@ function zenithMapDrawing(art){
   }
 }
 
-function zenithMapSvg(art){
-  const {w,h,items}=zenithMapDrawing(art);
+function zenithDrawingSvg(art){
+  const {w,h,items}=art.type==="operacoes"?zenithOpsDrawing(art):zenithMapDrawing(art);
   function svg(tag,attrs){
     const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));

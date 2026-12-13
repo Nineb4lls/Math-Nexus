@@ -332,3 +332,35 @@ test('não solicita videoaula em planeta sem vídeo, mesmo após três erros',()
     assert.ok(!a.videoDue);
   }
 });
+
+test('Planeta 3 usa o banco publicado no Firebase e preserva uma tentativa anterior',async()=>{
+  const s=setup(),session=await s.login();
+  const headers={cookie:session.cookie,'x-math-csrf':session.csrf};
+  const planetId='multiplicacao',body={planetId,retry:false};
+  const initial={planets:{soma:{completed:true},subtracao:{completed:true}}};
+  s.data.set('students/alice',structuredClone(initial));
+  const source={...bank(),title:'Adição e subtração',version:'firebase-test'};
+  source.questions=source.questions.flatMap(q=>['a','b'].map(suffix=>({
+    ...q,id:q.id+suffix,art:{type:'operacoes',model:'scale',left:'10 + 2',right:'8 + ?',alt:'Balança em equilíbrio.'}
+  })));
+  s.data.set('banks/'+planetId,source);
+  const response=await s.request('/attempts',body,headers);
+  assert.equal(response.statusCode,200);
+  const attempt=response.body.planets[planetId].attempt;
+  assert.ok(attempt.questions.every(q=>q.art.type==='operacoes'&&!q.answerId));
+  assert.equal(s.data.get('students/alice').planets[planetId].attempts[attempt.id].bankVersion,'firebase-test');
+  const first=s.data.get('students/alice').planets[planetId].attempts[attempt.id];
+  const q=first.questions[0],wrong=q.choices.find(c=>c.id!==q.answerId);
+  const responseAfterError=await s.request('/answers',{planetId,attemptId:attempt.id,questionId:q.id,
+    choiceId:wrong.id,activeMs:200,requestId:attempt.id+':'+q.id},headers);
+  const practice=responseAfterError.body.planets[planetId].attempt.practice;
+  assert.equal(practice.art.type,'operacoes');
+  assert.notEqual(practice.id,q.id);
+  assert.equal(practice.answerId,undefined);
+  const old=startAttempt(initial,planetId,require('../server/planet-banks.cjs').builtInBank(planetId));
+  const before=structuredClone(old.planets[planetId]);
+  s.data.set('students/alice',old);
+  const resume=await s.request('/attempts',body,headers);
+  assert.equal(resume.statusCode,200);
+  assert.deepEqual(s.data.get('students/alice').planets[planetId],before);
+});

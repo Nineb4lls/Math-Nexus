@@ -16,15 +16,15 @@ const WORLDS = [
     ]
   },
   {
-    id:"multiplicacao", nome:"Multiplicação", prefixo:"Planeta da", destino:"à Multiplicação", cor:[.49,.82,.62], rot:.59, eixo:-.17, radius:1.12, spin:.055,
+    id:"multiplicacao", nome:"Adição e subtração", prefixo:"Planeta de", destino:"ao planeta de Adição e subtração", cor:[.49,.82,.62], rot:.59, eixo:-.17, radius:1.12, spin:.055,
     moons:[
       {radius:.25, orbit:1.85, period:38, phase:-2.35, tilt:-.15},
       {radius:.18, orbit:2.55, period:58, phase:.38, tilt:.27}
     ],
     perguntas:[
-      ["A equipe separou 4 caixas com 6 cristais em cada uma. Quantos cristais serão transportados?",[10,20,24,30],24,"São quatro grupos iguais de seis.","4 × 6 = 24 cristais."],
-      ["Cada volta ao planeta rende 7 fotos. Quantas fotos a sonda faz em 3 voltas?",[21,10,24,28],21,"Junte três grupos de sete fotos.","3 × 7 = 21 fotos."],
-      ["Há 5 fileiras de sensores, com 8 sensores em cada uma. Quantos sensores existem ao todo?",[35,45,13,40],40,"Conte de oito em oito até a quinta fileira.","5 × 8 = 40 sensores."]
+      ["Quantas estrelas há nas duas fileiras juntas?",[6,7,8,9],8,"Conte as estrelas das duas fileiras.","6 + 2 = 8 estrelas."],
+      ["Os dois pratos valem o mesmo. Que número falta no prato da direita?",[2,3,4,5],3,"Calcule primeiro o valor do lado esquerdo.","18 + 9 = 27 e 30 − 3 = 27."],
+      ["Qual é a soma depois de fazer as trocas?",[311,321,411,421],421,"Comece somando as unidades.","163 + 258 = 421. Troque 10 unidades por 1 dezena e 10 dezenas por 1 centena."]
     ]
   },
   {

@@ -9,11 +9,11 @@ const ACTIVITY_CONTENT={
     {model:"signs",panel:[2,1,0,5],alt:"Placas numeradas em ordem, com setas para a esquerda, para a direita, em frente e para a direita com faixa de proibição."},
     {model:"grid",w:5,h:4,cells:[{at:"D3",icon:"estrela"}],alt:"Malha com uma estrela em D3. Linhas numeradas de baixo para cima."}
   ].map(art=>({unit:"",kind:"numeracy",lesson:{type:"mapas",...art},alt:art.alt}))},
-  multiplicacao:{title:"Multiplicação",items:[
-    {unit:"cristais",kind:"bins",groups:Array.from({length:4},(_,i)=>({count:6,label:"6 cristais",detail:"caixa "+(i+1)}))},
-    {unit:"fotos",kind:"orbits",groups:[{label:"3 voltas",detail:"ao redor do planeta"},{label:"7 fotos",detail:"em cada volta"}]},
-    {unit:"sensores",kind:"matrix",groups:[{label:"5 fileiras",detail:"de sensores"},{label:"8 sensores",detail:"em cada fileira"}]}
-  ]},
+  multiplicacao:{title:"Adição e subtração",items:[
+    {model:"sets",icon:"star",a:6,b:2,join:true,alt:"Duas fileiras de estrelas. Seis na primeira e duas na segunda."},
+    {model:"scale",left:"18 + 9",right:"30 − ?",alt:"Balança em equilíbrio. À esquerda, 18 + 9. À direita, 30 − ?."},
+    {model:"column",a:"163",op:"+",b:"258",result:"?",alt:"Conta em colunas de centenas, dezenas e unidades. 163 + 258."}
+  ].map(art=>({unit:"",kind:"numeracy",lesson:{type:"operacoes",...art},alt:art.alt}))},
   divisao:{title:"Divisão",items:[
     {unit:"sondas por rota",kind:"divide",prop:"routes",groups:[{count:24,label:"24 sondas",detail:"para distribuir"},{count:4,label:"4 rotas",detail:"com a mesma quantidade"}]},
     {unit:"amostras por caixa",kind:"divide",prop:"boxes",groups:[{count:35,label:"35 amostras",detail:"para guardar"},{count:5,label:"5 caixas",detail:"com a mesma quantidade"}]},
