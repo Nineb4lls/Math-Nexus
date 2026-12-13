@@ -105,7 +105,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           delete current.planets[body.planetId];
           return syncRewards(current);
         });
-        send(200,publicJourney(updated));return;
+        send(200,publicJourney(updated,student.role));return;
       }
       if(route==='/api/math/outfit'){
         const {paint,wings,engine}=body;
@@ -115,7 +115,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         await services.transaction(path,current=>({...current,outfit}));
         send(200,{outfit});return;
       }
-      if(route==='/api/math/journey'){send(200,publicJourney(await services.get(path)));return;}
+      if(route==='/api/math/journey'){send(200,publicJourney(await services.get(path),student.role));return;}
       let updated;
       if(route==='/api/math/attempts'){
         requireValue(key(body.planetId)&&typeof body.retry==='boolean',400,'Tentativa inválida.');
@@ -130,14 +130,14 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         });
       }else if(route==='/api/math/answers'){
         updated=await services.transaction(path,current=>{
-          const record=submitAnswer(current,body,now());
+          const record=submitAnswer(current,body,now(),student.role);
           const spec=moonSpec(body.planetId);
           return (spec?record[spec.field].result:record.planets[body.planetId].attempts[body.attemptId].result?.passed) ? syncRewards(record) : record;
         });
       }else if(route==='/api/math/lesson-video'){
         updated=await services.transaction(path,current=>completeLessonVideo(current,body,now()));
       }
-      send(200,publicJourney(updated));
+      send(200,publicJourney(updated,student.role));
     }catch(error){
       // Never send token, Firebase internals, student data or exception traces.
       send(error instanceof ApiError?error.status:503,{error:error instanceof ApiError?error.message:'Serviço indisponível. Tente novamente.'});

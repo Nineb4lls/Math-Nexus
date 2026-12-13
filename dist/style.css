@@ -166,12 +166,4 @@ noscript{position:absolute;inset:40% 15% auto;background:#14243a;color:white;pad
 .moon-flight #home{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.moon-extra::before{animation:none;opacity:.5}}
 
-.moon-extra span{
-  position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);
-  background:#101727f2;color:#e3f2ff;border:1px solid #aadaff65;border-radius:14px;
-  padding:3px 10px;font-size:clamp(12px,1vw,15px);font-weight:650;pointer-events:none
-}
-#moon-hard span{color:#ffe1a5;border-color:#fcd58a80}
-#moon-hard::before{border-color:#fcd58a}
-.moon-extra.above span{top:auto;bottom:calc(100% + 9px)}
 #reset-scope{width:100%;margin-top:14px;padding:10px;border:1px solid #71638e;border-radius:9px;background:#25203b;color:white;font:inherit}

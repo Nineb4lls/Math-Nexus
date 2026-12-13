@@ -377,7 +377,18 @@ test('Lua dos Números: tentativa única, crédito proporcional e progresso inde
     const s=setup(),session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
     const planetId='lua-soma',post=(url,body)=>s.request(url,body,headers);
     const open=()=>post('/attempts',{planetId,retry:false});
-    const main=(await post('/attempts',{planetId:'soma',retry:false})).body.planets.soma;
+    assert.equal((await open()).statusCode,403);
+    const initial=(await post('/attempts',{planetId:'soma',retry:false})).body.planets.soma;
+    assert.equal((await open()).statusCode,403);
+    const first=s.data.get('students/alice').planets.soma.attempts[initial.attempt.id];
+    let main;
+    for(const q of first.questions){
+      const r=await post('/answers',{planetId:'soma',attemptId:first.id,questionId:q.id,choiceId:q.answerId,
+        requestId:first.id+':'+q.id,activeMs:200});
+      assert.equal(r.statusCode,200);main=r.body.planets.soma;
+    }
+    assert.equal(main.completed,true);
+    assert.equal((await post('/attempts',{planetId:'subtracao',retry:false})).statusCode,200);
     const [one,two]=await Promise.all([open(),open()]);
     const a=one.body.moon;
     assert.equal(one.statusCode,200);
@@ -402,24 +413,10 @@ test('Lua dos Números: tentativa única, crédito proporcional e progresso inde
     const journey=(await open()).body;
     assert.equal(journey.moon.id,a.id);
     assert.equal(journey.moon.result.correct,hits);
-    assert.equal(stored().rankingPoints,hits===7?105:hits*10);
-    assert.equal(journey.credits,hits===7?52:hits*5);
+    assert.equal(stored().rankingPoints,main.attempt.result.points+(hits===7?105:hits*10));
+    assert.equal(journey.credits,main.attempt.result.credits+(hits===7?52:hits*5));
     assert.deepEqual(journey.planets.soma,main);
-    const first=stored().planets.soma.attempts[main.attempt.id];
     assert.equal((await post('/answers',{...payload,planetId:'soma'})).statusCode,409);
-    if(hits===7){
-      for(const q of first.questions){
-        const r=await post('/answers',{planetId:'soma',attemptId:first.id,questionId:q.id,choiceId:q.answerId,
-          requestId:first.id+':'+q.id,activeMs:200});
-        assert.equal(r.statusCode,200);
-      }
-      const mainReward=(await open()).body.planets.soma.attempt.result;
-      assert.equal(stored().rankingPoints,105+mainReward.points);
-      assert.equal(stored().credits,52+mainReward.credits);
-      assert.equal((await post('/attempts',{planetId:'subtracao',retry:false})).statusCode,200);
-      continue;
-    }
-    assert.equal((await post('/attempts',{planetId:'subtracao',retry:false})).statusCode,403);
   }
 });
 
@@ -429,10 +426,14 @@ test('luas de operações exigem acesso ao planeta e respeitam o nível escolhid
   assert.equal((await open('lua-media')).statusCode,403);
   assert.equal((await open('lua-dificil')).statusCode,403);
   s.data.set('students/alice',{planets:{soma:{completed:true},subtracao:{completed:true}}});
+  for(const planetId of ['lua-media','lua-dificil'])assert.equal((await open(planetId)).statusCode,403);
+  const record=s.data.get('students/alice');
+  record.planets.multiplicacao={completed:true};
   for(const [id,field,level] of [['lua-media','moonMedium','medium'],['lua-dificil','moonHard','hard']]){
     const reply=await open(id),a=reply.body[field];
     assert.equal(reply.statusCode,200);
     assert.equal(a.questions.length,7);
+    assert.doesNotMatch(a.title,/média|difícil/i);
     assert.ok(a.questions.every(q=>q.difficulty===level&&q.art.type==='operacoes'&&!q.answerId));
     assert.equal((await open(id)).body[field].id,a.id);
     assert.equal((await s.request('/attempts',{planetId:id,retry:true,previousAttemptId:a.id},headers)).statusCode,409);
@@ -493,5 +494,26 @@ test('as ilustrações e os gabaritos das duas luas acompanham os valores sortea
       assert.equal(new Set(q.choices.map(c=>c.text)).size,4);
       assert.equal(Number(q.choices.find(c=>c.id===q.answerId).text),answers[i]);
     }
+  }
+});
+
+test('somente o ADM acessa luas antes de concluir o planeta, inclusive em tentativas antigas',async()=>{
+  for(const role of ['student','teacher']){
+    const s=setup();s.users.alice.role=role;
+    const session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
+    const record=startAttempt(null,'lua-media',null,{},Date.now(),undefined,'admin');
+    const a=record.moonMedium,q=a.questions[0];
+    a.title='Adição e subtração · Média';
+    record.planets.multiplicacao={completed:false};
+    s.data.set('students/alice',record);
+    const get=async()=> (await s.request('/journey',undefined,headers)).body;
+    assert.equal((await get()).moonMedium,undefined);
+    assert.equal((await s.request('/attempts',{planetId:'lua-media',retry:false},headers)).statusCode,403);
+    assert.equal((await s.request('/answers',{planetId:'lua-media',attemptId:a.id,questionId:q.id,
+      choiceId:q.answerId,activeMs:100,requestId:a.id+':'+q.id},headers)).statusCode,403);
+    record.planets.multiplicacao.completed=true;
+    const restored=(await get()).moonMedium;
+    assert.equal(restored.id,a.id);
+    assert.equal(restored.title,'Adição e subtração · Lua 1');
   }
 });

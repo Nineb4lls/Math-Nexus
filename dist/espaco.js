@@ -647,11 +647,10 @@ class StarJourney {
     const body=this.worlds[this.active],planet=enabled&&planetScreenSphere(this,body,cam);
     const visible=[];
     for(const {button,world,satellite} of this.moonTargets){
-      if(!planet||world!==this.active){button.hidden=true;continue;}
+      if(!planet||world!==this.active||this.canPlayMoon?.(world)===false){button.hidden=true;continue;}
       const moon=this.moonBody(satellite),p=planetScreenSphere(this,moon,cam);
       button.hidden=!p||(moon.z>body.z&&Math.hypot(p.x-planet.x,p.y-planet.y)<planet.r+p.r*.6);
       if(button.hidden)continue;
-      button.classList.toggle("above",p.y+p.r+42>this.h);
       button.style.left=p.x+"px";button.style.top=p.y+"px";
       button.style.width=button.style.height=Math.max(44,2*p.r)+"px";
       visible.push({button,p,z:moon.z});

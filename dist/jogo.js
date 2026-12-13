@@ -186,6 +186,7 @@ function enterFirstSystem(){
     scene.isConquered=complete;
     scene.isPerfect=perfect;
     if(nexus){
+      scene.canPlayMoon=i=>adminAccess||complete(i);
       scene.moonTargets=moonChallenges.map(item=>({...item,button:byId(item.buttonId),satellite:ORBITS[item.world].moons[item.index]}));
       scene.moonResult=moon=>{
         const target=scene.moonTargets.find(item=>item.satellite===moon);
@@ -404,8 +405,8 @@ function positionLessonActions(swapped=false){
 // The moon shares the lesson renderer, never the planet's progress or unlocks.
 const moonChallenges=[
   {id:"lua-soma",world:0,index:0,buttonId:"moon-extra",label:"Lua dos Números"},
-  {id:"lua-media",world:2,index:0,buttonId:"moon-medium",label:"Lua média"},
-  {id:"lua-dificil",world:2,index:1,buttonId:"moon-hard",label:"Lua difícil"}
+  {id:"lua-media",world:2,index:0,buttonId:"moon-medium",label:"Lua 1"},
+  {id:"lua-dificil",world:2,index:1,buttonId:"moon-hard",label:"Lua 2"}
 ];
 function updateMoonLabel(){
   for(const {id,buttonId,label} of moonChallenges){
@@ -460,7 +461,7 @@ async function openMoonLesson(item=moonChallenges[0]){
   }finally{nexusBusy=false;}
 }
 function beginMoonLanding(item){
-  if(!nexus||nexusBusy||view!=="home"||active!==item.world||quiz||scene.tween||scene.lessonLanding||scene.lessonTakeoff)return;
+  if(!nexus||nexusBusy||view!=="home"||active!==item.world||!scene.canPlayMoon(item.world)||quiz||scene.tween||scene.lessonLanding||scene.lessonTakeoff)return;
   if(scene.lessonDocked){leaveLandedPlanet(()=>beginMoonLanding(item));return;}
   lunarBusy(true);nexusBusy=true;
   byId("universo").classList.add("moon-flight");

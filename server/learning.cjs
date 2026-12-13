@@ -23,10 +23,13 @@ const {lunarOperations}=require('./lunar-operations.cjs');
 const MOON_ID='lua-soma';
 const MOONS={
   [MOON_ID]:{field:'moon',parent:'soma',title:'Lua dos Números'},
-  'lua-media':{field:'moonMedium',parent:'multiplicacao',title:'Adição e subtração · Média',difficulty:'medium'},
-  'lua-dificil':{field:'moonHard',parent:'multiplicacao',title:'Adição e subtração · Difícil',difficulty:'hard'}
+  'lua-media':{field:'moonMedium',parent:'multiplicacao',title:'Adição e subtração · Lua 1',difficulty:'medium'},
+  'lua-dificil':{field:'moonHard',parent:'multiplicacao',title:'Adição e subtração · Lua 2',difficulty:'hard'}
 };
 function moonSpec(id){return typeof id==='string'&&Object.hasOwn(MOONS,id)?MOONS[id]:null;}
+function canPlayMoon(record,spec,role){
+  return role==='admin'||record?.planets?.[spec.parent]?.completed===true;
+}
 function numbersMoon(record,bank,pick){
   const groups=validateBank(bank);
   const main=record.planets?.soma;
@@ -48,8 +51,8 @@ function numbersMoon(record,bank,pick){
 function startMoon(record,spec,bank,retry,now,pick,role){
   requireValue(!retry,409,'O desafio lunar tem uma única tentativa.');
   record??={planets:{}};
+  requireValue(canPlayMoon(record,spec,role),403,'Conclua o desafio principal deste planeta primeiro.');
   if(record[spec.field])return record;
-  requireValue(role==='admin'||PLANETS.slice(0,PLANETS.indexOf(spec.parent)).every(id=>record.planets?.[id]?.completed===true),403,'Libere o planeta primeiro.');
   const questions=spec.difficulty?lunarOperations(spec.difficulty,pick):numbersMoon(record,bank,pick);
   record[spec.field]={id:randomUUID(),number:1,title:spec.title,bankVersion:spec.difficulty?'lua-ops-v1':bank.version,
     questions,responses:[],startedAt:now,result:null};
@@ -117,9 +120,10 @@ function errorsSinceVideo(responses,practice,cleared){
   return history.slice(cleared).filter(r=>!r.correct).length;
 }
 
-function submitAnswer(record,body,now=Date.now()){
+function submitAnswer(record,body,now=Date.now(),role=null){
   const {planetId,attemptId,questionId,choiceId,activeMs,requestId}=body;
   const lunar=moonSpec(planetId);
+  if(lunar)requireValue(canPlayMoon(record,lunar,role),403,'Conclua o desafio principal deste planeta primeiro.');
   requireValue((lunar||PLANETS.includes(planetId))&&key(attemptId)&&key(questionId)&&key(choiceId)&&Number.isSafeInteger(activeMs)&&activeMs>=0&&activeMs<=86400000,400,'Resposta inválida.');
   requireValue(requestId===attemptId+':'+questionId,400,'Identificador inválido.');
   const planet=record?.planets?.[planetId],attempt=lunar?record?.[lunar.field]:planet?.attempts?.[attemptId];
@@ -182,14 +186,14 @@ function journeyRewards(record){
   }
   return {points,credits,byAttempt};
 }
-function publicJourney(record){
+function publicJourney(record,role=null){
   const {credits,byAttempt}=journeyRewards(record);
-  const publicMoon=m=>m?{id:m.id,number:1,title:m.title,questions:m.questions.map(publicQuestion),
+  const publicMoon=(m,title)=>m?{id:m.id,number:1,title,questions:m.questions.map(publicQuestion),
     responses:(m.responses||[]).map(({questionId,choiceId,correct})=>({questionId,choiceId,correct})),
     result:m.result||null}:null;
   const extras={};
-  for(const {field} of Object.values(MOONS)){
-    if(record?.[field])extras[field]=publicMoon(record[field]);
+  for(const spec of Object.values(MOONS)){
+    if(record?.[spec.field]&&canPlayMoon(record,spec,role))extras[spec.field]=publicMoon(record[spec.field],spec.title);
   }
   return {...extras,credits,outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
