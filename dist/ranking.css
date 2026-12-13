@@ -73,9 +73,32 @@
   position:relative;pointer-events:none;color:#f3f2ec;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000
 }
 #rank-hud::before{content:"";position:absolute;inset:100% 0 auto;height:20px;border-top:1px solid #cccbd173;border-radius:50%}
-#rank-hud [data-metric]{display:flex;align-items:center;justify-content:center;gap:5px;line-height:1.15}
+#rank-hud [data-metric]{display:flex;align-items:center;justify-content:center;gap:clamp(6px,.62vw,11px);line-height:1.15}
 #rank-hud[data-viewer="staff"] [data-metric]{pointer-events:auto}
-#rank-hud svg{display:block;width:clamp(29px,2.6vw,40px);height:auto;flex:none;filter:drop-shadow(0 1px 2px #000)}
+#rank-hud [data-metric="points"]{--glow:#42b1ff}
+#rank-hud :is([data-metric="position"],[data-metric="classified"]){--glow:#bb80ff}
+#rank-hud [data-metric="credits"]{--glow:#ffda35}
+#rank-hud svg{
+  display:block;width:clamp(29px,2.6vw,40px);height:auto;flex:none;overflow:visible;
+  filter:drop-shadow(0 0 4px color-mix(in srgb,var(--glow,#000) 34%,transparent))
+}
+/* Three hover zones share the existing achievements button and tab stop. */
+#rank-hud .stats-trigger:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);align-items:stretch}
+@media (prefers-reduced-motion:no-preference){
+  #rank-hud svg{transition:transform .24s ease,filter .24s ease}
+  #rank-hud .stats-trigger:focus-visible ~ [data-metric] svg{
+    filter:drop-shadow(0 0 6px color-mix(in srgb,var(--glow) 65%,transparent))
+  }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  #rank-hud .stats-trigger:has(span:nth-child(1):hover) ~ [data-metric="points"] svg,
+  #rank-hud .stats-trigger:has(span:nth-child(2):hover) ~ [data-metric="position"] svg,
+  #rank-hud .stats-trigger:has(span:nth-child(3):hover) ~ [data-metric="credits"] svg,
+  #rank-hud[data-viewer="staff"] [data-metric]:hover svg{
+    transform:translateY(-2px) scale(1.1);
+    filter:drop-shadow(0 0 6px color-mix(in srgb,var(--glow,#ffda35) 65%,transparent))
+  }
+}
 #rank-hud small{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #rank-hud b{display:block;margin-top:1px;font-size:clamp(1.1rem,1.45vw,1.45rem)}
 #ranking{color:#f0eee9;text-shadow:0 1px 4px #000}
