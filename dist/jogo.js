@@ -185,7 +185,11 @@ function enterFirstSystem(){
     scene=new StarJourney(to,placeMap,flightProgress);
     scene.isConquered=complete;
     scene.isPerfect=perfect;
-    if(nexus){scene.moonButton=byId("moon-extra");updateMoonLabel();}
+    if(nexus){
+      scene.moonButton=byId("moon-extra");
+      scene.moonResult=()=>nexus.journey.moon?.result;
+      updateMoonLabel();
+    }
     oficina=new ShipWorkshop(scene,sound,announce,progressIssue);
   }
   switchView("jump");nav("Pular voo","ir-icon");
@@ -417,7 +421,7 @@ async function openMoonLesson(){
     await nexus.attempt("lua-soma");
     mergeSavedProgress(nexus.refresh());
     const a=nexus.journey.moon;
-    quiz={world:0,moon:moonLesson(a),attempt:a.id,step:a.responses.length,screen:"questions",review:false,answered:false};
+    quiz={world:0,moon:moonLesson(a),moonFinishedOnEntry:!!a.result,attempt:a.id,step:a.responses.length,screen:"questions",review:false,answered:false};
     positionLessonActions();byId("close-quiz").before(soundButton);
     byId("quiz").showModal();sound.setView("quiz");
     if(nexus.pending?.planetId==="lua-soma"&&a.responses.some(r=>r.questionId===nexus.pending.questionId))nexus.pending=null;
@@ -529,8 +533,8 @@ function question(){
     presentVideo(due);
     if(quiz.moon){
       planetVideo.dialog.querySelector("#planet-video-title").textContent="Desafio extra · Lua dos Números";
-      planetVideo.message="Uma tentativa de 7 questões. Cada acerto vale 10 pontos e 5 moedas. Com 7 acertos, você ganha 105 pontos e 52 moedas. O vídeo é opcional.";
-      planetVideo.status.textContent=planetVideo.message;
+      planetVideo.message="";
+      planetVideo.status.textContent="";
     }
     return;
   }
@@ -659,7 +663,12 @@ function closeQuiz(advance=false){
   answerResult.reset();
   const q=quiz;quiz=null;activityPresentation?.hide();byId("quiz").close();
   byId("nav").after(soundButton);
-  if(q.moon){updateMoonLabel();sound.setView("home");leaveMoon();return;}
+  if(q.moon){
+    updateMoonLabel();sound.setView("home");
+    if(!q.moonFinishedOnEntry&&nexus.journey.moon.result)scene.celebrateMoon(leaveMoon);
+    else leaveMoon();
+    return;
+  }
   if(advance===true&&q.screen==="result"&&complete(q.world)&&q.world<total-1){
     launch(q.world,q.world+1);return;
   }

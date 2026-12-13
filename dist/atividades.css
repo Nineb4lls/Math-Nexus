@@ -69,7 +69,7 @@
   justify-items:center;align-items:start;row-gap:clamp(5px,1vw,8px);
   font-weight:600;font-size:clamp(.78rem,3.5vw,1.125rem)
 }
-.lesson-rewards svg{width:var(--result-icon-size);height:100%;filter:drop-shadow(0 1px 1px #37235f26)}
+.lesson-rewards svg{overflow:visible;width:var(--result-icon-size);height:100%;filter:drop-shadow(0 1px 1px #37235f26)}
 .lesson-rewards strong{font-size:var(--result-value-size);font-weight:730;line-height:1}
 .lesson-rewards .lesson-result-score{color:#aa4957}
 .lesson-result[data-state="complete"] .lesson-result-score{color:#287c59}

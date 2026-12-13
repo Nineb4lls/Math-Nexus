@@ -286,6 +286,13 @@ class StarJourney {
     if(landing.moon)Object.assign(this.lessonDocked,{moon:body,origin:landing.origin,t:landing.t,surface:landing.surface});
     this.lessonLanding=null;landing.done();
   }
+  celebrateMoon(done){
+    const dock=this.lessonDocked;
+    if(!dock?.moon||this.reduced.matches){done();return;}
+    this.moonFlagBase=dock.touchdownRotation;
+    const burst=conquestBurst(dock,this.planets.topology[WORLDS.length].field);
+    this.conquestBurst={...burst,moon:true,done};
+  }
   celebrateConquest(){
     // A retry opened from a saved failed result may have skipped the landing sequence.
     if(!this.lessonDocked){this.landForLesson(()=>{});this.finishLessonLanding();}
@@ -445,8 +452,12 @@ class StarJourney {
     const motion=this.reduced.matches?0:1;
     if(!this.lessonLanding&&!this.lessonTakeoff)this.clock+=dt*motion;
     if(this.conquestBurst){
-      this.conquestBurst.time+=dt;
-      if(!motion||!this.lessonDocked||this.conquestBurst.time>=this.conquestBurst.duration)this.conquestBurst=null;
+      const burst=this.conquestBurst;
+      burst.time+=dt;
+      if(!motion||!this.lessonDocked||burst.time>=burst.duration){
+        this.conquestBurst=null;
+        burst.done?.();
+      }
     }
     if(this.lessonTakeoff){
       this.lessonTakeoff.t+=dt;
@@ -680,6 +691,7 @@ class StarJourney {
     const departure=this.departure;
     const sunAlpha=departure?.flyby?1-ease(departure.time/.42):1;
     this.drawOrbits(cam);this.drawCorona(cam,sunAlpha);
+    const lunarBurst=this.conquestBurst?.moon;
     const lights=this.conquestBurst?conquestLights(this.conquestBurst):null;
     this.planets.begin(this.w,this.h,cam.f,cam.map);
     const sun=this.project(SOL,cam);
@@ -701,7 +713,16 @@ class StarJourney {
         const radius=screen.k*moon.radius;
         if(!inView(screen,radius*1.06))continue;
         const attitude=this.mapAttitude(rotY(moon.phase+TAU*this.orbitalTime/moon.period));
-        this.planets.planet(WORLDS.length,[m.x-cam.x,cam.y-m.y,cam.z-m.z],moon.radius,radius,attitude,IDENTITY3,alpha,this.lightAt(m),MOON_SURFACE);
+        const lunar=i===0&&moon===ORBITS[0].moons[0];
+        const result=lunar&&this.moonResult?.();
+        this.planets.planet(WORLDS.length,[m.x-cam.x,cam.y-m.y,cam.z-m.z],moon.radius,radius,attitude,IDENTITY3,alpha,this.lightAt(m),MOON_SURFACE,lunar&&lunarBurst?lights.planet:0);
+        if(result&&alpha>.99&&radius>7){
+          const body={...m,r:moon.radius};
+          this.moonFlagBase??=this.lessonDocked?.moon?this.lessonDocked.touchdownRotation:this.moonRotation();
+          submitConquestFlag(this.planets,WORLDS.length,body,cam,attitude,this.lightAt(m),
+            this.reduced.matches?0:this.clock,result.correct===result.total,this.moonFlagBase);
+          if(lunarBurst)submitConquestBurst(this.planets,this.conquestBurst,body,cam,attitude,radius);
+        }
         if(overview){
           const edge=radius+3;
           labelObstacles.push({x:screen.x-edge,y:screen.y-edge,w:2*edge,h:2*edge});
@@ -721,11 +742,11 @@ class StarJourney {
       const body=this.worlds[i],group=this.mapAttitude(this.planetRotation(i));
       const rotation=this.surfaceRotation(i,group);
       const ring=mul3(group,RING_ORIENTATION);
-      this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,this.lightAt(body),WORLDS[i],i===this.active?lights?.planet:0);
+      this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,this.lightAt(body),WORLDS[i],i===this.active&&!lunarBurst?lights?.planet:0);
       if(this.isConquered?.(i)){
         submitConquestFlag(this.planets,i,body,cam,rotation,this.lightAt(body),this.reduced.matches?0:this.clock,
           this.isPerfect?.(i),this.conquestSites[i]?.rotation);
-        if(i===this.active&&this.conquestBurst)submitConquestBurst(this.planets,this.conquestBurst,body,cam,rotation,r);
+        if(i===this.active&&this.conquestBurst&&!lunarBurst)submitConquestBurst(this.planets,this.conquestBurst,body,cam,rotation,r);
       }
     }
     this.placeHangarDoor(exterior);this.placePlanetTarget(cam);this.placeMoonTarget(cam);
