@@ -22,6 +22,7 @@ function validateBank(bank){
 const {lunarOperations}=require('./lunar-operations.cjs');
 const MOON_ID='lua-soma';
 const MOONS={
+  'lua-economia':{field:'moonSavings',parent:'nucleo',title:'Lua da Economia'},
   [MOON_ID]:{field:'moon',parent:'soma',title:'Lua dos Números'},
   'lua-media':{field:'moonMedium',parent:'multiplicacao',title:'Adição e subtração · Lua 1',difficulty:'medium'},
   'lua-dificil':{field:'moonHard',parent:'multiplicacao',title:'Adição e subtração · Lua 2',difficulty:'hard'}
@@ -30,9 +31,9 @@ function moonSpec(id){return typeof id==='string'&&Object.hasOwn(MOONS,id)?MOONS
 function canPlayMoon(record,spec,role){
   return role==='admin'||record?.planets?.[spec.parent]?.completed===true;
 }
-function numbersMoon(record,bank,pick){
+function mixedMoon(record,bank,pick,parent){
   const groups=validateBank(bank);
-  const main=record.planets?.soma;
+  const main=record.planets?.[parent];
   const current=main?.attempts?.[main.currentId];
   const seen=new Set([...(current?.questions||[]),...(current?.practicePool||[])].map(q=>q.id));
   function draw(offset,count){
@@ -53,7 +54,8 @@ function startMoon(record,spec,bank,retry,now,pick,role){
   record??={planets:{}};
   requireValue(canPlayMoon(record,spec,role),403,'Conclua o desafio principal deste planeta primeiro.');
   if(record[spec.field])return record;
-  const questions=spec.difficulty?lunarOperations(spec.difficulty,pick):numbersMoon(record,bank,pick);
+  if(spec.parent==='nucleo')requireValue(bank?.questions?.every(q=>q.art?.type==='real'),503,'Banco de Calcular para economizar indisponível.');
+  const questions=spec.difficulty?lunarOperations(spec.difficulty,pick):mixedMoon(record,bank,pick,spec.parent);
   record[spec.field]={id:randomUUID(),number:1,title:spec.title,bankVersion:spec.difficulty?'lua-ops-v1':bank.version,
     questions,responses:[],startedAt:now,result:null};
   return record;

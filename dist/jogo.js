@@ -406,7 +406,8 @@ function positionLessonActions(swapped=false){
 const moonChallenges=[
   {id:"lua-soma",world:0,index:0,buttonId:"moon-extra",label:"Lua dos Números"},
   {id:"lua-media",world:2,index:0,buttonId:"moon-medium",label:"Lua 1"},
-  {id:"lua-dificil",world:2,index:1,buttonId:"moon-hard",label:"Lua 2"}
+  {id:"lua-dificil",world:2,index:1,buttonId:"moon-hard",label:"Lua 2"},
+  {id:"lua-economia",world:4,index:0,buttonId:"moon-savings",label:"Lua da Economia"}
 ];
 function updateMoonLabel(){
   for(const {id,buttonId,label} of moonChallenges){

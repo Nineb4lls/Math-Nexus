@@ -44,7 +44,7 @@ class NexusClient {
     else if(!visible&&this.started!==null){this.elapsed+=Math.max(0,this.now()-this.started);this.started=null;}
   }
   moonAttempt(id){
-    const field={'lua-soma':'moon','lua-media':'moonMedium','lua-dificil':'moonHard'}[id];
+    const field={'lua-soma':'moon','lua-media':'moonMedium','lua-dificil':'moonHard','lua-economia':'moonSavings'}[id];
     return field?this.journey[field]:null;
   }
   async answer(planetId,questionId,choiceId) {

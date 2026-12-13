@@ -165,7 +165,7 @@ test('lunar flights clear the parent and moon in portrait and landscape',()=>{
   const ctx=setup();
   const rows=vm.runInContext(`(()=>{
     const rows=[];
-    for(const [w,h] of [[1536,742],[390,844],[844,390]])for(const [active,index] of [[0,0],[2,0],[2,1]]){
+    for(const [w,h] of [[1536,742],[390,844],[844,390]])for(const [active,index] of [[0,0],[2,0],[2,1],[4,0]]){
       const scene=Object.create(StarJourney.prototype);
       Object.assign(scene,{w,h,portrait:w/h<.9,mode:'home',active,current:active,clock:0,
         orbit:{yaw:0,pitch:0},mapRotation:IDENTITY3,reduced:{matches:false},moonTargets:[{world:active,satellite:ORBITS[active].moons[index],button:{style:{},classList:{toggle(){}}}}]});
@@ -189,5 +189,5 @@ test('lunar flights clear the parent and moon in portrait and landscape',()=>{
     }
     return rows;
   })()`,ctx);
-  assert.ok(rows.length>250&&rows.every(Boolean));
+  assert.ok(rows.length>325&&rows.every(Boolean));
 });

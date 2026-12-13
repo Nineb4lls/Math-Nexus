@@ -517,3 +517,36 @@ test('somente o ADM acessa luas antes de concluir o planeta, inclusive em tentat
     assert.equal(restored.title,'Adição e subtração · Lua 1');
   }
 });
+
+test('Lua da Economia exige conclusão, sorteia 3 médias e 4 difíceis e aceita reset só do ADM',async()=>{
+  for(const role of ['student','admin']){
+    const s=setup();s.users.alice.role=role;
+    const session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
+    const post=(url,body)=>s.request(url,body,headers);
+    const planetId='lua-economia',open=()=>post('/attempts',{planetId,retry:false});
+    const data=bank();
+    data.questions=data.questions.map(q=>({...q,art:{type:'real',rows:[{label:'Pagamento',money:[100,50]}]}}));
+    s.data.set('banks/nucleo',data);
+    if(role==='student'){
+      assert.equal((await open()).statusCode,403);
+      const record=startAttempt(null,'nucleo',data,{},Date.now(),undefined,'admin');
+      record.planets.nucleo.completed=true;
+      s.data.set('students/alice',record);
+    }
+    const reply=await open(),a=reply.body.moonSavings;
+    assert.equal(reply.statusCode,200);
+    assert.deepEqual(a.questions.map(q=>q.difficulty),['medium','medium','medium','hard','hard','hard','hard']);
+    const main=reply.body.planets.nucleo.attempt;
+    assert.ok(a.questions.every(q=>q.art.type==='real'&&!q.answerId&&!main?.questions.some(old=>old.id===q.id)));
+    const stored=()=>s.data.get('students/alice');
+    for(const q of stored().moonSavings.questions){
+      const r=await post('/answers',{planetId,attemptId:a.id,questionId:q.id,choiceId:q.answerId,activeMs:10,requestId:a.id+':'+q.id});
+      assert.equal(r.statusCode,200);
+    }
+    assert.equal((await open()).body.moonSavings.id,a.id);
+    assert.equal(stored().rankingPoints,105);assert.equal(stored().credits,52);
+    const reset=await post('/reset-challenge',{planetId,attemptId:a.id});
+    assert.equal(reset.statusCode,role==='admin'?200:403);
+    assert.equal(stored().credits,role==='admin'?0:52);
+  }
+});
