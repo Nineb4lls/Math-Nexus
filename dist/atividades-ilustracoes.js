@@ -117,7 +117,7 @@ function drawActivityIllustration(root,art){
 function drawNumeracyIllustration(root,art){
   root.replaceChildren();root.className="activity-drawing numeracy-art";
   root.dataset.kind=art.type;delete root.dataset.groups;
-  if(art.type==="mapas"||art.type==="operacoes"){root.append(zenithDrawingSvg(art));return;}
+  if(art.type==="mapas"||art.type==="operacoes"||art.type==="tempo"){root.append(zenithDrawingSvg(art));return;}
   const element=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e;};
   const orders=["UM","C","D","U"],names=["Milhar","Centena","Dezena","Unidade"];
   if(art.type==="tens"){

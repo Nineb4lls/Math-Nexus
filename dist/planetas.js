@@ -28,7 +28,7 @@ const WORLDS = [
     ]
   },
   {
-    id:"divisao", nome:"Divisão", prefixo:"Planeta da", destino:"à Divisão", cor:[.72,.54,1], rot:.62, eixo:-.13, radius:.98, spin:.064, rings:true,
+    id:"divisao", nome:"Medidas de tempo", prefixo:"Planeta de", destino:"ao planeta de Medidas de tempo", cor:[.72,.54,1], rot:.62, eixo:-.13, radius:.98, spin:.064, rings:true,
     perguntas:[
       ["A nave distribui 24 sondas igualmente por 4 rotas. Quantas sondas seguem por rota?",[4,5,6,8],6,"Procure o número que, multiplicado por 4, resulta em 24.","24 ÷ 4 = 6 sondas por rota."],
       ["A equipe guarda 35 amostras em 5 caixas iguais. Quantas amostras vão em cada caixa?",[5,7,6,8],7,"Quantos grupos de 5 cabem em 35?","35 ÷ 5 = 7 amostras."],

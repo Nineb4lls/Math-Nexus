@@ -232,14 +232,14 @@ function zenithMapDrawing(art){
 }
 
 function zenithDrawingSvg(art){
-  const {w,h,items}=art.type==="operacoes"?zenithOpsDrawing(art):zenithMapDrawing(art);
+  const {w,h,items}=art.type==="tempo"?art:art.type==="operacoes"?zenithOpsDrawing(art):zenithMapDrawing(art);
   function svg(tag,attrs){
     const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));
     return el;
   }
   const root=svg('svg',{viewBox:`0 0 ${w} ${h}`,role:'img','aria-label':art.alt,'stroke-linecap':'round','stroke-linejoin':'round'});
-  const pen=(fill,stroke,l)=>({fill,stroke,'stroke-width':l});
+  const pen=(fill,stroke="none",l=0)=>({fill,stroke,'stroke-width':l});
   for(const [kind,x,y,a,b,d,f,s,l] of items){
     if(kind==='r')root.append(svg('rect',{x,y,width:a,height:b,rx:d,...pen(f,s,l)}));
     if(kind==='c')root.append(svg('circle',{cx:x,cy:y,r:a,...pen(b,d,f)}));

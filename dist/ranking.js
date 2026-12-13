@@ -40,7 +40,7 @@ function mountRanking(client) {
   let ownStanding;
   function renderStats() {
     const planets = Object.entries(client.journey?.planets || {});
-    const labels = {soma:'Números', subtracao:'Mapas e figuras', multiplicacao:'Adição e subtração', divisao:'Divisão', nucleo:'Desafio final'};
+    const labels = {soma:'Números', subtracao:'Mapas e figuras', multiplicacao:'Adição e subtração', divisao:'Medidas de tempo', nucleo:'Desafio final'};
     const position = ownStanding?.position;
     const values = {
       points:ownStanding ? format.format(ownStanding.points) : '—',
