@@ -47,6 +47,7 @@ class OrbitalFlyby {
     const body = scene.worlds[scene.current], berth = scene.restPoint(scene.current);
     const pin = scene.project(body, scene.camera);
     this.start = {x:pin.x/scene.w, y:pin.y/scene.h, depth:pin.depth, f:scene.camera.f/scene.h, map:scene.viewMix};
+    this.fromPlanet = scene.mode === "home" && scene.viewMix < .001;
     // Keep the entire lap outside the destination's moons, rings and hangar.
     this.radius = Math.hypot(berth.x-body.x, berth.y-body.y, berth.z-body.z);
     const {x,y,z,map} = scene.camera;
@@ -65,7 +66,9 @@ class OrbitalFlyby {
   frame(w,h) {
     const span = Math.min(w,2*h), depth = 2.65*this.radius;
     const portrait = ease((1.55-w/h)/1.05);
-    const f = 2.65*Math.min(.53*h,(.316+.046*portrait)*w);
+    const orbitLens = 2.65*Math.min(.53*h,(.316+.046*portrait)*w);
+    // Reframe a close planet without magnifying it. Use the same lens for the pass.
+    const f = this.fromPlanet ? Math.min(orbitLens, depth*this.start.f*h/this.start.depth) : orbitLens;
     const centerScale = Math.min((.225+.04*portrait)*w,.41*h)/SHIP_SCALE;
     return {depth,f,portrait,centerScale,dx:.038*span,dy:-.038*Math.min(h,w*1.5)};
   }
@@ -97,7 +100,8 @@ class OrbitalFlyby {
     const across = [-cr,sr,0], toward = [tilt*sr,tilt*cr,-Math.sqrt(1-tilt*tilt)];
     let offset = across.map((v,i)=>r*(v*c+toward[i]*s));
     let tangent = across.map((v,i)=>toward[i]*c-v*s);
-    const join = smootherstep((time-.44)/(FLYBY_ORBIT-.44));
+    const launch = this.fromPlanet ? 0 : .44;
+    const join = smootherstep((time-launch)/(FLYBY_ORBIT-launch));
     if (join < 1) {
       const p = berth.pos, start = [p.x-body.x,p.y-body.y,p.z-body.z];
       const direction = unit(start.map((v,i)=>mix(v,offset[i],join)));

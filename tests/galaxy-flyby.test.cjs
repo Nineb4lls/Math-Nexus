@@ -63,8 +63,9 @@ test('one full orbit around each current destination clears moons, rings and the
 });
 
 test('the ship banks, approaches the lens and clears the frame before revealing the galaxy',()=>{
-  for(const [w,h] of [[1440,810],[390,844],[844,390],[1024,1024]])for(let i=0;i<ORBITS.length;i++){
+  for(const home of [false,true])for(const [w,h] of [[1440,810],[390,844],[844,390],[1024,1024]])for(let i=0;i<ORBITS.length;i++){
     const scene=map(w,h,i);
+    if(home)scene.setView("home",i,true);
     scene.depart(null,()=>{},()=>{});
     const origin=sample(scene,turn).point;
     const {point,rotation}=sample(scene,pass);
@@ -120,4 +121,33 @@ test('Galáxia fica disponível no planeta e no mapa e aguarda a decolagem',()=>
   scene.lessonDocked=false;takeoff();assert.equal(departures,1);
   assert.equal(back.hidden,true);ui.returnToGalaxy();assert.equal(departures,1);
   ui.switchView('map');ui.returnToGalaxy();assert.equal(departures,2);
+});
+
+test('a saída do planeta mantém o enquadramento inicial e completa a órbita sem aproximação',()=>{
+  for(const [w,h] of [[1900,900],[390,844],[844,390],[1024,1024]])for(let i=0;i<ORBITS.length;i++){
+    const scene=map(w,h,i);
+    scene.setView('home',i,true);
+    scene.submitShip(scene.camera);
+    const start=scene.project(scene.lastShip.pos,scene.camera);
+    const planet=scene.project(scene.worlds[i],scene.camera);
+    scene.depart(null,()=>{},()=>{});
+    assert.equal(scene.departure.duration,seconds);
+    assert.ok(scene.departure.flyby.fromPlanet);
+    const {point}=sample(scene,0);
+    assert.ok(Math.hypot(point.x-start.x,point.y-start.y,point.depth-start.depth)<1e-6);
+    let first,last,angle=0;
+    for(let j=0;j<=120;j++){
+      const {offset:v}=sample(scene,lap*j/120);
+      assert.ok(scene.project(scene.worlds[i],scene.camera).k<=planet.k+1e-6);
+    }
+    for(let j=0;j<=120;j++){
+      const {offset:v}=sample(scene,lap+(turn-lap)*j/120);
+      assert.ok(Math.hypot(...v)>ORBITS[i].reach+SHIP_CLEARANCE);
+      first??=v;
+      if(last)angle+=Math.acos(last.reduce((sum,n,k)=>sum+n*v[k],0)/(Math.hypot(...last)*Math.hypot(...v)));
+      last=v;
+    }
+    assert.ok(Math.abs(angle-2*Math.PI)<1e-5);
+    assert.ok(Math.hypot(...first.map((v,k)=>v-last[k]))<1e-6);
+  }
 });

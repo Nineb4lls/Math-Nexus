@@ -327,10 +327,10 @@ class StarJourney {
     this.cancelMapGesture?.();this.mapReturn=null;this.lastTime=0;
     this.orbit.toYaw=this.orbit.yaw;this.orbit.toPitch=this.orbit.pitch;
     const reduced=this.reduced.matches;
-    const flyby=!reduced&&this.mode==="map"?new OrbitalFlyby(this):null;
+    const flyby=reduced?null:new OrbitalFlyby(this);
     if(flyby)this.tween=null;
-    const duration=reduced?.24:flyby?FLYBY_SECONDS:JUMP_SECONDS;
-    this.departure={time:0,duration,flyby,centered:this.mode==="home",reduced,wake,onProgress,onEnd};
+    const duration=reduced?.24:FLYBY_SECONDS;
+    this.departure={time:0,duration,flyby,reduced,onProgress,onEnd};
     onProgress(0,this.departure.duration);
   }
   finishDeparture(skipped=false){
@@ -580,9 +580,8 @@ class StarJourney {
     const exitBurn=f?.entry&&!this.reduced.matches?1.12*Math.exp(-f.t/.68):0;
     let throttle=berth.thrust+boost+exitBurn,heat=.38*exitBurn;
     if(d&&!d.reduced){
-      const pose=d.flyby?d.flyby.pose(this,berth,d.time):planetDeparturePose(this,cam,berth,d.time);
+      const pose=d.flyby.pose(this,berth,d.time);
       pos=pose.pos;rotation=pose.rotation;throttle=pose.thrust;heat=pose.heat;
-      if(d.centered)d.wake.paint(this.sky,this.w,this.h,d.time,false);
     }
     this.lastShip={pos,rotation,size:SHIP_SCALE};
     // The tail is out of frame. Don't carry geometry through the near plane.
@@ -631,9 +630,7 @@ class StarJourney {
     const cam=sway ? blendPose(this.camera,skyCamera,sway) : this.camera;
     const points=this.worlds.map(world=>this.project(world,cam));
     const departure=this.departure;
-    const enteringTunnel=departure?.centered&&!departure.reduced;
-    const scenery=enteringTunnel?1-ease((departure.time-.25)/(JUMP_FIRE-.25)):1;
-    const sunAlpha=departure?.flyby?1-ease(departure.time/.42):scenery;
+    const sunAlpha=departure?.flyby?1-ease(departure.time/.42):1;
     this.drawOrbits(cam);this.drawCorona(cam,sunAlpha);
     const lights=this.conquestBurst?conquestLights(this.conquestBurst):null;
     this.planets.begin(this.w,this.h,cam.f,cam.map);
@@ -647,7 +644,6 @@ class StarJourney {
     for(let i=0;i<this.worlds.length;i++){
       let alpha=this.flight?ease(this.camera.map/.14):this.camera.map;
       if(i===this.active||this.flight&&(i===this.flight.from||i===this.flight.to))alpha=1;
-      alpha*=scenery;
       if(alpha<.003)continue;
       for(const moon of ORBITS[i].moons){
         const p=this.chart.layout.moonPointAt(i,moon,this.orbitalTime),m=this.chart.world(p,p.h);
@@ -685,7 +681,7 @@ class StarJourney {
     }
     this.placeHangarDoor(exterior);this.placePlanetTarget(cam);
     // The rock can be cached in software at full resolution while the shuttle hovers.
-    const orbit=this.orbit,still=exterior&&!enteringTunnel&&!this.planets.ready&&this.planets.textures.at(-1).naturalWidth>0
+    const orbit=this.orbit,still=exterior&&!departure&&!this.planets.ready&&this.planets.textures.at(-1).naturalWidth>0
       &&this.planets.materials.at(-1).naturalWidth>0&&Math.abs(orbit.toYaw-orbit.yaw)+Math.abs(orbit.toPitch-orbit.pitch)<.0004;
     if(this.workshopShip){
       const s=this.workshopShip;

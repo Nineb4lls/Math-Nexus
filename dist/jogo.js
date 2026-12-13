@@ -257,9 +257,8 @@ function returnToGalaxy(){
   if(scene?.lessonLanding||scene?.lessonTakeoff)return;
   if(view!=="map"&&view!=="home")return;
   if(scene.lessonDocked){leaveLandedPlanet(returnToGalaxy);return;}
-  const fromMap=view==="map";
   switchView("departure");nav("Pular voo","ir-icon");
-  byId("nav").focus({preventScroll:true});announce(fromMap?"A nave vai contornar "+DESTINATIONS[scene.current].nome+" e voltar à galáxia.":"Voltando à galáxia.");
+  byId("nav").focus({preventScroll:true});announce("A nave vai contornar "+DESTINATIONS[scene.current].nome+" e voltar à galáxia.");
   scene.depart(galaxy.exterior.warp,(time,duration)=>{
     if(duration<1)return;
     sound.setProgress(time/duration,duration);
