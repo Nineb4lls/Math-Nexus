@@ -69,14 +69,15 @@ function applyNexusJourney(journey,worlds,content) {
   const state={solved:[],completed:[],responses:[],attempts:[]};
   const updates=[];
   for(const world of worlds){
+    const final=world.id==='final',total=final?24:15,required=Math.ceil(total*.70);
     const entry=journey.planets[world.id],attempt=entry?.attempt;
     if(!entry||typeof entry.completed!=='boolean')throw new Error('Progresso incompleto.');
     let questions=[],responses=[],answered=0,correct=0;
     if(attempt){
-      if(typeof attempt.id!=='string'||!Number.isSafeInteger(attempt.number)||attempt.number<1||attempt.questions?.length!==15||!Array.isArray(attempt.responses)||attempt.responses.length>15)throw new Error('Tentativa inválida.');
+      if(typeof attempt.id!=='string'||!Number.isSafeInteger(attempt.number)||attempt.number<1||attempt.questions?.length!==total||!Array.isArray(attempt.responses)||attempt.responses.length>total)throw new Error('Tentativa inválida.');
       const ids=new Set();
       questions=attempt.questions.map((q,i)=>{
-        if(!q.id||!q.version||ids.has(q.id)||q.position!==i+1||q.difficulty!==['easy','medium','hard'][Math.floor(i/5)]||typeof q.prompt!=='string'||!Array.isArray(q.choices)||q.choices.length<2||q.choices.length>6||q.choices.some(c=>typeof c.id!=='string'||typeof c.text!=='string')||new Set(q.choices.map(c=>c.id)).size!==q.choices.length)throw new Error('Questões inválidas.');
+        if(!q.id||!q.version||ids.has(q.id)||q.position!==i+1||(final?(q.part!==1+Math.floor(i/4)||q.difficulty!==['easy','easy','medium','hard'][i%4]):q.difficulty!==['easy','medium','hard'][Math.floor(i/5)])||typeof q.prompt!=='string'||!Array.isArray(q.choices)||q.choices.length<2||q.choices.length>6||q.choices.some(c=>typeof c.id!=='string'||typeof c.text!=='string')||new Set(q.choices.map(c=>c.id)).size!==q.choices.length)throw new Error('Questões inválidas.');
         ids.add(q.id);
         // Deliberately never import a correct answer from a question payload.
         return [q.prompt,q.choices.map(c=>c.text),null,'',''];
@@ -89,9 +90,9 @@ function applyNexusJourney(journey,worlds,content) {
         return {choiceIndex,correct:r.correct};
       });
       answered=responses.length;
-      if(answered===15&&!attempt.practice&&(!attempt.result||attempt.result.correct!==correct||attempt.result.passed!==(correct>=11)))throw new Error('Resultado indisponível.');
+      if(answered===total&&!(final&&attempt.videoDue)&&!attempt.practice&&(!attempt.result||attempt.result.correct!==correct||attempt.result.passed!==(correct>=required)))throw new Error('Resultado indisponível.');
     }
-    const result={total:15,answered,correct,required:11,percent:correct/15*100,finished:Boolean(attempt?.result),passed:Boolean(attempt?.result?.passed)};
+    const result={total,answered,correct,required,percent:correct/total*100,finished:Boolean(attempt?.result),passed:Boolean(attempt?.result?.passed)};
     result.points=attempt?.result?.points??0;
     result.credits=attempt?.result?.credits??0;
     updates.push({world,attempt,questions,result});
@@ -99,7 +100,7 @@ function applyNexusJourney(journey,worlds,content) {
   }
   for(const {world,attempt,questions,result} of updates){
     world.serverManaged=true;world.serverResult=result;
-    world.perguntas=attempt?questions:Array.from({length:15},()=>['',[],null,'','']);
+    world.perguntas=attempt?questions:Array.from({length:result.total},()=>['',[],null,'','']);
     if(attempt)content[world.id]={title:attempt.title||world.nome,items:attempt.questions.map(q=>({unit:'',kind:q.art?'numeracy':'remote',lesson:q.art,questionId:q.id,story:q.story||'',prompt:q.prompt,alt:q.art?.alt||''}))};
   }
   return state;

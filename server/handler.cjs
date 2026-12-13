@@ -121,9 +121,10 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         requireValue(key(body.planetId)&&typeof body.retry==='boolean',400,'Tentativa inválida.');
         const spec=moonSpec(body.planetId),source=spec?.parent||body.planetId;
         requireValue(PLANETS.includes(source),400,'Planeta inválido.');
-        const stored=spec?.difficulty?null:await services.get('banks/'+source);
+        const generated=spec?.difficulty||source==='final';
+        const stored=generated?null:await services.get('banks/'+source);
         const oldNumbers=source==='soma'&&stored?.questions?.length===150&&stored.questions.every(q=>q.id?.startsWith('soma-p'));
-        const bank=spec?.difficulty?null:oldNumbers||!stored?builtInBank(source):stored;
+        const bank=generated?null:oldNumbers||!stored?builtInBank(source):stored;
         updated=await services.transaction(path,current=>{
           const record=startAttempt(current,body.planetId,bank,body,now(),undefined,student.role);
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;
@@ -135,7 +136,10 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           return (spec?record[spec.field].result:record.planets[body.planetId].attempts[body.attemptId].result?.passed) ? syncRewards(record) : record;
         });
       }else if(route==='/api/math/lesson-video'){
-        updated=await services.transaction(path,current=>completeLessonVideo(current,body,now()));
+        updated=await services.transaction(path,current=>{
+          const record=completeLessonVideo(current,body,now());
+          return body.planetId==='final'?syncRewards(record):record;
+        });
       }
       send(200,publicJourney(updated,student.role));
     }catch(error){

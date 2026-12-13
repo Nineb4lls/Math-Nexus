@@ -11,6 +11,9 @@ const planetLessons={
     {src:"assets/videoaula-tempo-2.mp4",title:"Intervalos de tempo",label:"Início, término e duração de atividades"}
   ]}
 };
+const finalLessons=[{...planetLessons.soma,title:"Números"},planetLessons.subtracao,
+  ...planetLessons.multiplicacao.parts,...planetLessons.divisao.parts];
+planetLessons.final={title:"Desafio final",parts:finalLessons};
 class PlanetVideo {
   constructor(){
     this.dialog=document.getElementById("planet-video");
@@ -22,12 +25,14 @@ class PlanetVideo {
     this.reload=find(".video-reload");
     this.dialog.addEventListener("cancel",event=>{
       event.preventDefault();
-      if(!this.locked)this.action.click();
+      if(!this.locked||this.failedSave)this.action.click();
     });
     this.reload.onclick=()=>{this.player.load();this.reload.hidden=true;this.status.textContent=this.message;};
-    this.players.forEach((player,i)=>{
+    this.players.forEach((player,i)=>this.bindPlayer(player,i));
+  }
+  bindPlayer(player,i){
       player.addEventListener("ratechange",()=>{
-        if(this.locked&&player.playbackRate!==1)player.playbackRate=1;
+        if((this.locked||this.final)&&player.playbackRate!==1)player.playbackRate=1;
       });
       player.addEventListener("seeking",()=>{
         if(!this.locked)return;
@@ -37,9 +42,13 @@ class PlanetVideo {
       });
       player.addEventListener("ended",()=>{
         if(!this.dialog.open||player!==this.player||this.busy)return;
-        if(this.locked){
+        if(this.locked||this.final){
           const ranges=player.played;
           if(!Number.isFinite(player.duration)||!ranges.length||ranges.start(0)>0.5||ranges.end(0)<player.duration-0.7)return;
+        }
+        if(this.final){
+          this.saveFinal(i);
+          return;
         }
         this.completed.add(i+1);
         if(this.buttons[i]){
@@ -51,15 +60,32 @@ class PlanetVideo {
         this.action.textContent="Continuar desafio";
       });
       player.addEventListener("error",()=>{if(player===this.player)this.showError();});
-    });
   }
-  get locked(){return this.required&&!this.completed.size;}
+  async saveFinal(i){
+    if(this.completed.has(i+1))return;
+    this.busy=true;this.action.disabled=true;
+    try{
+      await this.onWatched(i+1);
+      this.completed.add(i+1);
+      this.buttons[i].firstElementChild.textContent="✓ "+this.parts[i].title;
+      this.message="Aula concluída. Você já pode continuar.";
+      this.action.textContent="Continuar desafio";
+      this.failedSave=false;
+    }catch(error){
+      this.message=error.message;
+      this.action.textContent="Tentar salvar novamente";
+      this.failedSave=true;
+    }finally{
+      this.status.textContent=this.message;this.busy=false;this.action.disabled=false;
+    }
+  }
+  get locked(){return this.required&&(this.final?!this.completed.has(this.due):!this.completed.size);}
   showError(){
     this.status.textContent="O vídeo não carregou. Verifique a conexão e tente novamente.";
     this.reload.hidden=false;
   }
   select(i){
-    if(this.busy)return;
+    if(this.busy||this.failedSave||(this.final&&this.required&&i+1!==this.due))return;
     const player=this.players[i],part=this.parts[i];
     this.player=player;
     this.players.forEach((p,j)=>{p.hidden=i!==j;if(p.hidden)p.pause();});
@@ -73,19 +99,27 @@ class PlanetVideo {
       player.src=part.src;
     }else if(player.error)this.showError();
   }
-  show(planetId,required,continueLesson){
+  show(planetId,required,continueLesson,options={}){
     if(this.dialog.open)return;
     const lesson=planetLessons[planetId];
     this.required=required;this.busy=false;
-    this.completed=new Set();this.loaded=new Set();
+    this.final=planetId==="final";this.due=options.due||0;
+    this.onWatched=options.onWatched;this.failedSave=false;
+    this.completed=new Set(options.watched||[]);this.loaded=new Set();
     this.parts=lesson.parts||[lesson];
+    while(this.players.length<this.parts.length){
+      const video=document.createElement("video");
+      video.controls=true;video.setAttribute("playsinline","");video.preload="metadata";video.hidden=true;
+      this.players.at(-1).after(video);this.bindPlayer(video,this.players.length);this.players.push(video);
+    }
     this.dialog.querySelector("#planet-video-title").textContent="Videoaula · "+lesson.title;
     this.group.hidden=!lesson.parts;
     this.group.setAttribute("aria-label","Escolha uma aula");
     this.buttons=(lesson.parts||[]).map((part,i)=>{
       const button=document.createElement("button"),name=document.createElement("strong");
       button.type="button";
-      name.textContent=part.title;
+      name.textContent=(this.completed.has(i+1)?"✓ ":"")+part.title;
+      button.hidden=this.final&&required&&i+1!==this.due;
       button.append(name);
       button.onclick=()=>this.select(i);
       return button;
@@ -96,9 +130,15 @@ class PlanetVideo {
       :(lesson.parts?"Você pode assistir a uma ou às duas aulas ou começar o desafio agora.":"Você pode assistir agora ou começar o desafio.");
     this.action.textContent=required?"Assista para continuar":(lesson.parts?"Começar desafio":"Pular vídeo e começar");
     this.action.disabled=required;
-    this.select(0);
+    if(this.final){
+      this.message=required?"Você errou duas questões desta matéria. Assista à aula para continuar.":"Escolha as aulas que quiser rever ou siga para as questões.";
+      this.group.classList.add("final-list");
+      if(!required)this.action.textContent="Continuar desafio";
+    }else this.group.classList?.remove("final-list");
+    this.select(this.due?this.due-1:0);
     this.dialog.showModal();
     this.action.onclick=async()=>{
+      if(this.failedSave&&!this.busy){await this.saveFinal(this.players.indexOf(this.player));return;}
       if(this.locked||this.busy)return;
       this.busy=true;this.action.disabled=true;
       this.player.pause();

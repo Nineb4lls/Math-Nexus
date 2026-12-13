@@ -1,7 +1,8 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
 const {lessonRewards}=require('../dist/progresso.js');
-const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo'];
+const {finalQuestions}=require('./final.cjs');
+const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo','final'];
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
 function requireValue(condition,status,message){if(!condition)throw new ApiError(status,message);}
 const key=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -70,7 +71,7 @@ function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}=
   const planet=record.planets[planetId]||{completed:false,attempts:{},currentId:null};
   const current=planet.attempts?.[planet.currentId];
   if(current&&!retry){
-    if(!current.result&&!current.practicePool)attachPractice(current,bank,planetId,pick);
+    if(planetId!=='final'&&!current.result&&!current.practicePool)attachPractice(current,bank,planetId,pick);
     return record;
   }
   if(retry){
@@ -78,10 +79,11 @@ function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}=
     if(current?.previousId===previousAttemptId)return record;
     requireValue(current?.id===previousAttemptId&&current.result?.passed===false&&!planet.completed,409,'Esta tentativa não pode ser reiniciada.');
   }
-  const groups=validateBank(bank);
-  const questions=groups.map((g,i)=>{const pool=g.filter(q=>q.id!==current?.questions[i]?.id);return structuredClone(pool[pick(pool.length)]);});
-  const attempt={id:randomUUID(),number:(current?.number||0)+1,previousId:current?.id||null,bankVersion:bank.version,title:bank.title||planetId,questions,responses:[],result:null,startedAt:now};
-  attachPractice(attempt,bank,planetId,pick,groups);
+  const final=planetId==='final';
+  const groups=final?null:validateBank(bank);
+  const questions=final?finalQuestions(pick,current):groups.map((g,i)=>{const pool=g.filter(q=>q.id!==current?.questions[i]?.id);return structuredClone(pool[pick(pool.length)]);});
+  const attempt={id:randomUUID(),number:(current?.number||0)+1,previousId:current?.id||null,bankVersion:final?'final-v1':bank.version,title:final?'Desafio final':bank.title||planetId,questions,responses:[],result:null,startedAt:now};
+  if(!final)attachPractice(attempt,bank,planetId,pick,groups);
   planet.attempts??={};planet.attempts[attempt.id]=attempt;planet.currentId=attempt.id;record.planets[planetId]=planet;
   return record;
 }
@@ -95,6 +97,15 @@ function attachPractice(attempt,bank,planetId,pick,groups){
   if(attempt.responses?.at(-1)?.correct===false)attempt.pendingPractice=true;
 }
 const videoMinimumMs={soma:[84000],subtracao:[162000],multiplicacao:[178000,152000],divisao:[177000,138000]};
+videoMinimumMs.final=Object.values(videoMinimumMs).flat();
+
+function finishFinal(planet,a,now){
+  if(a.result||a.videoDue||a.responses.length!==a.questions.length)return;
+  const correct=a.responses.filter(r=>r.correct).length,total=a.questions.length;
+  const passed=correct>=Math.ceil(total*.7);
+  a.result={correct,total,passed,percent:correct*100/total,activeMs:a.responses.reduce((sum,r)=>sum+r.activeMs,0)};
+  a.finishedAt=now;planet.completed=passed;
+}
 
 function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},now=Date.now()){
   requireValue(key(planetId)&&Object.hasOwn(videoMinimumMs,planetId),400,'Planeta sem videoaula.');
@@ -102,6 +113,19 @@ function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},
   const selected=part===undefined&&times.length===1?1:part;
   requireValue(Number.isInteger(selected)&&selected>=1&&selected<=times.length,400,'Escolha uma parte válida.');
   const planet=record?.planets?.[planetId],attempt=planet?.attempts?.[planet.currentId];
+  if(planetId==='final'){
+    requireValue(attempt&&attempt.id===attemptId,409,'Reabra o desafio final.');
+    const watched=planet.watched||[];
+    if(watched.includes(selected))return record;
+    const due=attempt.videoDue||0;
+    requireValue(!attempt.result&&checkpoint===due&&(!due||selected===due),409,'Confira a aula da matéria indicada.');
+    const since=due?attempt.videoDueAt:attempt.startedAt;
+    requireValue(now-since>=times[selected-1],409,'Conclua a videoaula para continuar.');
+    planet.watched=[...watched,selected];
+    attempt.videoDue=0;
+    finishFinal(planet,attempt,now);
+    return record;
+  }
   requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint)&&checkpoint>=3,409,'Tentativa inválida.');
   if(attempt.videoCleared===checkpoint&&!attempt.videoDue)return record;
   requireValue(attempt.videoDue===checkpoint&&now-attempt.videoDueAt>=times[selected-1],409,'Conclua a videoaula para continuar.');
@@ -155,6 +179,14 @@ function submitAnswer(record,body,now=Date.now(),role=null){
     }
     return record;
   }
+  if(planetId==='final'){
+    const errors=responses.filter((r,i)=>!r.correct&&attempt.questions[i].part===q.part).length;
+    if(!response.correct&&errors>=2&&!planet.watched?.includes(q.part)){
+      attempt.videoDue=q.part;attempt.videoDueAt=now;
+    }
+    finishFinal(planet,attempt,now);
+    return record;
+  }
   if(responses.length===15&&!attempt.pendingPractice){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:[...responses,...practice].reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
   if(!response.correct&&!attempt.result&&Object.hasOwn(videoMinimumMs,planetId)&&
      !(planetId==="multiplicacao"&&attempt.title==="Multiplicação")&&
@@ -166,7 +198,7 @@ function submitAnswer(record,body,now=Date.now(),role=null){
   return record;
 }
 function publicQuestion(q){
-  return {id:q.id,version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text}))};
+  return {id:q.id,...(q.part?{part:q.part}:{}),version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text}))};
 }
 // Derive both totals from the same first approval. Replays and retries never add twice.
 function journeyRewards(record){
@@ -200,7 +232,7 @@ function publicJourney(record,role=null){
   return {...extras,credits,outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
-      id:a.id,number:a.number,title:a.title,videoDue:a.videoDue||0,
+      id:a.id,number:a.number,title:a.title,...(id==='final'?{watched:p.watched||[]}:{}),videoDue:a.videoDue||0,
       practice:a.pendingPractice?publicQuestion(a.practicePool[a.responses.length-1]):null,
       lastPractice:(a.practiceResponses||[]).at(-1)||null,
       questions:a.questions.map(publicQuestion),

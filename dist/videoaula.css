@@ -5,9 +5,19 @@
 #planet-video p{margin:12px 0}#planet-video .video-action{display:block;margin:15px 0 0 auto}
 #planet-video button:disabled{opacity:.55}
 
-#planet-video [hidden]{display:none}
+#planet-video .video-parts button[hidden],#planet-video [hidden]{display:none}
 #planet-video .video-parts:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 #planet-video .video-parts button{display:block;height:auto;white-space:normal;text-align:left;background:white;border:2px solid #ded7ec;border-radius:12px;padding:10px 12px;color:#382b58;font:inherit;line-height:1.3;cursor:pointer}
 #planet-video .video-parts button[aria-pressed=true]{background:#f0ebff;border-color:#7046cb;color:#492394}
 #planet-video .video-parts:not([hidden]) ~ video{max-height:clamp(150px,calc(94dvh - 310px),58dvh);object-fit:contain}
 @media(max-width:530px){#planet-video .video-parts button{padding:8px;font-size:14px}#planet-video .video-parts:not([hidden]){gap:6px}}
+
+#planet-video .final-list:not([hidden]){gap:6px}
+#planet-video .final-list button{padding:8px 12px;font-size:15px}
+#planet-video .final-list button:only-of-type,#planet-video .final-list:not(:has(button:not([hidden]) ~ button:not([hidden]))) button{grid-column:1/-1}
+#planet-video .final-list:not([hidden]) ~ video{max-height:clamp(145px,calc(94dvh - 360px),55dvh)}
+#final-videos{color:#e1d8ff;white-space:nowrap}
+@media(max-width:580px){
+  #quiz:has(#final-videos:not([hidden])) .activity-brand p{display:none}
+  #planet-video .final-list button{padding:6px;font-size:13px}
+}

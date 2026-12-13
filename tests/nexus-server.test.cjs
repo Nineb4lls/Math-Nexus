@@ -116,7 +116,7 @@ test('ship and lesson survive reopening and stay isolated across user switches w
 
 test('every bundled planet supplies its published number of playable variants at each of fifteen positions',()=>{
   const {builtInBank}=require('../server/planet-banks.cjs');
-  for(const planet of require('../server/learning.cjs').PLANETS){
+  for(const planet of require('../server/learning.cjs').PLANETS.filter(id=>id!=='final')){
     for(const group of validateBank(builtInBank(planet))){
       assert.equal(new Set(group.map(q=>q.id)).size,['soma','subtracao'].includes(planet)?20:10);
       for(const q of group)assert.equal(new Set(q.choices.map(c=>c.text)).size,4);
@@ -548,5 +548,65 @@ test('Lua da Economia exige conclusão, sorteia 3 médias e 4 difíceis e aceita
     const reset=await post('/reset-challenge',{planetId,attemptId:a.id});
     assert.equal(reset.statusCode,role==='admin'?200:403);
     assert.equal(stored().credits,role==='admin'?0:52);
+  }
+});
+
+test('final: six independent videos, optional credit, resume at last gate and pass at 17',async()=>{
+  const s=setup(),planetId='final';
+  const session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
+  const post=(url,body)=>s.request(url,{planetId,...body},headers);
+  assert.equal((await post('/attempts',{retry:false})).statusCode,403);
+  s.users.alice.role='admin';
+  const admin=await s.login();
+  Object.assign(headers,{cookie:admin.cookie,'x-math-csrf':admin.csrf});
+  const snapshot=async()=> (await post('/attempts',{retry:false})).body.planets.final.attempt;
+  const first=await snapshot(),attemptId=first.id;
+  assert.equal(first.questions.length,24);
+  assert.ok(first.questions.every(q=>!q.answerId));
+  const current=()=>s.data.get('students/alice').planets.final.attempts[attemptId];
+  let time=1000000;
+  const watch=(part,checkpoint)=>post('/lesson-video',{attemptId,part,checkpoint});
+  s.setTime(time+=200000);
+  assert.equal((await watch(1,0)).statusCode,200);
+  for(let i=0;i<24;i++){
+    const q=current().questions[i],right=![0,2,4,8,11,22,23].includes(i);
+    assert.equal(q.part,1+Math.floor(i/4));
+    assert.equal(q.difficulty,['easy','easy','medium','hard'][i%4]);
+    const choiceId=q.choices.find(c=>(c.id===q.answerId)===right).id;
+    const res=await post('/answers',{attemptId,questionId:q.id,choiceId,requestId:attemptId+':'+q.id,activeMs:150});
+    assert.equal(res.statusCode,200);
+    if(i!==11&&i!==23){assert.ok(!current().videoDue);continue;}
+    const resumed=await snapshot();
+    assert.equal(resumed.videoDue,q.part);
+    assert.equal(resumed.result,null);
+    assert.equal((await watch(q.part,q.part)).statusCode,409);
+    s.setTime(time+=200000);
+    assert.equal((await watch(2,q.part)).statusCode,409);
+    assert.equal((await watch(q.part,q.part)).statusCode,200);
+  }
+  const done=await snapshot();
+  assert.deepEqual(done.watched,[1,3,6]);
+  assert.equal(done.result.correct,17);
+  assert.ok(done.result.passed&&done.result.points>0);
+});
+
+test('final: all six gates can occur and completed lessons carry over after failure',()=>{
+  const planetId='final';
+  let now=1000000;
+  const record=startAttempt(null,planetId,null,{},now,undefined,'admin');
+  const planet=record.planets.final;
+  for(const score of [0,16]){
+    const a=planet.attempts[planet.currentId],attemptId=a.id;
+    for(const [i,q] of a.questions.entries()){
+      const choiceId=q.choices.find(c=>(c.id===q.answerId)===(i<score)).id;
+      submitAnswer(record,{planetId,attemptId,questionId:q.id,choiceId,requestId:attemptId+':'+q.id,activeMs:100},now);
+      if(!score&&i%4===1){
+        assert.equal(a.videoDue,q.part);
+        completeLessonVideo(record,{planetId,attemptId,part:q.part,checkpoint:q.part},now+=200000);
+      }else assert.ok(!a.videoDue);
+    }
+    assert.equal(a.result.passed,false);
+    assert.deepEqual(planet.watched,[1,2,3,4,5,6]);
+    if(!score)startAttempt(record,planetId,null,{retry:true,previousAttemptId:a.id},now,undefined,'admin');
   }
 });

@@ -46,6 +46,16 @@ const WORLDS = [
   }
 ];
 
+// The final challenge uses the authenticated banks and viewing history.
+function nexusExpedition(){
+  const params=new URLSearchParams(location.hash.slice(1));
+  return globalThis.parent!==globalThis||globalThis.MATH_NEXUS_CONFIG?.integrated===true||
+    params.has("nexus_code")||params.has("connect")||params.has("nexus");
+}
+if(typeof location==="undefined"||nexusExpedition()){
+  WORLDS.push({id:"final",nome:"Desafio final",prefixo:"Planeta do",destino:"ao desafio final",
+    cor:[.98,.66,.22],rot:.25,eixo:-.26,radius:1.23,spin:.067,moons:[],perguntas:Array(24)});
+}
 const WORKSHOP_INDEX=WORLDS.length;
 const DESTINATIONS=[...WORLDS,{
   id:"oficina", nome:"Oficina da nave", prefixo:"Asteroide", destino:"à oficina da nave",

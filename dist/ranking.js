@@ -42,14 +42,14 @@ function mountRanking(client) {
   let ownStanding;
   function renderStats() {
     const planets = Object.entries(client.journey?.planets || {});
-    const labels = {soma:'Números', subtracao:'Mapas e figuras', multiplicacao:'Adição e subtração', divisao:'Medidas de tempo', nucleo:'Calcular para economizar'};
+    const labels = {soma:'Números', subtracao:'Mapas e figuras', multiplicacao:'Adição e subtração', divisao:'Medidas de tempo', nucleo:'Calcular para economizar', final:'Desafio final'};
     const position = ownStanding?.position;
     const values = {
       points:ownStanding ? format.format(ownStanding.points) : '—',
       position:position ? position+'º lugar' : ownStanding ? 'Sem posição' : '—',
       badge:medals[position-1] || (ownStanding ? 'Ainda sem brasão' : '—'),
       completed:planets.filter(([,p])=>p.completed).length+' de '+planets.length,
-      perfect:planets.filter(([,p])=>p.completed && p.attempt?.number===1 && p.attempt.result?.correct===15).length
+      perfect:planets.filter(([,p])=>p.completed && p.attempt?.number===1 && p.attempt.result?.correct===(p.attempt.result?.total??15)).length
     };
     stats.dataset.medal = medals[position - 1] ? String(position) : '';
     for(const field of stats.querySelectorAll('[data-stat]')) field.textContent=values[field.dataset.stat];
