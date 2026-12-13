@@ -192,7 +192,7 @@
   .stats-ranking tr>:nth-child(3){font-size:11px}
 }
 
-#class-stats .stats-heading label{margin-left:auto;min-width:0}
+#class-stats [data-room]{margin-left:auto;min-width:0;color:#c7d3e5;font-weight:600}
 #class-stats .stats-heading button{flex:none}
 #class-stats :is(select,input){
   color-scheme:dark;color:#f1f5ff;background:#151e2c;border:1px solid #445167;
@@ -200,9 +200,9 @@
 }
 #class-stats select{cursor:pointer;font-weight:600;min-width:135px}
 #class-stats [data-status]:not(:empty){margin:24px 0;text-align:center;color:#cfdaea}
-#class-stats .class-search{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:16px 0 10px}
+#class-stats .class-search{display:flex;align-items:center;gap:10px;margin:0 0 10px}
 #class-stats input{width:min(320px,62%);min-width:0}
-#class-stats [data-count]{font-size:14px;text-align:right;color:#bfccd7}
+#class-stats [data-count]{margin-left:auto;font-size:14px;text-align:right;color:#bfccd7}
 #class-stats tr.unranked td{color:#bfccd7;background:#131d28}
 #class-stats .stats-ranking td:nth-child(2){font-weight:550}
 #class-stats [data-scored]{color:#92e4ba}
@@ -210,11 +210,12 @@
 @media(max-width:620px){
   #class-stats .stats-heading{flex-wrap:wrap;gap:10px}
   #class-stats .stats-heading h2{font-size:clamp(17px,5.4vw,23px);flex:1}
-  #class-stats .stats-heading label{order:3;width:100%}
+  #class-stats [data-room]{order:3;width:100%}
+  #class-stats .class-search{flex-wrap:wrap;gap:8px}
+  #class-stats .class-search label{width:100%}
   #class-stats select{width:100%}
   #class-stats .stats-points{gap:7px}
   #class-stats .stats-points strong{font-size:34px}
   #class-stats .stats-points span{font-size:14px;margin-top:4px}
-  #class-stats .board-switch button{padding:4px}
   #class-stats [data-count]{font-size:12px}
 }

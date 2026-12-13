@@ -115,7 +115,9 @@ function mountRanking(client) {
       selected = data.selected || '';
       select.replaceChildren(...data.classes.map(c => new Option(c.name,c.id)));
       select.value = selected;
-      select.parentElement.hidden = isStudent || !data.classes.length;
+      select.parentElement.hidden = isStudent || !data.classes.length ||
+        (client.session.student.role!=='admin' && data.classes.length===1);
+      staff.querySelector('[data-room]').textContent=select.selectedOptions[0]?.textContent || '';
       if (!isStudent) name.textContent = select.selectedOptions[0]?.textContent || defaultName;
     }
     if (!data.rows) return;
@@ -163,7 +165,7 @@ function mountRanking(client) {
           showMetrics(['—','—','—']); 
           if(staff.open)staff.close();
           clearClass(''); personal.textContent=''; select.replaceChildren();selected='';
-          name.textContent=defaultName;select.parentElement.hidden=true;
+          name.textContent=defaultName;select.parentElement.hidden=true;staff.querySelector('[data-room]').textContent='';
         }
         throw new Error('Conexão indisponível');
       }
@@ -187,6 +189,7 @@ function mountRanking(client) {
   select.addEventListener('change',()=>{
     selected=select.value;
     name.textContent=select.selectedOptions[0]?.textContent || defaultName;
+    staff.querySelector('[data-room]').textContent=name.textContent;
     showMetrics(['—','—','—']);personal.textContent='';
     clearClass('Carregando turma…');connect();
   });
@@ -253,15 +256,13 @@ function insertPosition(tr,position){
 
 function mountClassBoard(dialog,number){
   const find=selector=>dialog.querySelector(selector);
-  const buttons=[...dialog.querySelectorAll('[data-filter]')];
   const overview=find('[data-overview]'),search=find('input'),body=find('tbody');
   const normalize=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   const mean=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
-  let rows=[],filter='all';
+  let rows=[];
   function render(){
     const query=normalize(search.value);
-    const visible=rows.filter(row=>(filter==='all'||Boolean(row.position)===(filter==='ranked'))&&normalize(row.name).includes(query));
-    buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter)));
+    const visible=rows.filter(row=>normalize(row.name).includes(query));
     find('[data-count]').textContent=visible.length
       ?number(visible.length)+(visible.length===1?' estudante':' estudantes')
       :rows.length?'Nenhum resultado':'Turma sem estudantes';
@@ -275,12 +276,15 @@ function mountClassBoard(dialog,number){
       return tr;
     }));
   }
-  function reset(){search.value='';filter='all';render();}
-  buttons.forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;render();}));
+  function reset(){search.value='';render();}
   search.addEventListener('input',render);
   return {
     reset,
-    clear(){rows=[];overview.hidden=true;reset();},
+    clear(){
+      rows=[];reset();
+      if(!dialog.querySelector('select').value)overview.hidden=true;
+      for(const key of ['total','enrolled','best','average','scored','count'])find('[data-'+key+']').textContent='—';
+    },
     update(next,total,ranked){
       rows=next;
       const count=rows.length;

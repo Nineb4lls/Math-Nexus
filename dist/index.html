@@ -326,7 +326,7 @@
 <dialog id="class-stats" aria-labelledby="class-title">
   <form class="stats-heading" method="dialog">
     <h2 id="class-title" tabindex="-1" autofocus>Desempenho da turma</h2>
-    <label hidden><span class="sr-only">Turma</span><select aria-label="Selecionar turma"></select></label>
+    <span data-room></span>
     <button type="submit" aria-label="Fechar painel da turma">
       <svg width="20" height="20" aria-hidden="true"><use href="#fechar-icon"></use></svg>
     </button>
@@ -346,12 +346,8 @@
       </dl>
       <section class="stats-journey stats-ranking">
         <h3>Ranking da turma</h3>
-        <div class="board-switch" role="group" aria-label="Filtrar estudantes">
-          <button type="button" data-filter="all" aria-pressed="true">Todos</button>
-          <button type="button" data-filter="ranked" aria-pressed="false">Com pontos</button>
-          <button type="button" data-filter="zero" aria-pressed="false">Sem pontos</button>
-        </div>
         <div class="class-search">
+          <label hidden><span class="sr-only">Turma</span><select aria-label="Selecionar turma"></select></label>
           <input type="search" placeholder="Buscar estudante" aria-label="Buscar estudante">
           <span role="status" data-count></span>
         </div>
