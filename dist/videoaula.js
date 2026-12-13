@@ -3,8 +3,8 @@ const planetLessons={
   soma:{src:"assets/videoaula-numeros.mp4",title:"Planeta dos Números",label:"Videoaula sobre o sistema de numeração decimal"},
   subtracao:{src:"assets/videoaula-mapas.mp4",title:"Mapas e figuras",label:"Videoaula Siga o mapa! Trajetos, localização e figuras"},
   multiplicacao:{title:"Adição e subtração",parts:[
-    {src:"assets/videoaula-operacoes-1.mp4",time:"2:59",label:"Igualdades, cálculo mental e contas sem reagrupamento"},
-    {src:"assets/videoaula-operacoes-2.mp4",time:"2:33",label:"Adição e subtração com reagrupamento"}
+    {src:"assets/videoaula-operacoes-1.mp4",label:"Igualdades, cálculo mental e contas sem reagrupamento"},
+    {src:"assets/videoaula-operacoes-2.mp4",label:"Adição e subtração com reagrupamento"}
   ]}
 };
 class PlanetVideo {
@@ -77,12 +77,11 @@ class PlanetVideo {
     this.parts=lesson.parts||[lesson];
     this.dialog.querySelector("#planet-video-title").textContent="Videoaula · "+lesson.title;
     this.group.hidden=!lesson.parts;
-    this.buttons=(lesson.parts||[]).map((part,i)=>{
-      const button=document.createElement("button"),name=document.createElement("strong"),topic=document.createElement("span");
+    this.buttons=(lesson.parts||[]).map((_,i)=>{
+      const button=document.createElement("button"),name=document.createElement("strong");
       button.type="button";
-      name.textContent=`Parte ${i+1} · ${part.time}`;
-      topic.textContent=part.label;
-      button.append(name,topic);
+      name.textContent=`Parte ${i+1}`;
+      button.append(name);
       button.onclick=()=>this.select(i);
       return button;
     });
