@@ -197,7 +197,8 @@ test('aula opcional no planeta certo, retorno obrigatório após erros intercala
   const makeAttempt=id=>({id:id+'-a1',number:1,responses:[],questions:Array.from({length:15},(_,i)=>({
     id:id+'-q'+i,version:'v1',position:i+1,difficulty:['easy','medium','hard'][Math.floor(i/5)],prompt:'Questão',choices:[{id:'a',text:'1'},{id:'b',text:'2'}]
   }))});
-  for(const [id,part] of [['soma'],['subtracao'],['multiplicacao',1],['multiplicacao',2]]){
+  for(const [id,part] of [['soma'],['subtracao'],['multiplicacao',1],['multiplicacao',2],['divisao',1],['divisao',2]]){
+    const isTime=id==='divisao',prefix=isTime?'assets/videoaula-tempo-':'assets/videoaula-operacoes-';
     const index=id==='soma'?0:1;
     const ws=[world('soma',15),world(index?id:'subtracao',15)];
     const client=new NexusClient(),calls=[];
@@ -214,8 +215,8 @@ test('aula opcional no planeta certo, retorno obrigatório após erros intercala
     const dialog=nodes['planet-video'],action=nodes['.video-action'];let player=nodes.video;
     vm.runInContext('active='+index+';openLesson(true)',ctx);
     assert.equal(dialog.open,true);assert.equal(action.disabled,false);
-    assert.equal(player.src,part?'assets/videoaula-operacoes-1.mp4':index?'assets/videoaula-mapas.mp4':'assets/videoaula-numeros.mp4');
-    assert.equal(nodes['#planet-video-title'].textContent,part?'Videoaula · Adição e subtração':index?'Videoaula · Mapas e figuras':'Videoaula · Planeta dos Números');
+    assert.equal(player.src,part?prefix+'1.mp4':index?'assets/videoaula-mapas.mp4':'assets/videoaula-numeros.mp4');
+    assert.equal(nodes['#planet-video-title'].textContent,isTime?'Videoaula · Medidas de tempo':part?'Videoaula · Adição e subtração':index?'Videoaula · Mapas e figuras':'Videoaula · Planeta dos Números');
     await action.onclick();assert.equal(dialog.open,false);
     assert.equal(state().quiz.step,0);
     attempt.responses=attempt.questions.slice(0,3).map(q=>({questionId:q.id,choiceId:'a',correct:false}));
@@ -229,12 +230,12 @@ test('aula opcional no planeta certo, retorno obrigatório após erros intercala
     assert.equal(tabs.hidden,!part);
     if(part){
       assert.equal(tabs.children.length,2);
-      assert.deepEqual(tabs.children.map(b=>b.firstElementChild.textContent),['Contas sem reagrupamento','Contas com reagrupamento']);
+      assert.deepEqual(tabs.children.map(b=>b.firstElementChild.textContent),isTime?['Leitura de relógios','Intervalos de tempo']:['Contas sem reagrupamento','Contas com reagrupamento']);
       for(const [i,v] of [player,nodes['.video-second']].entries()){
         tabs.children[i].onclick();
         assert.equal(v.hidden,false);
-        assert.equal(v.src,'assets/videoaula-operacoes-'+(i+1)+'.mp4');
-        v.duration=i?153:179;v.played={length:1,start:()=>0,end:()=>100};
+        assert.equal(v.src,prefix+(i+1)+'.mp4');
+        v.duration=isTime?(i?138.93:177.68):(i?153:179);v.played={length:1,start:()=>0,end:()=>100};
         v.currentTime=130;v.emit('seeking');assert.equal(v.currentTime,100);
         v.emit('ended');assert.equal(action.disabled,true);
       }

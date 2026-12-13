@@ -51,7 +51,7 @@ function attachPractice(attempt,bank,planetId,pick,groups){
   });
   if(attempt.responses?.at(-1)?.correct===false)attempt.pendingPractice=true;
 }
-const videoMinimumMs={soma:[84000],subtracao:[162000],multiplicacao:[178000,152000]};
+const videoMinimumMs={soma:[84000],subtracao:[162000],multiplicacao:[178000,152000],divisao:[177000,138000]};
 
 function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},now=Date.now()){
   requireValue(key(planetId)&&Object.hasOwn(videoMinimumMs,planetId),400,'Planeta sem videoaula.');
@@ -103,6 +103,7 @@ function submitAnswer(record,body,now=Date.now()){
   if(responses.length===15&&!attempt.pendingPractice){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:[...responses,...practice].reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
   if(!response.correct&&!attempt.result&&Object.hasOwn(videoMinimumMs,planetId)&&
      !(planetId==="multiplicacao"&&attempt.title==="Multiplicação")&&
+     !(planetId==="divisao"&&attempt.title==="Divisão")&&
      errorsSinceVideo(responses,practice,attempt.videoCleared||0)>=3){
     attempt.videoDue=responses.length+practice.length;
     attempt.videoDueAt=now;

@@ -5,6 +5,10 @@ const planetLessons={
   multiplicacao:{title:"Adição e subtração",parts:[
     {src:"assets/videoaula-operacoes-1.mp4",title:"Contas sem reagrupamento",label:"Igualdades, cálculo mental e contas sem reagrupamento"},
     {src:"assets/videoaula-operacoes-2.mp4",title:"Contas com reagrupamento",label:"Adição e subtração com reagrupamento"}
+  ]},
+  divisao:{title:"Medidas de tempo",parts:[
+    {src:"assets/videoaula-tempo-1.mp4",title:"Leitura de relógios",label:"Relógios, horas, minutos e segundos"},
+    {src:"assets/videoaula-tempo-2.mp4",title:"Intervalos de tempo",label:"Início, término e duração de atividades"}
   ]}
 };
 class PlanetVideo {

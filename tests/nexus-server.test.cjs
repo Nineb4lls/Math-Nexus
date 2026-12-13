@@ -287,7 +287,8 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
   let time=1000000;
   s.data.set('banks/multiplicacao',{...bank(),title:'Adição e subtração',version:'adsub-c3-v1',
     questions:bank().questions.flatMap(q=>['a','b'].map(s=>({...q,id:q.id+s})))});
-  for(const [planetId,duration] of [['soma',84000],['subtracao',162000],['multiplicacao',178000]]){
+  s.data.set('banks/divisao',{...s.data.get('banks/multiplicacao'),title:'Medidas de tempo',version:'tempo-c4-v1'});
+  for(const [planetId,duration,second] of [['soma',84000],['subtracao',162000],['multiplicacao',178000,152000],['divisao',177000,138000]]){
     const open=async()=> (await s.request('/attempts',{planetId,retry:false},headers)).body.planets[planetId].attempt;
     let current=await open();
     const id=current.id;
@@ -310,11 +311,11 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
       await send(true,409);
       const payload={planetId,attemptId:id,checkpoint};
       const clear=(body=payload)=>s.request('/lesson-video',body,headers);
-      if(planetId==='multiplicacao'){
+      if(second){
         for(const part of [undefined,0,3,'1'])assert.equal((await clear({...payload,part})).statusCode,400);
         payload.part=checkpoint===5?1:2;
       }
-      time+=(payload.part===2?152000:duration)-1;s.setTime(time);
+      time+=(payload.part===2?second:duration)-1;s.setTime(time);
       assert.equal((await clear()).statusCode,409);
       s.setTime(++time);
       assert.equal((await clear({...payload,part:undefined,planetId:planetId==='soma'?'subtracao':'soma'})).statusCode,409);
@@ -330,7 +331,7 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
 });
 
 test('não solicita videoaula em planeta sem vídeo, mesmo após três erros',()=>{
-  const planetId='divisao';
+  const planetId='nucleo';
   const record=startAttempt(null,planetId,bank(),{},Date.now(),undefined,'admin');
   const p=record.planets[planetId],a=p.attempts[p.currentId];
   for(const q of a.questions.slice(0,5)){
