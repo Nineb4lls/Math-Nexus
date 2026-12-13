@@ -422,3 +422,76 @@ test('Lua dos Números: tentativa única, crédito proporcional e progresso inde
     assert.equal((await post('/attempts',{planetId:'subtracao',retry:false})).statusCode,403);
   }
 });
+
+test('luas de operações exigem acesso ao planeta e respeitam o nível escolhido',async()=>{
+  const s=setup(),session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
+  const open=planetId=>s.request('/attempts',{planetId,retry:false},headers);
+  assert.equal((await open('lua-media')).statusCode,403);
+  assert.equal((await open('lua-dificil')).statusCode,403);
+  s.data.set('students/alice',{planets:{soma:{completed:true},subtracao:{completed:true}}});
+  for(const [id,field,level] of [['lua-media','moonMedium','medium'],['lua-dificil','moonHard','hard']]){
+    const reply=await open(id),a=reply.body[field];
+    assert.equal(reply.statusCode,200);
+    assert.equal(a.questions.length,7);
+    assert.ok(a.questions.every(q=>q.difficulty===level&&q.art.type==='operacoes'&&!q.answerId));
+    assert.equal((await open(id)).body[field].id,a.id);
+    assert.equal((await s.request('/attempts',{planetId:id,retry:true,previousAttemptId:a.id},headers)).statusCode,409);
+    assert.equal((await s.request('/reset-challenge',{planetId:id,attemptId:a.id},headers)).statusCode,403);
+  }
+});
+
+test('ADM reseta cada lua separadamente, sem apagar o planeta ou acumular prêmios',async()=>{
+  const s=setup();s.users.alice.role='admin';
+  const session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
+  const post=(route,body)=>s.request(route,body,headers);
+  const open=planetId=>post('/attempts',{planetId,retry:false});
+  const main=(await open('soma')).body.planets.soma;
+  const entries=[['lua-soma','moon'],['lua-media','moonMedium'],['lua-dificil','moonHard']];
+  const stored=()=>s.data.get('students/alice');
+  for(const [planetId,field] of entries){
+    const a=(await open(planetId)).body[field];
+    for(const [i,q] of stored()[field].questions.entries()){
+      const choiceId=i<3?q.choices.find(c=>c.id!==q.answerId).id:q.answerId;
+      const reply=await post('/answers',{planetId,attemptId:a.id,questionId:q.id,choiceId,activeMs:10,requestId:a.id+':'+q.id});
+      assert.equal(reply.statusCode,200);assert.equal(reply.body[field].responses.length,i+1);
+      assert.ok(!reply.body[field].videoDue);
+    }
+  }
+  assert.equal(stored().rankingPoints,120);
+  let count=3;
+  for(const [planetId,field] of entries){
+    const attemptId=stored()[field].id;
+    const res=await post('/reset-challenge',{planetId,attemptId});
+    assert.equal(res.statusCode,200);
+    assert.equal(res.body[field],undefined);
+    assert.deepEqual(res.body.planets.soma,main);
+    count--;
+    assert.equal(stored().rankingPoints,40*count);assert.equal(stored().credits,20*count);
+    assert.notEqual((await open(planetId)).body[field].id,attemptId);
+    assert.equal((await post('/reset-challenge',{planetId,attemptId})).statusCode,409);
+  }
+});
+
+test('as ilustrações e os gabaritos das duas luas acompanham os valores sorteados',()=>{
+  const {lunarOperations}=require('../server/lunar-operations.cjs');
+  for(const level of ['medium','hard'])for(let seed=0;seed<120;seed++){
+    let x=seed;
+    const qs=lunarOperations(level,n=>((x=(x*1664525+1013904223)>>>0)%n));
+    const [sum,diff,cards,four,five,six,seven]=qs.map(q=>q.art);
+    const values=a=>a.list.map(c=>c[2]);
+    const [a,b,c]=values(cards);
+    const balance=art=>{
+      const [l,sign,r]=art.left.split(' ');
+      return Number(l)+(sign==='+'?1:-1)*Number(r)-parseInt(art.right);
+    };
+    const answers=[Number(sum.a)+Number(sum.b),diff.a-diff.b];
+    if(level==='medium')answers.push(a+b,balance(four),five.labels[0]+27-19,
+      values(six)[0]-values(six)[1],values(seven)[0]-values(seven)[1]);
+    else answers.push(a+b-c,four.labels[2]+178-96,
+      five.scores[0]+five.scores[1]-five.scores[2]-five.scores[3],six.goal-six.a-six.b,balance(seven));
+    for(const [i,q] of qs.entries()){
+      assert.equal(new Set(q.choices.map(c=>c.text)).size,4);
+      assert.equal(Number(q.choices.find(c=>c.id===q.answerId).text),answers[i]);
+    }
+  }
+});

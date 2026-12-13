@@ -19,11 +19,15 @@ function validateBank(bank){
   requireValue(groups.every(g=>g.length===bank.questions.length/15),503,'Quantidade de variantes inconsistente.');
   return groups;
 }
+const {lunarOperations}=require('./lunar-operations.cjs');
 const MOON_ID='lua-soma';
-function startMoon(record,bank,retry,now,pick){
-  requireValue(!retry,409,'O desafio lunar tem uma única tentativa.');
-  record??={planets:{}};
-  if(record.moon)return record;
+const MOONS={
+  [MOON_ID]:{field:'moon',parent:'soma',title:'Lua dos Números'},
+  'lua-media':{field:'moonMedium',parent:'multiplicacao',title:'Adição e subtração · Média',difficulty:'medium'},
+  'lua-dificil':{field:'moonHard',parent:'multiplicacao',title:'Adição e subtração · Difícil',difficulty:'hard'}
+};
+function moonSpec(id){return typeof id==='string'&&Object.hasOwn(MOONS,id)?MOONS[id]:null;}
+function numbersMoon(record,bank,pick){
   const groups=validateBank(bank);
   const main=record.planets?.soma;
   const current=main?.attempts?.[main.currentId];
@@ -39,12 +43,21 @@ function startMoon(record,bank,retry,now,pick){
   }
   const questions=[...draw(5,3),...draw(10,4)];
   questions.forEach((q,i)=>{q.position=i+1;});
-  record.moon={id:randomUUID(),number:1,title:'Lua dos Números',bankVersion:bank.version,
+  return questions;
+}
+function startMoon(record,spec,bank,retry,now,pick,role){
+  requireValue(!retry,409,'O desafio lunar tem uma única tentativa.');
+  record??={planets:{}};
+  if(record[spec.field])return record;
+  requireValue(role==='admin'||PLANETS.slice(0,PLANETS.indexOf(spec.parent)).every(id=>record.planets?.[id]?.completed===true),403,'Libere o planeta primeiro.');
+  const questions=spec.difficulty?lunarOperations(spec.difficulty,pick):numbersMoon(record,bank,pick);
+  record[spec.field]={id:randomUUID(),number:1,title:spec.title,bankVersion:spec.difficulty?'lua-ops-v1':bank.version,
     questions,responses:[],startedAt:now,result:null};
   return record;
 }
 function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}={},now=Date.now(),pick=randomInt,role=null){
-  if(planetId===MOON_ID)return startMoon(record,bank,retry,now,pick);
+  const spec=moonSpec(planetId);
+  if(spec)return startMoon(record,spec,bank,retry,now,pick,role);
   requireValue(PLANETS.includes(planetId),400,'Planeta inválido.');
   record=record||{planets:{}};record.planets??={};
   const index=PLANETS.indexOf(planetId);
@@ -106,10 +119,10 @@ function errorsSinceVideo(responses,practice,cleared){
 
 function submitAnswer(record,body,now=Date.now()){
   const {planetId,attemptId,questionId,choiceId,activeMs,requestId}=body;
-  const lunar=planetId===MOON_ID;
+  const lunar=moonSpec(planetId);
   requireValue((lunar||PLANETS.includes(planetId))&&key(attemptId)&&key(questionId)&&key(choiceId)&&Number.isSafeInteger(activeMs)&&activeMs>=0&&activeMs<=86400000,400,'Resposta inválida.');
   requireValue(requestId===attemptId+':'+questionId,400,'Identificador inválido.');
-  const planet=record?.planets?.[planetId],attempt=lunar?record?.moon:planet?.attempts?.[attemptId];
+  const planet=record?.planets?.[planetId],attempt=lunar?record?.[lunar.field]:planet?.attempts?.[attemptId];
   requireValue(attempt&&(lunar?attempt.id:planet.currentId)===attemptId,409,'A tentativa mudou. Reabra o desafio.');
   const responses=attempt.responses||[], practice=attempt.practiceResponses||[];
   const existing=[...responses,...practice].find(r=>r.questionId===questionId);
@@ -152,8 +165,11 @@ function publicQuestion(q){
 // Derive both totals from the same first approval. Replays and retries never add twice.
 function journeyRewards(record){
   const byAttempt=new Map();
-  const extra=record?.moon?.result;
-  let points=extra?.points??0,credits=extra?.credits??0;
+  let points=0,credits=0;
+  for(const {field} of Object.values(MOONS)){
+    const result=record?.[field]?.result;
+    points+=result?.points??0;credits+=result?.credits??0;
+  }
   for(const planet of Object.values(record?.planets||{})){
     const approved=Object.values(planet.attempts||{}).filter(a=>a.result?.passed&&!a.pendingPractice)
       .sort((a,b)=>a.number-b.number)[0];
@@ -168,11 +184,14 @@ function journeyRewards(record){
 }
 function publicJourney(record){
   const {credits,byAttempt}=journeyRewards(record);
-  const m=record?.moon;
-  const moon=m?{id:m.id,number:1,title:m.title,questions:m.questions.map(publicQuestion),
+  const publicMoon=m=>m?{id:m.id,number:1,title:m.title,questions:m.questions.map(publicQuestion),
     responses:(m.responses||[]).map(({questionId,choiceId,correct})=>({questionId,choiceId,correct})),
     result:m.result||null}:null;
-  return {...(moon?{moon}:{}),credits,outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
+  const extras={};
+  for(const {field} of Object.values(MOONS)){
+    if(record?.[field])extras[field]=publicMoon(record[field]);
+  }
+  return {...extras,credits,outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
       id:a.id,number:a.number,title:a.title,videoDue:a.videoDue||0,
@@ -184,4 +203,4 @@ function publicJourney(record){
     }:null}];
   }))};
 }
-module.exports={MOON_ID,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,publicJourney};
+module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,publicJourney};

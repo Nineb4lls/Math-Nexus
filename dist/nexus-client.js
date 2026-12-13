@@ -43,8 +43,12 @@ class NexusClient {
     if(visible&&key&&this.started===null)this.started=this.now();
     else if(!visible&&this.started!==null){this.elapsed+=Math.max(0,this.now()-this.started);this.started=null;}
   }
+  moonAttempt(id){
+    const field={'lua-soma':'moon','lua-media':'moonMedium','lua-dificil':'moonHard'}[id];
+    return field?this.journey[field]:null;
+  }
   async answer(planetId,questionId,choiceId) {
-    const attempt=planetId==='lua-soma'?this.journey.moon:this.journey.planets[planetId].attempt;
+    const attempt=this.moonAttempt(planetId)||this.journey.planets[planetId].attempt;
     const key=attempt.id+':'+questionId;
     // Keep the exact request across network retries: a lost response must not
     // become a second answer, nor let the student change the submitted choice.

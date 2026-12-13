@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {MOON_ID,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,publicJourney}=require('./learning.cjs');
+const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,publicJourney}=require('./learning.cjs');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
@@ -89,8 +89,16 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       const path='students/'+session.uid;
       if(route==='/api/math/reset-challenge'){
         requireValue(student.role==='admin',403,'Apenas administradores podem resetar o próprio desafio.');
-        requireValue(PLANETS.includes(body.planetId)&&key(body.attemptId),400,'Desafio inválido.');
+        const spec=moonSpec(body.planetId);
+        requireValue((spec||PLANETS.includes(body.planetId))&&key(body.attemptId),400,'Desafio inválido.');
         const updated=await services.transaction(path,current=>{
+          if(spec){
+            const a=current?.[spec.field];
+            if(!a)return current;
+            requireValue(a.id===body.attemptId,409,'A tentativa mudou. Reabra a lua.');
+            delete current[spec.field];
+            return syncRewards(current);
+          }
           const planet=current?.planets?.[body.planetId];
           if(!planet)return current;
           requireValue(planet.currentId===body.attemptId,409,'A tentativa mudou. Reabra o planeta.');
@@ -111,11 +119,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       let updated;
       if(route==='/api/math/attempts'){
         requireValue(key(body.planetId)&&typeof body.retry==='boolean',400,'Tentativa inválida.');
-        const source=body.planetId===MOON_ID?'soma':body.planetId;
+        const spec=moonSpec(body.planetId),source=spec?.parent||body.planetId;
         requireValue(PLANETS.includes(source),400,'Planeta inválido.');
-        const stored=await services.get('banks/'+source);
+        const stored=spec?.difficulty?null:await services.get('banks/'+source);
         const oldNumbers=source==='soma'&&stored?.questions?.length===150&&stored.questions.every(q=>q.id?.startsWith('soma-p'));
-        const bank=oldNumbers||!stored?builtInBank(source):stored;
+        const bank=spec?.difficulty?null:oldNumbers||!stored?builtInBank(source):stored;
         updated=await services.transaction(path,current=>{
           const record=startAttempt(current,body.planetId,bank,body,now(),undefined,student.role);
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;
@@ -123,7 +131,8 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }else if(route==='/api/math/answers'){
         updated=await services.transaction(path,current=>{
           const record=submitAnswer(current,body,now());
-          return (body.planetId===MOON_ID?record.moon.result:record.planets[body.planetId].attempts[body.attemptId].result?.passed) ? syncRewards(record) : record;
+          const spec=moonSpec(body.planetId);
+          return (spec?record[spec.field].result:record.planets[body.planetId].attempts[body.attemptId].result?.passed) ? syncRewards(record) : record;
         });
       }else if(route==='/api/math/lesson-video'){
         updated=await services.transaction(path,current=>completeLessonVideo(current,body,now()));

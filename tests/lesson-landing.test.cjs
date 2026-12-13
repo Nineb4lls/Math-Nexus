@@ -165,15 +165,15 @@ test('lunar flights clear the parent and moon in portrait and landscape',()=>{
   const ctx=setup();
   const rows=vm.runInContext(`(()=>{
     const rows=[];
-    for(const [w,h] of [[1536,742],[390,844],[844,390]]){
+    for(const [w,h] of [[1536,742],[390,844],[844,390]])for(const [active,index] of [[0,0],[2,0],[2,1]]){
       const scene=Object.create(StarJourney.prototype);
-      Object.assign(scene,{w,h,portrait:w/h<.9,mode:'home',active:0,current:0,clock:0,
-        orbit:{yaw:0,pitch:0},mapRotation:IDENTITY3,reduced:{matches:false},moonButton:{style:{}}});
+      Object.assign(scene,{w,h,portrait:w/h<.9,mode:'home',active,current:active,clock:0,
+        orbit:{yaw:0,pitch:0},mapRotation:IDENTITY3,reduced:{matches:false},moonTargets:[{world:active,satellite:ORBITS[active].moons[index],button:{style:{},classList:{toggle(){}}}}]});
       scene.chart=new SolarChart(w,h);
       for(let t=0;t<600;t+=13){
         scene.orbitalTime=t;scene.syncView();scene.placeMoonTarget(scene.camera);
-        if(scene.moonButton.hidden)continue;
-        const parent=scene.worlds[0];scene.landForLesson(()=>{},null,true);
+        if(scene.moonTargets[0].button.hidden)continue;
+        const parent=scene.worlds[active];scene.landForLesson(()=>{},null,ORBITS[active].moons[index]);
         const trip=scene.lessonLanding;
         for(let frame=0;frame<=60;frame++){
           trip.t=frame*MOON_LANDING_SECONDS/60;scene.syncView();
@@ -189,5 +189,5 @@ test('lunar flights clear the parent and moon in portrait and landscape',()=>{
     }
     return rows;
   })()`,ctx);
-  assert.ok(rows.length>90&&rows.every(Boolean));
+  assert.ok(rows.length>250&&rows.every(Boolean));
 });

@@ -186,8 +186,11 @@ function enterFirstSystem(){
     scene.isConquered=complete;
     scene.isPerfect=perfect;
     if(nexus){
-      scene.moonButton=byId("moon-extra");
-      scene.moonResult=()=>nexus.journey.moon?.result;
+      scene.moonTargets=moonChallenges.map(item=>({...item,button:byId(item.buttonId),satellite:ORBITS[item.world].moons[item.index]}));
+      scene.moonResult=moon=>{
+        const target=scene.moonTargets.find(item=>item.satellite===moon);
+        return target&&nexus.moonAttempt(target.id)?.result;
+      };
       updateMoonLabel();
     }
     oficina=new ShipWorkshop(scene,sound,announce,progressIssue);
@@ -295,7 +298,7 @@ function home(i,options={}){
   status.hidden=!status.textContent;
   byId("lesson-status").hidden=workshop;
   byId("reset-challenge").hidden=workshop||!adminAccess;
-  byId("reset-challenge").disabled=!adminAccess||workshop||!nexus.journey.planets[world.id]?.attempt;
+  byId("reset-challenge").disabled=!adminAccess||workshop||!resetOptions(i).length;
   if(!workshop){
     const result=lessonResult(world,responses[i]),state=result.passed?"complete":result.finished?"incomplete":"pending";
     byId("lesson-status").dataset.state=state;
@@ -304,27 +307,44 @@ function home(i,options={}){
   if(focus)byId("world-title").focus({preventScroll:true});
 }
 const resetDialog=byId("reset-confirm");
-let resetTarget=null;
+const resetScope=byId("reset-scope");
+let resetChoices=[];
+function resetOptions(i){
+  const world=WORLDS[i];
+  const main={planetId:world.id,label:"Planeta · "+world.nome,attemptId:nexus.journey.planets[world.id]?.attempt?.id};
+  return [main,...moonChallenges.filter(item=>item.world===i).map(item=>({
+    planetId:item.id,label:item.label,attemptId:nexus.moonAttempt(item.id)?.id
+  }))].filter(choice=>choice.attemptId);
+}
+function resetPrompt(){
+  const choice=resetChoices[resetScope.selectedIndex];
+  byId("reset-description").textContent="Apagar suas respostas e recompensas de “"+choice.label+"”? Os outros desafios serão mantidos.";
+}
+resetScope.addEventListener("change",resetPrompt);
 byId("reset-challenge").addEventListener("click",()=>{
   if(!adminAccess||nexusBusy||view!=="home"||scene.lessonLanding||scene.lessonTakeoff)return;
-  const world=WORLDS[active],attempt=nexus.journey.planets[world.id]?.attempt;
-  if(!attempt)return;
-  resetTarget={planetId:world.id,attemptId:attempt.id};
-  byId("reset-description").textContent="Apagar todas as suas tentativas e respostas de "+world.nome+"?";
+  resetChoices=resetOptions(active);
+  if(!resetChoices.length)return;
+  resetScope.replaceChildren(...resetChoices.map(c=>new Option(c.label,c.planetId)));
+  resetScope.selectedIndex=0;resetScope.hidden=resetChoices.length<2;resetPrompt();
   resetDialog.showModal();
 });
 byId("reset-cancel").addEventListener("click",()=>resetDialog.close());
 byId("reset-accept").addEventListener("click",async()=>{
-  if(!adminAccess||nexusBusy||!resetTarget)return;
-  const target=resetTarget;nexusBusy=true;byId("reset-accept").disabled=true;
+  const choice=resetChoices[resetScope.selectedIndex];
+  if(!adminAccess||nexusBusy||!choice)return;
+  const target={planetId:choice.planetId,attemptId:choice.attemptId};
+  resetScope.disabled=true;nexusBusy=true;byId("reset-accept").disabled=true;
   try{
     nexus.journey=await nexus.request("/reset-challenge",target);
     if(nexus.pending?.planetId===target.planetId)nexus.pending=null;
     mergeSavedProgress(nexus.refresh());resetDialog.close();
+    const lunar=scene.moonTargets.find(item=>item.id===target.planetId);
+    if(lunar){scene.moonFlags.delete(lunar.satellite);updateMoonLabel();}
     if(view==="home")home(active,{instant:true,record:false});
     announce("Desafio resetado.");
   }catch(error){byId("reset-description").textContent=error.message;}
-  finally{nexusBusy=false;byId("reset-accept").disabled=false;}
+  finally{nexusBusy=false;resetScope.disabled=false;byId("reset-accept").disabled=false;}
 });
 function leaveLandedPlanet(done){
   if(scene.lessonTakeoff)return;
@@ -382,16 +402,23 @@ function positionLessonActions(swapped=false){
   close.className=swapped?"primary":"activity-exit";next.className=swapped?"activity-exit":"primary quiz-next";
 }
 // The moon shares the lesson renderer, never the planet's progress or unlocks.
+const moonChallenges=[
+  {id:"lua-soma",world:0,index:0,buttonId:"moon-extra",label:"Lua dos Números"},
+  {id:"lua-media",world:2,index:0,buttonId:"moon-medium",label:"Lua média"},
+  {id:"lua-dificil",world:2,index:1,buttonId:"moon-hard",label:"Lua difícil"}
+];
 function updateMoonLabel(){
-  const a=nexus.journey.moon;
-  const label=a?.result?"Rever desafio extra · "+a.result.correct+" de 7 acertos":
-    a?.responses.length?"Continuar desafio extra · "+a.responses.length+" de 7 respondidas":
-    "Desafio extra · 7 questões · Uma tentativa";
-  byId("moon-extra").title=label;
-  byId("moon-extra").setAttribute("aria-label","Lua dos Números · "+label);
+  for(const {id,buttonId,label} of moonChallenges){
+    const a=nexus.moonAttempt(id);
+    const state=a?.result?"Rever desafio extra · "+a.result.correct+" de 7 acertos":
+      a?.responses.length?"Continuar desafio extra · "+a.responses.length+" de 7 respondidas":
+      "Desafio extra · 7 questões · Uma tentativa";
+    byId(buttonId).title=label+" · "+state;
+    byId(buttonId).setAttribute("aria-label",label+" · "+state);
+  }
 }
-function moonLesson(attempt){
-  const world={id:"lua-soma",nome:"Desafio extra",serverManaged:true};
+function moonLesson(attempt,id){
+  const world={id,nome:"Desafio extra",serverManaged:true};
   world.perguntas=attempt.questions.map(q=>[q.prompt,q.choices.map(c=>c.text),null,"",""]);
   ACTIVITY_CONTENT[world.id]={title:attempt.title,items:attempt.questions.map(q=>({
     unit:"",kind:q.art?"numeracy":"remote",lesson:q.art,questionId:q.id,
@@ -400,13 +427,13 @@ function moonLesson(attempt){
   return world;
 }
 function moonResponse(i){
-  const a=nexus.journey.moon,r=a.responses[i];
+  const a=nexus.moonAttempt(quiz.moon.id),r=a.responses[i];
   return r&&{choiceIndex:a.questions[i].choices.findIndex(c=>c.id===r.choiceId),correct:r.correct};
 }
 function lunarBusy(value){
   byId("universo").classList.toggle("lesson-landing",value);
   byId("nav").disabled=value;byId("voltar-galaxia").disabled=value;
-  byId("reset-challenge").disabled=value||!adminAccess||!nexus.journey.planets.soma?.attempt;
+  byId("reset-challenge").disabled=value||!adminAccess||!resetOptions(active).length;
 }
 function leaveMoon(){
   lunarBusy(true);
@@ -416,15 +443,15 @@ function leaveMoon(){
     byId("orbitar").focus({preventScroll:true});
   });
 }
-async function openMoonLesson(){
+async function openMoonLesson(item=moonChallenges[0]){
   try{
-    await nexus.attempt("lua-soma");
+    await nexus.attempt(item.id);
     mergeSavedProgress(nexus.refresh());
-    const a=nexus.journey.moon;
-    quiz={world:0,moon:moonLesson(a),moonFinishedOnEntry:!!a.result,attempt:a.id,step:a.responses.length,screen:"questions",review:false,answered:false};
+    const a=nexus.moonAttempt(item.id);
+    quiz={world:item.world,moon:moonLesson(a,item.id),moonFinishedOnEntry:!!a.result,attempt:a.id,step:a.responses.length,screen:"questions",review:false,answered:false};
     positionLessonActions();byId("close-quiz").before(soundButton);
     byId("quiz").showModal();sound.setView("quiz");
-    if(nexus.pending?.planetId==="lua-soma"&&a.responses.some(r=>r.questionId===nexus.pending.questionId))nexus.pending=null;
+    if(nexus.pending?.planetId===item.id&&a.responses.some(r=>r.questionId===nexus.pending.questionId))nexus.pending=null;
     if(a.result)showLessonResult();else question();
   }catch(error){
     if(quiz?.moon){quiz=null;byId("quiz").close();byId("nav").after(soundButton);}
@@ -432,18 +459,18 @@ async function openMoonLesson(){
     leaveMoon();
   }finally{nexusBusy=false;}
 }
-function beginMoonLanding(){
-  if(!nexus||nexusBusy||view!=="home"||active!==0||quiz||scene.tween||scene.lessonLanding||scene.lessonTakeoff)return;
-  if(scene.lessonDocked){leaveLandedPlanet(beginMoonLanding);return;}
+function beginMoonLanding(item){
+  if(!nexus||nexusBusy||view!=="home"||active!==item.world||quiz||scene.tween||scene.lessonLanding||scene.lessonTakeoff)return;
+  if(scene.lessonDocked){leaveLandedPlanet(()=>beginMoonLanding(item));return;}
   lunarBusy(true);nexusBusy=true;
   byId("universo").classList.add("moon-flight");
-  announce("Pousando na Lua dos Números para o desafio extra.");
-  scene.landForLesson(openMoonLesson,()=>{
+  announce("Pousando na "+item.label+" para o desafio extra.");
+  scene.landForLesson(()=>openMoonLesson(item),()=>{
     byId("universo").classList.remove("moon-flight");
     lunarBusy(false);nexusBusy=false;
-  },true);
+  },ORBITS[item.world].moons[item.index]);
 }
-byId("moon-extra").addEventListener("click",beginMoonLanding);
+for(const item of moonChallenges)byId(item.buttonId).addEventListener("click",()=>beginMoonLanding(item));
 function openLesson(prepared=false){
   if(nexus&&!prepared&&active!==WORKSHOP_INDEX){prepareNexusLesson();return;}
   if(view!=="home"||quiz)return;
@@ -522,17 +549,17 @@ function presentVideo(due){
         mergeSavedProgress(nexus.refresh());
       }else localStorage.setItem(videoStorageKey(current),String(due));
     }
-    if(quiz===current){current.step=current.moon?nexus.journey.moon.responses.length:solved[current.world];question();}
+    if(quiz===current){current.step=current.moon?nexus.moonAttempt(current.moon.id).responses.length:solved[current.world];question();}
   });
 }
 function question(){
   const due=videoCheckpoint();
   if(due||(!quiz.review&&Object.hasOwn(planetLessons,WORLDS[quiz.world].id)&&
-      !(WORLDS[quiz.world].id==="multiplicacao"&&nexus?.journey?.planets.multiplicacao?.attempt?.title==="Multiplicação")&&
+      !( !quiz.moon&&WORLDS[quiz.world].id==="multiplicacao"&&nexus?.journey?.planets.multiplicacao?.attempt?.title==="Multiplicação")&&
       !(WORLDS[quiz.world].id==="divisao"&&nexus?.journey?.planets.divisao?.attempt?.title==="Divisão")&&quiz.step===0&&quiz.videoOffered!==quiz.attempt)){
     presentVideo(due);
     if(quiz.moon){
-      planetVideo.dialog.querySelector("#planet-video-title").textContent="Desafio extra · Lua dos Números";
+      planetVideo.dialog.querySelector("#planet-video-title").textContent="Desafio extra · "+nexus.moonAttempt(quiz.moon.id).title;
       planetVideo.message="";
       planetVideo.status.textContent="";
     }
@@ -590,8 +617,8 @@ function showAnswer(response){
 function showLessonResult(){
   if(!quiz)return;
   const w=quiz.moon||WORLDS[quiz.world],result=quiz.moon?
-    {...nexus.journey.moon.result,finished:!!nexus.journey.moon.result,passed:true}:lessonResult(w,responses[quiz.world]);
-  if(!result.finished){quiz.step=quiz.moon?nexus.journey.moon.responses.length:solved[quiz.world];quiz.review=false;question();return;}
+    {...nexus.moonAttempt(quiz.moon.id).result,finished:!!nexus.moonAttempt(quiz.moon.id).result,passed:true}:lessonResult(w,responses[quiz.world]);
+  if(!result.finished){quiz.step=quiz.moon?nexus.moonAttempt(quiz.moon.id).responses.length:solved[quiz.world];quiz.review=false;question();return;}
   positionLessonActions(!quiz.moon&&result.passed&&quiz.world<total-1);
   answerResult.reset();activityPresentation?.hide();
   quiz.screen="result";quiz.review=false;quiz.answered=true;quiz.selected=null;
@@ -625,7 +652,7 @@ async function answer(n,b){
   if(choiceIndex<0)return;
   if(nexus){
     const current=quiz,planet=(current.moon||WORLDS[current.world]).id;
-    const attempt=current.moon?nexus.journey.moon:nexus.journey.planets[planet].attempt;
+    const attempt=current.moon?nexus.moonAttempt(current.moon.id):nexus.journey.planets[planet].attempt;
     const remote=current.practice||attempt.questions[current.step];
     nexusBusy=true;byId("confirm-answer").disabled=true;
     for(const item of byId("answers").children)item.disabled=true;
@@ -665,7 +692,7 @@ function closeQuiz(advance=false){
   byId("nav").after(soundButton);
   if(q.moon){
     updateMoonLabel();sound.setView("home");
-    if(!q.moonFinishedOnEntry&&nexus.journey.moon.result)scene.celebrateMoon(leaveMoon);
+    if(!q.moonFinishedOnEntry&&nexus.moonAttempt(q.moon.id).result)scene.celebrateMoon(leaveMoon);
     else leaveMoon();
     return;
   }
@@ -741,7 +768,7 @@ window.addEventListener("storage",e=>{
 function updateNexusClock(){
   if(!nexus)return;
   const playing=!planetVideo.dialog.open&&quiz&&quiz.screen==="questions"&&!quiz.answered&&!quiz.review&&!nexus.pending;
-  const attempt=playing?(quiz.moon?nexus.journey.moon:nexus.journey.planets[WORLDS[quiz.world].id].attempt):null;
+  const attempt=playing?(quiz.moon?nexus.moonAttempt(quiz.moon.id):nexus.journey.planets[WORLDS[quiz.world].id].attempt):null;
   const key=attempt?attempt.id+":"+(quiz.practice||attempt.questions[quiz.step]).id:nexus.clockKey;
   nexus.track(key,Boolean(playing&&!document.hidden&&document.hasFocus()));
 }
