@@ -181,9 +181,37 @@
 .stats-ranking tr>:nth-child(2){overflow-wrap:anywhere}
 .stats-ranking tr>:nth-child(3){white-space:nowrap}
 .stats-ranking td small{display:block;color:#94ead0;font-size:11px;font-weight:600}
-.stats-ranking .podium{display:inline-grid;place-items:center;width:26px;height:28px;clip-path:polygon(50% 0,97% 12%,92% 68%,50% 100%,8% 68%,3% 12%);font-weight:750;color:#17202d;background:#ffd165}
-.stats-ranking .podium[data-place="2"]{background:#ccdaea}
-.stats-ranking .podium[data-place="3"]{background:#e7a575}
+.stats-ranking .podium{
+  --shine:#fff8bf;--metal:#ffcf54;--edge:#d48a19;--shade:#8d4e0b;--ink:#42270a;
+  --shield:polygon(50% 0,76% 8%,97% 10%,95% 53%,91% 65%,82% 76%,66% 89%,50% 100%,34% 89%,18% 76%,9% 65%,5% 53%,3% 10%,24% 8%);
+  display:inline-grid;place-items:center;vertical-align:middle;position:relative;isolation:isolate;
+  width:34px;height:38px;box-sizing:border-box;padding-bottom:4px;
+  font-size:15px;font-weight:800;color:var(--ink);text-shadow:0 1px 0 #fff6;
+  filter:drop-shadow(0 2px 2px #0006)
+}
+.stats-ranking .podium[data-place="2"]{
+  --shine:#f8fcff;--metal:#cfdfef;--edge:#8da4c2;--shade:#4d627f;--ink:#233048
+}
+.stats-ranking .podium[data-place="3"]{
+  --shine:#ffe3bc;--metal:#f4ab73;--edge:#be6a39;--shade:#773820;--ink:#4b2315
+}
+.stats-ranking .podium::before,.stats-ranking .podium::after{
+  content:"";position:absolute;clip-path:var(--shield);z-index:-1
+}
+.stats-ranking .podium::before{
+  inset:0;
+  background:conic-gradient(from 0deg,var(--metal),var(--shine) 46deg,var(--edge) 47deg,var(--shade) 135deg,
+    var(--metal) 136deg,var(--edge) 180deg,var(--shade) 181deg,var(--edge) 228deg,var(--shine) 229deg,var(--metal) 311deg,var(--shine) 312deg 360deg)
+}
+.stats-ranking .podium::after{
+  inset:2px 2px 3px;
+  background:
+    linear-gradient(135deg,transparent 24%,#fff4 24% 29%,transparent 29%),
+    linear-gradient(90deg,#fff2 50%,#00000009 50%),
+    linear-gradient(155deg,var(--shine),var(--metal) 42% 67%,var(--edge));
+  box-shadow:inset 0 0 0 1px var(--edge)
+}
+@media(max-width:590px){.stats-ranking .podium{width:30px;height:34px;font-size:14px}}
 @media(max-width:510px){
   .stats-ranking table,.board-switch button,.stats-ranking .board-info{font-size:13px}
   .stats-ranking th{font-size:11px}
