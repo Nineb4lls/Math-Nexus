@@ -231,8 +231,54 @@ function zenithMapDrawing(art){
   }
 }
 
+// Images of Brazilian currency from Banco Central do Brasil. Amounts are in centavos.
+function realDrawing({rows=[],prices=[],board}){
+  const items=[],ink='#14213f',green='#006960',purple='#5945b9';
+  const rect=(x,y,w,h,c)=>items.push(['r',x,y,w,h,8,c]);
+  const text=(x,y,s,size=15,color=ink)=>items.push(['t',x,y,s,size,color]);
+  const price=n=>'R$ '+Math.floor(n/100)+','+String(n%100).padStart(2,'0');
+  const w=420,h=rows.length===2?190:prices.length>2?184:152;
+  if(!rows.length){
+    rect(10,2,400,h-4,'#eef5f8');
+    rect(10,2,400,36,ink);
+    text(210,20,board==='feira'?'FEIRA  /  PREÇO POR BANDEJA':'CANTINA  /  PREÇO POR UNIDADE',14,'white');
+    prices.forEach(({item,cents},i)=>{
+      const dy=(h-40)/prices.length,y=38+dy*(i+.5);
+      if(i)items.push(['p',[26,y-dy/2,394,y-dy/2],'none','#cbdae8',1]);
+      text(128,y,item,17);
+      text(318,y,price(cents),17,green);
+    });
+    return {w,h,items};
+  }
+  rows.forEach(({label,money},i)=>{
+    const pair=rows.length===2,room=pair?306:prices.length?233:404;
+    const mid=pair?263:prices.length?120:210;
+    const y=pair?48+94*i:89;
+    if(pair){
+      rect(1,y-42,100,84,i?'#e7f6f1':'#f1edfe');
+      text(51,y,label,13,i?green:purple);
+    }else text(mid,18,label,16,purple);
+    const sizes=money.map(n=>n>100?1.98:({5:.77,10:.72,25:.87,50:.85,100:.96})[n]);
+    const gap=6,units=sizes.reduce((a,b)=>a+b,0);
+    const scale=Math.min(pair?82:110,(room-gap*(money.length-1))/units);
+    let x=mid-(units*scale+gap*(money.length-1))/2;
+    money.forEach((n,k)=>{
+      const width=scale*sizes[k];
+      items.push(['real',x,y-scale/2,width,scale,n]);
+      x+=width+gap;
+    });
+  });
+  prices.forEach(({item,cents},i)=>{
+    const y=h/2+74*(i-(prices.length-1)/2);
+    rect(250,y-34,169,68,'#e8f7f2');
+    text(334,y-14,item,14);
+    text(334,y+12,price(cents),20,green);
+  });
+  return {w,h,items};
+}
+
 function zenithDrawingSvg(art){
-  const {w,h,items}=art.type==="tempo"?art:art.type==="operacoes"?zenithOpsDrawing(art):zenithMapDrawing(art);
+  const {w,h,items}=art.type==="real"?realDrawing(art):art.type==="tempo"?art:art.type==="operacoes"?zenithOpsDrawing(art):zenithMapDrawing(art);
   function svg(tag,attrs){
     const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
     for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));
@@ -241,6 +287,8 @@ function zenithDrawingSvg(art){
   const root=svg('svg',{viewBox:`0 0 ${w} ${h}`,role:'img','aria-label':art.alt,'stroke-linecap':'round','stroke-linejoin':'round'});
   const pen=(fill,stroke="none",l=0)=>({fill,stroke,'stroke-width':l});
   for(const [kind,x,y,a,b,d,f,s,l] of items){
+    if(kind==='real'&&[5,10,25,50,100,200,500,1000,2000,5000,10000,20000].includes(d))
+      root.append(svg('image',{x,y,width:a,height:b,href:'assets/real/'+d+'.jpg',preserveAspectRatio:'xMidYMid meet'}));
     if(kind==='r')root.append(svg('rect',{x,y,width:a,height:b,rx:d,...pen(f,s,l)}));
     if(kind==='c')root.append(svg('circle',{cx:x,cy:y,r:a,...pen(b,d,f)}));
     if(kind==='p')root.append(svg(y==='none'?'polyline':'polygon',{points:x.join(' '),...pen(y,a,b)}));

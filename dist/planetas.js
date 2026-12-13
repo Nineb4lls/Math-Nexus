@@ -36,7 +36,7 @@ const WORLDS = [
     ]
   },
   {
-    id:"nucleo", nome:"Desafio final", prefixo:"", destino:"ao desafio final", cor:[.51,.57,.95], rot:.47, eixo:.21, radius:1.10, spin:.050, lava:true,
+    id:"nucleo", nome:"Calcular para economizar", prefixo:"", destino:"ao planeta Calcular para economizar", cor:[.51,.57,.95], rot:.47, eixo:.21, radius:1.10, spin:.050, lava:true,
     moons:[{radius:.29, orbit:1.97, period:46, phase:2.48, tilt:-.22}],
     perguntas:[
       ["A nave trouxe 3 caixas com 8 cristais em cada uma e encontrou mais 6 cristais. Quantos tem agora?",[24,27,30,38],30,"Encontre o total das três caixas antes de juntar os seis cristais.","3 × 8 + 6 = 30 cristais."],
