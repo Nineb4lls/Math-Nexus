@@ -51,14 +51,17 @@ function attachPractice(attempt,bank,planetId,pick,groups){
   });
   if(attempt.responses?.at(-1)?.correct===false)attempt.pendingPractice=true;
 }
-const videoMinimumMs={soma:84000,subtracao:162000};
+const videoMinimumMs={soma:[84000],subtracao:[162000],multiplicacao:[178000,152000]};
 
-function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint},now=Date.now()){
+function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},now=Date.now()){
   requireValue(key(planetId)&&Object.hasOwn(videoMinimumMs,planetId),400,'Planeta sem videoaula.');
+  const times=videoMinimumMs[planetId];
+  const selected=part===undefined&&times.length===1?1:part;
+  requireValue(Number.isInteger(selected)&&selected>=1&&selected<=times.length,400,'Escolha uma parte válida.');
   const planet=record?.planets?.[planetId],attempt=planet?.attempts?.[planet.currentId];
   requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint)&&checkpoint>=3,409,'Tentativa inválida.');
   if(attempt.videoCleared===checkpoint&&!attempt.videoDue)return record;
-  requireValue(attempt.videoDue===checkpoint&&now-attempt.videoDueAt>=videoMinimumMs[planetId],409,'Conclua a videoaula para continuar.');
+  requireValue(attempt.videoDue===checkpoint&&now-attempt.videoDueAt>=times[selected-1],409,'Conclua a videoaula para continuar.');
   attempt.videoCleared=checkpoint;
   attempt.videoDue=0;
   delete attempt.wrongStreak;
@@ -99,6 +102,7 @@ function submitAnswer(record,body,now=Date.now()){
   }
   if(responses.length===15&&!attempt.pendingPractice){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:[...responses,...practice].reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
   if(!response.correct&&!attempt.result&&Object.hasOwn(videoMinimumMs,planetId)&&
+     !(planetId==="multiplicacao"&&attempt.title==="Multiplicação")&&
      errorsSinceVideo(responses,practice,attempt.videoCleared||0)>=3){
     attempt.videoDue=responses.length+practice.length;
     attempt.videoDueAt=now;

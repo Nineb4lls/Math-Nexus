@@ -285,7 +285,9 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
   const s=setup();s.users.alice.role='admin';
   const login=await s.login(),headers={cookie:login.cookie,'x-math-csrf':login.csrf};
   let time=1000000;
-  for(const [planetId,duration] of [['soma',84000],['subtracao',162000]]){
+  s.data.set('banks/multiplicacao',{...bank(),title:'Adição e subtração',version:'adsub-c3-v1',
+    questions:bank().questions.flatMap(q=>['a','b'].map(s=>({...q,id:q.id+s})))});
+  for(const [planetId,duration] of [['soma',84000],['subtracao',162000],['multiplicacao',178000]]){
     const open=async()=> (await s.request('/attempts',{planetId,retry:false},headers)).body.planets[planetId].attempt;
     let current=await open();
     const id=current.id;
@@ -308,10 +310,14 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
       await send(true,409);
       const payload={planetId,attemptId:id,checkpoint};
       const clear=(body=payload)=>s.request('/lesson-video',body,headers);
-      time+=duration-1;s.setTime(time);
+      if(planetId==='multiplicacao'){
+        for(const part of [undefined,0,3,'1'])assert.equal((await clear({...payload,part})).statusCode,400);
+        payload.part=checkpoint===5?1:2;
+      }
+      time+=(payload.part===2?152000:duration)-1;s.setTime(time);
       assert.equal((await clear()).statusCode,409);
       s.setTime(++time);
-      assert.equal((await clear({...payload,planetId:planetId==='soma'?'subtracao':'soma'})).statusCode,409);
+      assert.equal((await clear({...payload,part:undefined,planetId:planetId==='soma'?'subtracao':'soma'})).statusCode,409);
       assert.equal((await clear({...payload,checkpoint:checkpoint+1})).statusCode,409);
       if(planetId==='soma')delete payload.planetId; // A previously opened client.
       const done=await clear();
@@ -324,7 +330,7 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
 });
 
 test('não solicita videoaula em planeta sem vídeo, mesmo após três erros',()=>{
-  const planetId='multiplicacao';
+  const planetId='divisao';
   const record=startAttempt(null,planetId,bank(),{},Date.now(),undefined,'admin');
   const p=record.planets[planetId],a=p.attempts[p.currentId];
   for(const q of a.questions.slice(0,5)){

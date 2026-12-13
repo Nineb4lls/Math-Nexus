@@ -266,7 +266,9 @@
     <dialog id="planet-video" aria-labelledby="planet-video-title">
       <h2 id="planet-video-title">Videoaula · Planeta dos Números</h2>
       <p role="status"></p>
+      <div class="video-parts" role="group" aria-label="Escolha uma parte da videoaula" hidden></div>
       <video controls playsinline preload="metadata" aria-label="Videoaula sobre o sistema de numeração decimal"></video>
+      <video class="video-second" controls playsinline preload="metadata" hidden></video>
       <button type="button" class="video-reload" hidden>Recarregar vídeo</button>
       <button type="button" class="primary video-action"></button>
     </dialog>

@@ -22,7 +22,7 @@ function setup(storage=new Map(),options={}){
     ActivityPresentation:class{show(){return {unit:''};}hide(){}},soundButton:{},sound:{setView(){}},
     answerResult:{reset(){},show:k=>shown.push(k)},home(){},launch:(a,b)=>travel.push([a,b]),showGalaxy(){},announce(){}});
   nodes['planet-video'].querySelector=selector=>nodes[selector];
-  nodes.video.pause=()=>{};
+  nodes.video.pause=nodes[".video-second"].pause=()=>{};
   vm.runInContext(fs.readFileSync(path.join(root,'videoaula.js'),'utf8'),ctx);
   vm.runInContext('const planetVideo=new PlanetVideo();',ctx);
   vm.runInContext(progress,ctx);
@@ -193,11 +193,13 @@ test('perfect retry earns gold, but direct travel skips the planet celebration',
 
 test('aula opcional no planeta certo, retorno obrigatório após erros intercalados e retomada do reforço',async()=>{
   const {NexusClient,applyNexusJourney}=require('../dist/nexus-client.js');
-  const ws=[world('soma',15),world('subtracao',15)];
+
   const makeAttempt=id=>({id:id+'-a1',number:1,responses:[],questions:Array.from({length:15},(_,i)=>({
     id:id+'-q'+i,version:'v1',position:i+1,difficulty:['easy','medium','hard'][Math.floor(i/5)],prompt:'Questão',choices:[{id:'a',text:'1'},{id:'b',text:'2'}]
   }))});
-  for(const [index,id] of ['soma','subtracao'].entries()){
+  for(const [id,part] of [['soma'],['subtracao'],['multiplicacao',1],['multiplicacao',2]]){
+    const index=id==='soma'?0:1;
+    const ws=[world('soma',15),world(index?id:'subtracao',15)];
     const client=new NexusClient(),calls=[];
     client.session={student:{role:'admin'}};
     client.journey={planets:Object.fromEntries(ws.map(w=>[w.id,{completed:false,attempt:makeAttempt(w.id)}]))};
@@ -209,11 +211,11 @@ test('aula opcional no planeta certo, retorno obrigatório após erros intercala
     };
     client.refresh();
     const {ctx,nodes,state}=setup(new Map(),{nexus:client,worlds:ws});
-    const dialog=nodes['planet-video'],action=nodes['.video-action'],player=nodes.video;
+    const dialog=nodes['planet-video'],action=nodes['.video-action'];let player=nodes.video;
     vm.runInContext('active='+index+';openLesson(true)',ctx);
     assert.equal(dialog.open,true);assert.equal(action.disabled,false);
-    assert.equal(player.src,index?'assets/videoaula-mapas.mp4':'assets/videoaula-numeros.mp4');
-    assert.equal(nodes['#planet-video-title'].textContent,index?'Videoaula · Mapas e figuras':'Videoaula · Planeta dos Números');
+    assert.equal(player.src,part?'assets/videoaula-operacoes-1.mp4':index?'assets/videoaula-mapas.mp4':'assets/videoaula-numeros.mp4');
+    assert.equal(nodes['#planet-video-title'].textContent,part?'Videoaula · Adição e subtração':index?'Videoaula · Mapas e figuras':'Videoaula · Planeta dos Números');
     await action.onclick();assert.equal(dialog.open,false);
     assert.equal(state().quiz.step,0);
     attempt.responses=attempt.questions.slice(0,3).map(q=>({questionId:q.id,choiceId:'a',correct:false}));
@@ -223,13 +225,28 @@ test('aula opcional no planeta certo, retorno obrigatório após erros intercala
     ctx.question();
     assert.equal(action.disabled,true);assert.equal(dialog.open,true);
     await action.onclick();assert.equal(calls.length,0);
-    player.duration=163;
+    const tabs=nodes['.video-parts'];
+    assert.equal(tabs.hidden,!part);
+    if(part){
+      assert.equal(tabs.children.length,2);
+      for(const [i,v] of [player,nodes['.video-second']].entries()){
+        tabs.children[i].onclick();
+        assert.equal(v.hidden,false);
+        assert.equal(v.src,'assets/videoaula-operacoes-'+(i+1)+'.mp4');
+        v.duration=i?153:179;v.played={length:1,start:()=>0,end:()=>100};
+        v.currentTime=130;v.emit('seeking');assert.equal(v.currentTime,100);
+        v.emit('ended');assert.equal(action.disabled,true);
+      }
+      tabs.children[part-1].onclick();
+      if(part===2)player=nodes['.video-second'];
+    }else player.duration=163;
     player.played={length:1,start:()=>0,end:()=>41};
     player.emit('ended');assert.equal(action.disabled,true);
-    player.played.end=()=>163;
+    player.played.end=()=>player.duration;
     player.emit('ended');assert.equal(action.disabled,false);
+    if(part){tabs.children[2-part].onclick();assert.equal(action.disabled,false);}
     await action.onclick();
-    assert.deepEqual(calls,[{path:'/lesson-video',planetId:id,attemptId:attempt.id,checkpoint:5}]);
+    assert.deepEqual(calls,[{path:'/lesson-video',planetId:id,attemptId:attempt.id,checkpoint:5,...(part?{part}:{})}]);
     assert.equal(dialog.open,false);assert.equal(state().quiz.step,2);
     assert.equal(state().quiz.practice.id,'reforco-3');
   }

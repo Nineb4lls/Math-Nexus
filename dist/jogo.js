@@ -444,11 +444,11 @@ function presentVideo(due){
   const current=quiz,planetId=WORLDS[current.world].id;
   current.videoOffered=current.attempt;
   nexus?.track(nexus.clockKey,false);
-  planetVideo.show(planetId,Boolean(due),async()=>{
+  planetVideo.show(planetId,Boolean(due),async part=>{
     if(due){
       if(nexus){
         const attempt=nexus.journey.planets[planetId].attempt;
-        nexus.journey=await nexus.request("/lesson-video",{planetId,attemptId:attempt.id,checkpoint:due});
+        nexus.journey=await nexus.request("/lesson-video",{planetId,attemptId:attempt.id,checkpoint:due,...(part?{part}:{})});
         mergeSavedProgress(nexus.refresh());
       }else localStorage.setItem(videoStorageKey(current),String(due));
     }
@@ -457,7 +457,8 @@ function presentVideo(due){
 }
 function question(){
   const due=videoCheckpoint();
-  if(due||(!quiz.review&&Object.hasOwn(planetLessons,WORLDS[quiz.world].id)&&quiz.step===0&&quiz.videoOffered!==quiz.attempt)){
+  if(due||(!quiz.review&&Object.hasOwn(planetLessons,WORLDS[quiz.world].id)&&
+      !(WORLDS[quiz.world].id==="multiplicacao"&&nexus?.journey?.planets.multiplicacao?.attempt?.title==="Multiplicação")&&quiz.step===0&&quiz.videoOffered!==quiz.attempt)){
     presentVideo(due);return;
   }
   quiz.practice=!quiz.review&&nexus?.journey?.planets[WORLDS[quiz.world].id]?.attempt?.practice||null;
