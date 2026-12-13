@@ -130,19 +130,13 @@
     </div>
     <header>
       <img class="marca" src="assets/zenith.svg" width="1510" height="700" alt="Zenith" draggable="false">
-      <aside id="ranking" hidden aria-label="Ranking da turma">
+      <aside id="ranking" hidden aria-label="Desempenho da turma">
         <div class="rank-profile">
-          <strong data-name>Ranking da turma</strong>
+          <strong data-name>Turma</strong>
           <span data-personal aria-live="polite"></span>
           <button type="button" class="stats-trigger" hidden aria-label="Abrir minhas conquistas" aria-haspopup="dialog"></button>
         </div>
-        <details><summary>Ranking da turma <svg class="rank-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m2 4 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
-          <div class="rank-content">
-            <label hidden>Turma <select aria-label="Filtrar turma"></select></label>
-            <p data-status role="status"></p>
-            <div class="ranking-scroll"><table aria-label="Classificação da turma"><tbody></tbody></table></div>
-          </div>
-        </details>
+
       </aside>
       <div class="titulos-galacticos">
         <h1 id="galaxia-titulo" tabindex="-1">Mapa galáctico</h1>
@@ -328,6 +322,46 @@
   <select id="reset-scope" aria-label="Escolha o desafio a resetar" hidden></select>
   <p id="reset-description"></p>
   <div><button type="button" id="reset-cancel" autofocus>Cancelar</button><button type="button" id="reset-accept">Resetar desafio</button></div>
+</dialog>
+<dialog id="class-stats" aria-labelledby="class-title">
+  <form class="stats-heading" method="dialog">
+    <h2 id="class-title" tabindex="-1" autofocus>Desempenho da turma</h2>
+    <label hidden><span class="sr-only">Turma</span><select aria-label="Selecionar turma"></select></label>
+    <button type="submit" aria-label="Fechar painel da turma">
+      <svg width="20" height="20" aria-hidden="true"><use href="#fechar-icon"></use></svg>
+    </button>
+  </form>
+  <div class="stats-scroll" tabindex="0" role="region" aria-label="Resumo e classificação">
+    <p data-status role="status"></p>
+    <div data-overview hidden>
+      <p class="stats-points">
+        <svg width="54" height="54" viewBox="0 0 48 48" aria-hidden="true"><use href="#hud-points"></use></svg>
+        <strong data-total></strong><span>pontos da turma</span>
+      </p>
+      <dl class="stats-grid">
+        <div><dt><svg class="stats-icon" viewBox="0 0 32 32" aria-hidden="true"><use href="#students-icon"></use></svg>Estudantes</dt><dd data-enrolled></dd></div>
+        <div><dt><svg class="stats-icon stats-trophy" viewBox="0 0 48 48" aria-hidden="true"><use href="#hud-podium"></use></svg>Maior pontuação</dt><dd data-best></dd></div>
+        <div><dt><svg class="stats-icon" viewBox="0 0 32 32" fill="none" stroke="#7be1bc" stroke-width="2" aria-hidden="true"><circle cx="16" cy="16" r="13"/><path d="m9 16 5 5 9-10"/></svg>Com pontos</dt><dd data-scored></dd></div>
+        <div><dt><svg class="stats-icon" viewBox="0 0 32 32" fill="none" stroke="#84c7ff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 26v-6m10 6V6m10 20V13M2 16h28" /></svg>Média por estudante</dt><dd data-average></dd></div>
+      </dl>
+      <section class="stats-journey stats-ranking">
+        <h3>Ranking da turma</h3>
+        <div class="board-switch" role="group" aria-label="Filtrar estudantes">
+          <button type="button" data-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" data-filter="ranked" aria-pressed="false">Com pontos</button>
+          <button type="button" data-filter="zero" aria-pressed="false">Sem pontos</button>
+        </div>
+        <div class="class-search">
+          <input type="search" placeholder="Buscar estudante" aria-label="Buscar estudante">
+          <span role="status" data-count></span>
+        </div>
+        <table aria-label="Classificação da turma">
+          <thead><tr><th scope="col">Posição</th><th scope="col">Estudante</th><th scope="col">Pontos</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </div>
+  </div>
 </dialog>
 <dialog id="student-stats" aria-labelledby="stats-title">
   <form class="stats-heading" method="dialog">
