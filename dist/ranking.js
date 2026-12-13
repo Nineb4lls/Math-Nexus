@@ -76,11 +76,22 @@ function mountRanking(client) {
     new MutationObserver(fitPulse).observe(profile, {childList:true, subtree:true});
     document.fonts.ready.then(fitPulse);
 
-    const journey = stats.querySelector('details');
+    const journey = stats.querySelector('[data-journey]');
+    const general = stats.querySelector('[data-general]');
+    const loadBoard = mountGeneralBoard(client, general, format);
+    general.addEventListener('toggle',()=>{
+      if(general.open){
+        journey.open=false;
+        loadBoard('class');
+      }
+    });
+    journey.addEventListener('toggle',()=>{if(journey.open)general.open=false;});
+    stats.addEventListener('close',()=>{general.open=false;});
     for(const trigger of document.querySelectorAll('.stats-trigger')){
       trigger.hidden=false;
       trigger.addEventListener('click',()=>{
         renderStats();
+        general.open = false;
         journey.open = false;
         stats.showModal();
         stats.scrollTop = 0;
@@ -88,10 +99,11 @@ function mountRanking(client) {
     }
     stats.addEventListener('keydown',event=>event.stopPropagation());
     stats.addEventListener('cancel', event => {
-      if (!journey.open) return;
+      const expanded = general.open ? general : journey;
+      if (!expanded.open) return;
       event.preventDefault();
-      journey.open = false;
-      journey.querySelector('summary').focus();
+      expanded.open = false;
+      expanded.querySelector('summary').focus();
     });
   }
 
@@ -200,4 +212,61 @@ function mountRanking(client) {
   window.addEventListener('pageshow',e=>{if(e.persisted)connect();});
   status.textContent='Carregando ranking…';
   connect();
+}
+
+function mountGeneralBoard(client,section,format){
+  const buttons=[...section.querySelectorAll('[data-scope]')];
+  const status=section.querySelector('.board-info'),retry=section.querySelector('.board-retry');
+  const table=section.querySelector('table'),body=table.querySelector('tbody');
+  let version=0,scope='class';
+  function fit(){
+    const dialog=section.closest('dialog');
+    const overflow=section.getBoundingClientRect().bottom-dialog.getBoundingClientRect().bottom;
+    if(overflow>0)dialog.scrollTop+=Math.min(overflow+10,Math.max(0,section.offsetTop-dialog.scrollTop));
+  }
+  async function select(next){
+    const current=++version;
+    scope=next;
+    for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.scope===scope));
+    retry.hidden=true;table.hidden=true;
+    status.textContent='Carregando classificação…';
+    fit();
+    try{
+      const data=await client.request('/ranking?scope='+scope);
+      if(current!==version||!section.open)return;
+      const mine=data.rows.find(row=>row.mine);
+      const label=data.scope==='school'?'Escola · 3º ao 5º ano':data.label;
+      status.textContent=label+' · '+(mine?.position?'Você está em '+mine.position+'º lugar':'Você ainda não tem posição')+
+        ' · '+format.format(data.count)+(data.count===1?' classificado':' classificados');
+      const rows=data.rows.map(row=>{
+        const tr=document.createElement('tr');
+        tr.classList.toggle('mine',row.mine);
+        tr.classList.toggle('gap',row.gap);
+        const cell=tr.insertCell();
+        if(row.position&&row.position<=3){
+          const badge=document.createElement('span');
+          badge.className='podium';badge.dataset.place=row.position;
+          badge.textContent=row.position+'º';cell.append(badge);
+        }else cell.textContent=row.position?row.position+'º':'—';
+        const person=tr.insertCell();
+        person.textContent=row.name;
+        if(row.mine){
+          const me=document.createElement('small');me.textContent='Você';person.append(me);
+        }
+        tr.insertCell().textContent=row.room;
+        tr.insertCell().textContent=format.format(row.points);
+        return tr;
+      });
+      body.replaceChildren(...rows);
+      table.hidden=false;
+    }catch{
+      if(current!==version||!section.open)return;
+      status.textContent='Não foi possível carregar o ranking.';
+      retry.hidden=false;
+    }
+    fit();
+  }
+  buttons.forEach(b=>b.addEventListener('click',()=>select(b.dataset.scope)));
+  retry.addEventListener('click',()=>select(scope));
+  return select;
 }

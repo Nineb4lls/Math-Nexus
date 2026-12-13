@@ -75,3 +75,73 @@ test('first connection restores the student balance for approvals earned before 
   assert.equal(record.credits,40);
   assert.equal(messages[0][0].credits,40);
 });
+
+const {studentRanking}=require('../server/ranking.cjs');
+function school(){
+  const classes={a:{grade:'3º ano',name:'3º Ano C'},b:{grade:'3',name:'B'},c:{grade:'4º ano',name:'A'},d:{grade:'5',name:'C'},excluded:{grade:'6',name:'A'}};
+  const scores={mine:90,friend:90,b:105,c:140,d:130,teacher:999,excluded:400};
+  const viewer={uid:'mine',role:'student',classId:'a'};
+  const people={};
+  for(const uid of Object.keys(scores)){
+    const classId=['mine','friend','teacher'].includes(uid)?'a':uid;
+    people[uid]={role:uid==='teacher'?'teacher':'student',classId,name:uid+' Santos Silva'};
+  }
+  const services={directory:async p=>p==='classes'?classes:people.mine,roster:async()=>people,
+    get:async path=>{assert.match(path,/^students\/[a-z]+\/rankingPoints$/);return scores[path.split('/')[1]];}};
+  return {services,viewer,people,scores};
+}
+test('ranking geral usa matrícula, agrega turmas e anos, preserva empates e abrevia os colegas',async()=>{
+  const {services,viewer}=school();
+  for(const [scope,label,count,position] of [['class','3º ano C',2,1],['grade','3º ano',3,2],['school','Escola',5,4]]){
+    const result=await studentRanking(services,viewer,scope);
+    assert.equal(result.label,label);assert.equal(result.count,count);
+    assert.equal(result.rows.find(r=>r.mine).position,position);
+    assert.equal(result.rows.find(r=>!r.mine).name.endsWith(' S. S.'),true);
+    assert.ok(result.rows.every(r=>!r.uid&&!r.credits&&!r.classId));
+  }
+});
+test('ranking geral limita a lista ao pódio e vizinhos, sem classificar quem não pontuou',async()=>{
+  const {services,viewer,people,scores}=school();
+  for(const id of ['e','f','g','h','i','j']){
+    people[id]={role:'student',name:id,classId:'b'};scores[id]=101;
+  }
+  const board=await studentRanking(services,viewer,'school');
+  assert.equal(board.rows.length,5);
+  assert.equal(board.rows.at(-1).mine,true);
+  assert.equal(board.rows[3].gap,true);
+  scores.mine=0;
+  const empty=await studentRanking(services,viewer,'school');
+  assert.equal(empty.rows.length,4);assert.equal(empty.rows.at(-1).position,null);
+});
+test('ranking geral rejeita acesso de equipe, grupo inválido e matrícula divergente',async()=>{
+  const {services,viewer}=school();
+  for(const role of ['teacher','admin'])await assert.rejects(studentRanking(services,{...viewer,role},'school'),e=>e.status===403);
+  await assert.rejects(studentRanking(services,viewer,'other'),e=>e.status===400);
+  await assert.rejects(studentRanking(services,{...viewer,classId:'b'},'school'),e=>e.status===403);
+});
+
+test('a última escolha do estudante prevalece quando a conexão demora',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+  const elem=()=>({dataset:{},classList:{toggle(){}},children:[],append(v){this.children.push(v)},
+    insertCell(){const cell=elem();this.append(cell);return cell;},replaceChildren(...a){this.children=a;},
+    setAttribute(k,v){this[k]=v;},addEventListener(k,cb){this[k]=cb;}});
+  const ctx=vm.createContext({document:{createElement:elem}});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/ranking.js'),'utf8'),ctx);
+  const buttons=['class','grade','school'].map(scope=>({...elem(),dataset:{scope}}));
+  const status=elem(),retry=elem(),table=elem(),body=elem(),pending={};
+  table.querySelector=()=>body;
+  const section={open:true,querySelectorAll:()=>buttons,querySelector:s=>({'.board-info':status,'.board-retry':retry,table})[s],
+    closest:()=>section,getBoundingClientRect:()=>({bottom:300})};
+  const client={request:path=>new Promise((resolve,reject)=>{pending[path.split('=')[1]]={resolve,reject};})};
+  ctx.mountGeneralBoard(client,section,new Intl.NumberFormat('pt-BR'));
+  const schoolClick=buttons[2].click(),gradeClick=buttons[1].click();
+  pending.grade.resolve({scope:'grade',label:'3º ano',count:1,rows:[{name:'Edu',room:'3º ano C',position:1,points:100,mine:true}]});
+  await gradeClick;
+  pending.school.resolve({scope:'school',count:0,rows:[]});await schoolClick;
+  assert.match(status.textContent,/3º ano/);assert.equal(body.children.length,1);
+  assert.deepEqual(buttons.map(b=>b['aria-pressed']),['false','true','false']);
+  const classClick=buttons[0].click();pending.class.reject(Error());await classClick;
+  assert.equal(table.hidden,true);assert.equal(retry.hidden,false);
+  const retryClick=retry.click();pending.class.resolve({scope:'class',label:'3º ano C',count:0,rows:[]});await retryClick;
+  assert.match(status.textContent,/3º ano C/);assert.equal(retry.hidden,true);
+});

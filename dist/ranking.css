@@ -186,3 +186,34 @@
   .stats-journey li span:last-child{font-size:12px}
 }
 @media(max-width:365px){.stats-heading h2{font-size:20px}}
+
+.stats-ranking{padding-bottom:6px}
+.stats-ranking + .stats-journey{margin-top:0;border-top:1px solid #96a8b82b}
+.stats-ranking .board-switch{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#080f19;border:1px solid #384353;padding:4px;border-radius:15px}
+.board-switch button,.board-retry{min-height:40px;color:#c5d3df;font:inherit;font-weight:600;font-size:14px;background:transparent;border:1px solid transparent;border-radius:11px;padding:5px;cursor:pointer}
+.board-switch button:hover,.board-retry:hover{background:#202938}
+.board-switch button[aria-pressed=true]{background:#352c51;border-color:#8370b6;color:#e7dfff}
+.stats-ranking button:focus-visible{outline:2px solid #98e8ff;outline-offset:1px}
+.stats-ranking .board-info{font-size:14px;line-height:1.45;text-align:center;color:#bfccd7;margin:15px 0}
+.stats-ranking .board-retry{display:block;margin:0 auto 12px;border-color:#76629c}
+.stats-ranking [hidden]{display:none}
+.stats-ranking table{width:100%;border-collapse:separate;border-spacing:0 3px;font-size:14px;font-variant-numeric:tabular-nums;text-align:left;line-height:1.3;margin-bottom:12px}
+.stats-ranking th{padding:6px 8px;color:#b4c3d3;font-weight:500;font-size:13px}
+.stats-ranking td{background:#16202c;padding:10px 8px}
+.stats-ranking tr.mine td{background:#163936;color:#b2fae1;font-weight:650}
+.stats-ranking tr.gap td{border-top:5px solid #0d151d}
+.stats-ranking tr>:first-child{width:14%;text-align:center;border-radius:10px 0 0 10px}
+.stats-ranking tr>:last-child{text-align:right;width:16%;border-radius:0 10px 10px 0;padding-right:12px;font-weight:650}
+.stats-ranking tr>:nth-child(2){overflow-wrap:anywhere}
+.stats-ranking tr>:nth-child(3){white-space:nowrap}
+.stats-ranking td small{display:block;color:#94ead0;font-size:11px;font-weight:600}
+.stats-ranking .podium{display:inline-grid;place-items:center;width:26px;height:28px;clip-path:polygon(50% 0,97% 12%,92% 68%,50% 100%,8% 68%,3% 12%);font-weight:750;color:#17202d;background:#ffd165}
+.stats-ranking .podium[data-place="2"]{background:#ccdaea}
+.stats-ranking .podium[data-place="3"]{background:#e7a575}
+@media(max-width:510px){
+  .stats-ranking table,.board-switch button,.stats-ranking .board-info{font-size:13px}
+  .stats-ranking th{font-size:11px}
+  .stats-ranking td,.stats-ranking th{padding:8px 4px}
+  .stats-ranking tr>:last-child{padding-right:6px}
+  .stats-ranking tr>:nth-child(3){font-size:11px}
+}

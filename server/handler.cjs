@@ -2,7 +2,7 @@
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
 const {PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,publicJourney}=require('./learning.cjs');
 const {builtInBank}=require('./planet-banks.cjs');
-const {syncRewards,streamRanking}=require('./ranking.cjs');
+const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
 const COOKIE='__Host-math_session';
 const token=()=>randomBytes(32).toString('base64url');
@@ -79,7 +79,12 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         send(200,{ok:true});return;
       }
       if(route==='/api/math/ranking'){
-        await streamRanking(services,student,new URL(req.url,'https://local.invalid').searchParams.get('classId'),res);return;
+        const query=new URL(req.url,'https://local.invalid').searchParams;
+        if(query.has('scope')){
+          requireValue(!query.has('classId'),400,'A turma é definida pela matrícula.');
+          send(200,await studentRanking(services,student,query.get('scope')));return;
+        }
+        await streamRanking(services,student,query.get('classId'),res);return;
       }
       const path='students/'+session.uid;
       if(route==='/api/math/reset-challenge'){
