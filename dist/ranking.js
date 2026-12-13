@@ -32,6 +32,8 @@ function mountRanking(client) {
   hud.dataset.viewer = isStudent ? 'student' : 'staff';
   panel.dataset.viewer = hud.dataset.viewer;
   hud.hidden = false;
+  panel.querySelector('details').hidden = isStudent;
+  if(isStudent)panel.setAttribute('aria-label','Meu perfil');
   panel.hidden = false;
   const defaultName = isStudent ? 'Estudante' : 'Classificação por turma';
   name.textContent = defaultName;
