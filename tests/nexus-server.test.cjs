@@ -288,7 +288,8 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
   s.data.set('banks/multiplicacao',{...bank(),title:'Adição e subtração',version:'adsub-c3-v1',
     questions:bank().questions.flatMap(q=>['a','b'].map(s=>({...q,id:q.id+s})))});
   s.data.set('banks/divisao',{...s.data.get('banks/multiplicacao'),title:'Medidas de tempo',version:'tempo-c4-v1'});
-  for(const [planetId,duration,second] of [['soma',84000],['subtracao',162000],['multiplicacao',178000,152000],['divisao',177000,138000]]){
+  s.data.set('banks/nucleo',{...s.data.get('banks/multiplicacao'),title:'Calcular para economizar',version:'real-v1'});
+  for(const [planetId,duration,second] of [['soma',84000],['subtracao',162000],['multiplicacao',178000,152000],['divisao',177000,138000],['nucleo',165000,172500]]){
     const open=async()=> (await s.request('/attempts',{planetId,retry:false},headers)).body.planets[planetId].attempt;
     let current=await open();
     const id=current.id;
@@ -330,14 +331,25 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
   }
 });
 
-test('não solicita videoaula em planeta sem vídeo, mesmo após três erros',()=>{
-  const planetId='nucleo';
-  const record=startAttempt(null,planetId,bank(),{},Date.now(),undefined,'admin');
-  const p=record.planets[planetId],a=p.attempts[p.currentId];
-  for(const q of a.questions.slice(0,5)){
-    submitAnswer(record,{planetId,attemptId:a.id,questionId:q.id,choiceId:'no',requestId:a.id+':'+q.id,activeMs:100});
-    assert.ok(!a.videoDue);
-  }
+test('Desafio final preserva tentativas de 24 questões e usa 32 ao tentar de novo',()=>{
+  const {applyNexusJourney}=require('../dist/nexus-client.js');
+  const record=startAttempt(null,'final',null,{},1000000,undefined,'admin');
+  const planet=record.planets.final,a=planet.attempts[planet.currentId];
+  a.questions=a.questions.slice(0,24);
+  a.bankVersion='final-v1';
+  planet.watched=[1,2];
+  const worlds=[{id:'final'}];
+  const sync=()=>applyNexusJourney(publicJourney(record,'admin'),worlds,{});
+  startAttempt(record,'final',null,{},1000001,undefined,'admin');
+  sync();
+  assert.equal(worlds[0].serverResult.total,24);
+  assert.equal(worlds[0].serverResult.required,17);
+  a.result={passed:false};
+  startAttempt(record,'final',null,{retry:true,previousAttemptId:a.id},1000002,undefined,'admin');
+  sync();
+  assert.equal(worlds[0].serverResult.total,32);
+  assert.equal(worlds[0].serverResult.required,23);
+  assert.deepEqual(planet.watched,[1,2]);
 });
 
 test('Planeta 3 usa o banco publicado no Firebase e preserva uma tentativa anterior',async()=>{
@@ -551,7 +563,7 @@ test('Lua da Economia exige conclusão, sorteia 3 médias e 4 difíceis e aceita
   }
 });
 
-test('final: six independent videos, optional credit, resume at last gate and pass at 17',async()=>{
+test('final: eight independent videos, optional credit, resume at last gate and pass at 23',async()=>{
   const s=setup(),planetId='final';
   const session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
   const post=(url,body)=>s.request(url,{planetId,...body},headers);
@@ -561,21 +573,26 @@ test('final: six independent videos, optional credit, resume at last gate and pa
   Object.assign(headers,{cookie:admin.cookie,'x-math-csrf':admin.csrf});
   const snapshot=async()=> (await post('/attempts',{retry:false})).body.planets.final.attempt;
   const first=await snapshot(),attemptId=first.id;
-  assert.equal(first.questions.length,24);
+  assert.equal(first.questions.length,32);
   assert.ok(first.questions.every(q=>!q.answerId));
   const current=()=>s.data.get('students/alice').planets.final.attempts[attemptId];
   let time=1000000;
   const watch=(part,checkpoint)=>post('/lesson-video',{attemptId,part,checkpoint});
   s.setTime(time+=200000);
   assert.equal((await watch(1,0)).statusCode,200);
-  for(let i=0;i<24;i++){
-    const q=current().questions[i],right=![0,2,4,8,11,22,23].includes(i);
+  for(let i=0;i<32;i++){
+    const q=current().questions[i],right=![0,2,4,8,11,24,27,29,31].includes(i);
     assert.equal(q.part,1+Math.floor(i/4));
+    if(i>=24){
+      assert.equal(q.art.type,'real');
+      assert.equal(new Set(q.choices.map(c=>c.text)).size,4);
+      assert.ok(q.choices.some(c=>c.id===q.answerId));
+    }
     assert.equal(q.difficulty,['easy','easy','medium','hard'][i%4]);
     const choiceId=q.choices.find(c=>(c.id===q.answerId)===right).id;
     const res=await post('/answers',{attemptId,questionId:q.id,choiceId,requestId:attemptId+':'+q.id,activeMs:150});
     assert.equal(res.statusCode,200);
-    if(i!==11&&i!==23){assert.ok(!current().videoDue);continue;}
+    if(i!==11&&i!==27&&i!==31){assert.ok(!current().videoDue);continue;}
     const resumed=await snapshot();
     assert.equal(resumed.videoDue,q.part);
     assert.equal(resumed.result,null);
@@ -585,17 +602,17 @@ test('final: six independent videos, optional credit, resume at last gate and pa
     assert.equal((await watch(q.part,q.part)).statusCode,200);
   }
   const done=await snapshot();
-  assert.deepEqual(done.watched,[1,3,6]);
-  assert.equal(done.result.correct,17);
+  assert.deepEqual(done.watched,[1,3,7,8]);
+  assert.equal(done.result.correct,23);
   assert.ok(done.result.passed&&done.result.points>0);
 });
 
-test('final: all six gates can occur and completed lessons carry over after failure',()=>{
+test('final: all eight gates can occur and completed lessons carry over after failure',()=>{
   const planetId='final';
   let now=1000000;
   const record=startAttempt(null,planetId,null,{},now,undefined,'admin');
   const planet=record.planets.final;
-  for(const score of [0,16]){
+  for(const score of [0,22]){
     const a=planet.attempts[planet.currentId],attemptId=a.id;
     for(const [i,q] of a.questions.entries()){
       const choiceId=q.choices.find(c=>(c.id===q.answerId)===(i<score)).id;
@@ -606,7 +623,7 @@ test('final: all six gates can occur and completed lessons carry over after fail
       }else assert.ok(!a.videoDue);
     }
     assert.equal(a.result.passed,false);
-    assert.deepEqual(planet.watched,[1,2,3,4,5,6]);
+    assert.deepEqual(planet.watched,[1,2,3,4,5,6,7,8]);
     if(!score)startAttempt(record,planetId,null,{retry:true,previousAttemptId:a.id},now,undefined,'admin');
   }
 });

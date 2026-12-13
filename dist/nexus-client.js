@@ -69,8 +69,9 @@ function applyNexusJourney(journey,worlds,content) {
   const state={solved:[],completed:[],responses:[],attempts:[]};
   const updates=[];
   for(const world of worlds){
-    const final=world.id==='final',total=final?24:15,required=Math.ceil(total*.70);
     const entry=journey.planets[world.id],attempt=entry?.attempt;
+    // Keep already assigned finals intact. Only new attempts get eight lessons.
+    const final=world.id==='final',total=final?(attempt?.questions?.length===24?24:32):15,required=Math.ceil(total*.70);
     if(!entry||typeof entry.completed!=='boolean')throw new Error('Progresso incompleto.');
     let questions=[],responses=[],answered=0,correct=0;
     if(attempt){

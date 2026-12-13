@@ -54,7 +54,7 @@ function nexusExpedition(){
 }
 if(typeof location==="undefined"||nexusExpedition()){
   WORLDS.push({id:"final",nome:"Desafio final",prefixo:"Planeta do",destino:"ao desafio final",
-    cor:[.98,.66,.22],rot:.25,eixo:-.26,radius:1.23,spin:.067,moons:[],perguntas:Array(24)});
+    cor:[.98,.66,.22],rot:.25,eixo:-.26,radius:1.23,spin:.067,moons:[],perguntas:Array(32)});
 }
 const WORKSHOP_INDEX=WORLDS.length;
 const DESTINATIONS=[...WORLDS,{

@@ -9,10 +9,14 @@ const planetLessons={
   divisao:{title:"Medidas de tempo",parts:[
     {src:"assets/videoaula-tempo-1.mp4",title:"Leitura de relógios",label:"Relógios, horas, minutos e segundos"},
     {src:"assets/videoaula-tempo-2.mp4",title:"Intervalos de tempo",label:"Início, término e duração de atividades"}
+  ]},
+  nucleo:{title:"Calcular para economizar",parts:[
+    {src:"assets/videoaula-economia-1.mp4",title:"Cédulas, moedas e trocas",label:"Dinheiro, cédulas, moedas e equivalências"},
+    {src:"assets/videoaula-economia-2.mp4",title:"Compras, vendas e troco",label:"Compra, venda e cálculo do troco"}
   ]}
 };
 const finalLessons=[{...planetLessons.soma,title:"Números"},planetLessons.subtracao,
-  ...planetLessons.multiplicacao.parts,...planetLessons.divisao.parts];
+  ...planetLessons.multiplicacao.parts,...planetLessons.divisao.parts,...planetLessons.nucleo.parts];
 planetLessons.final={title:"Desafio final",parts:finalLessons};
 class PlanetVideo {
   constructor(){

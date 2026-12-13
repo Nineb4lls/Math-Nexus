@@ -15,7 +15,7 @@
 #planet-video .final-list:not([hidden]){gap:6px}
 #planet-video .final-list button{padding:8px 12px;font-size:15px}
 #planet-video .final-list button:only-of-type,#planet-video .final-list:not(:has(button:not([hidden]) ~ button:not([hidden]))) button{grid-column:1/-1}
-#planet-video .final-list:not([hidden]) ~ video{max-height:clamp(145px,calc(94dvh - 360px),55dvh)}
+#planet-video .final-list:not([hidden]) ~ video{max-height:clamp(145px,calc(94dvh - 408px),55dvh)}
 #final-videos{color:#e1d8ff;white-space:nowrap}
 @media(max-width:580px){
   #quiz:has(#final-videos:not([hidden])) .activity-brand p{display:none}

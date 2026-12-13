@@ -82,7 +82,7 @@ function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}=
   const final=planetId==='final';
   const groups=final?null:validateBank(bank);
   const questions=final?finalQuestions(pick,current):groups.map((g,i)=>{const pool=g.filter(q=>q.id!==current?.questions[i]?.id);return structuredClone(pool[pick(pool.length)]);});
-  const attempt={id:randomUUID(),number:(current?.number||0)+1,previousId:current?.id||null,bankVersion:final?'final-v1':bank.version,title:final?'Desafio final':bank.title||planetId,questions,responses:[],result:null,startedAt:now};
+  const attempt={id:randomUUID(),number:(current?.number||0)+1,previousId:current?.id||null,bankVersion:final?'final-v2':bank.version,title:final?'Desafio final':bank.title||planetId,questions,responses:[],result:null,startedAt:now};
   if(!final)attachPractice(attempt,bank,planetId,pick,groups);
   planet.attempts??={};planet.attempts[attempt.id]=attempt;planet.currentId=attempt.id;record.planets[planetId]=planet;
   return record;
@@ -96,7 +96,7 @@ function attachPractice(attempt,bank,planetId,pick,groups){
   });
   if(attempt.responses?.at(-1)?.correct===false)attempt.pendingPractice=true;
 }
-const videoMinimumMs={soma:[84000],subtracao:[162000],multiplicacao:[178000,152000],divisao:[177000,138000]};
+const videoMinimumMs={soma:[84000],subtracao:[162000],multiplicacao:[178000,152000],divisao:[177000,138000],nucleo:[165000,172500]};
 videoMinimumMs.final=Object.values(videoMinimumMs).flat();
 
 function finishFinal(planet,a,now){

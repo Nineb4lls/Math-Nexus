@@ -24,7 +24,7 @@ function finalQuestions(pick,previous){
       const j=pick(i+1);[values[i],values[j]]=[values[j],values[i]];
     }
     const choices=values.map((n,i)=>({id:'c'+i,text:format(n)}));
-    append({id:'final-q'+(questions.length+1),version:'final-v1',prompt,art,choices,answerId:choices[values.indexOf(correct)].id});
+    append({id:'final-q'+(questions.length+1),version:'final-v2',prompt,art,choices,answerId:choices[values.indexOf(correct)].id});
   }
   function column(a,op,b){
     const result=op==='+'?a+b:a-b;
@@ -80,6 +80,45 @@ function finalQuestions(pick,previous){
   const pause=10+5*pick(4),total=85+5*pick(5);
   add('Durante a visita houve uma pausa de '+pause+' minutos. Quantos minutos de atividade houve, sem contar a pausa?',
     total-pause,[total,total+pause,total-pause-10],displays([['INÍCIO','09:40'],['FIM',clock(580+total)]]));
+  // Use integer centavos and the same photographs as Calcular para economizar.
+  const reais=value=>'R$ '+Math.floor(value/100)+','+pad(value%100);
+  function cash(rows,prices=[]){
+    const alt=[...rows.map(([label,money])=>label+' — '+money.map(v=>(v<200?'moeda de ':'nota de ')+reais(v)).join(', ')),
+      ...prices.map(([item,v])=>item+' — '+reais(v))].join('. ');
+    return {type:'real',rows:rows.map(([label,money])=>({label,money})),
+      prices:prices.map(([item,cents])=>({item,cents})),alt};
+  }
+  const sum=money=>money.reduce((a,b)=>a+b,0);
+  const choose=list=>list[pick(list.length)];
+  const notes=choose([[1000,500],[2000,1000],[5000,2000],[2000,500],[1000,200]]);
+  const face=sum(notes);
+  add('Qual é o valor total das duas cédulas?',face,[notes[0],face+500,notes[0]-notes[1]],
+    cash([['Cédulas',notes]]),reais);
+  const coins=choose([[25,10,5],[50,25,10],[25,25,5],[50,10,10],[25,10,10]]);
+  const cents=sum(coins);
+  add('Quantos centavos há ao todo?',cents,[cents-5,cents+10,cents-10],
+    cash([['Moedas',coins]]),n=>n+' centavos');
+  const [note,unit]=choose([[2000,500],[5000,1000],[1000,200],[10000,2000],[2000,200]]);
+  const count=note/unit;
+  add('Quantas cédulas iguais ao modelo valem o mesmo que a cédula de cima?',count,[count-1,count+1,count+2],
+    cash([['Para trocar',[note]],['Modelo',[unit]]]));
+  const [target,partial]=choose([[500,[200,200,50]],[200,[100,50,25]],[500,[200,100,100,25]],[1000,[500,200,200,50,25]],[200,[100,25,25,10]]]);
+  add('Bia quer trocar a cédula por uma quantia igual. Quanto falta juntar ao que ela já separou?',
+    target-sum(partial),[100,10,20],cash([['Para trocar',[target]],['Já separou',partial]]),reais);
+
+  const juice=200+100*pick(4),snack=500+100*pick(4);
+  add('Quanto custa comprar um suco e um pastel?',juice+snack,[snack,juice+snack+100,juice+snack-100],
+    cash([],[['Suco',juice],['Pastel',snack]]),reais);
+  const paid=choose([1000,2000,5000]),change=100*(2+pick(4));
+  add('Léo pagou o livro com a cédula da imagem. Quanto recebeu de troco?',change,[change+100,change-100,paid],
+    cash([['Pagamento',[paid]]],[['Livro',paid-change]]),reais);
+  const savings=choose([[1000,200,50],[2000,100,25],[1000,500,50],[2000,500,25]]);
+  const missing=100*(2+pick(5))+choose([25,50,75]);
+  add('Quanto ainda falta para Ana comprar a camiseta?',missing,[missing+100,missing-50,missing+50],
+    cash([['Já guardou',savings]],[['Camiseta',sum(savings)+missing]]),reais);
+  const pencil=150+50*pick(4),book=650+50*pick(6),back=2000-book-2*pencil;
+  add('Na papelaria, Rui vendeu um caderno e dois lápis. O cliente pagou com uma nota de R$ 20,00. Quanto Rui deve devolver?',
+    back,[back+pencil,back+100,back-100],cash([['Pagamento',[2000]]],[['Caderno',book],['Cada lápis',pencil]]),reais);
   return questions;
 }
 module.exports={finalQuestions};
