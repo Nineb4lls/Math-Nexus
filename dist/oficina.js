@@ -151,6 +151,7 @@ class ShipWorkshop {
         this.choose(part);
         if(part==="engine")this.rearView();
         if(part==="wings")this.wingView();
+        if(part==="fin")this.tailView();
       };menu.append(b);this.tabs.push(b);
       const field=document.createElement("fieldset");
       field.dataset.part=part;field.setAttribute("aria-label",name);
@@ -170,19 +171,24 @@ class ShipWorkshop {
           b.onclick=()=>this.showWings(family);tabs.append(b);
         }
       }
-      if(part==="engine"){
+      if(part==="engine"||part==="fin"){
+        const tails=part==="fin";
         const tabs=document.createElement("nav");
-        tabs.className="drive-tabs";tabs.setAttribute("aria-label","Quantidade de propulsores");
+        tabs.className="drive-tabs";tabs.setAttribute("aria-label",tails?"Tipo de cauda":"Quantidade de propulsores");
         field.prepend(tabs);
-        this.showDrives=count=>{
+        const showGroup=count=>{
           for(const button of tabs.children)button.setAttribute("aria-pressed",String(+button.dataset.count===count));
-          for(const label of choices.children)label.hidden=DRIVES[label.firstElementChild.value].ports.length!==count;
+          for(const label of choices.children){
+            const id=label.firstElementChild.value;
+            label.hidden=(tails?tailCount(id):DRIVES[id].ports.length)!==count;
+          }
           choices.scrollTop=0;
         };
-        ["Individuais","Duplos","Triplos"].forEach((name,i)=>{
+        if(tails)this.showTails=showGroup;else this.showDrives=showGroup;
+        (tails?["Simples","Duplas","Triplas"]:["Individuais","Duplos","Triplos"]).forEach((name,i)=>{
           const button=document.createElement("button");
           button.type="button";button.textContent=name;button.dataset.count=i+1;
-          button.onclick=()=>this.showDrives(i+1);tabs.append(button);
+          button.onclick=()=>showGroup(i+1);tabs.append(button);
         });
       }
       for(const item of SHIP_OPTIONS[part]){
@@ -191,7 +197,7 @@ class ShipWorkshop {
         label.title=item.name;
         if(part==="paint")option.style.setProperty("--tone",item.color);
         else{
-          if(part!=='paint'&&(item.mesh||part==="wings"||part==='cockpit'||part==='nose'||part==='engine'))option.append(this.miniature(item,part));
+          option.append(this.miniature(item,part));
           option.append(document.createTextNode(item.name));
         }
         input.onchange=()=>{
@@ -384,13 +390,17 @@ class ShipWorkshop {
   miniature(item,part){
     const canvas=document.createElement("canvas");canvas.width=136;canvas.height=80;
     const ctx=canvas.getContext("2d");
-    if(part==="cockpit"||part==="nose"||part==="engine"||part==="wings"){
+    {
       const model=shuttleGeometry(false,shipOutfit({[part]:item.id,paint:"azul"}));
       const j=model.zones.findIndex(z=>z.part===part),v=model.hull.vertices,f=model.hull.indices;
       const tris=[];
-      for(let i=model.zones[j].start;i<model.zones[j+1].start;i+=3){
+      for(let i=model.zones[j].start;i<(model.zones[j+1]?.start??f.length);i+=3){
         const pts=[f[i],f[i+1],f[i+2]].map(k=>{
           const n=k*VERTEX_SIZE;
+          if(part==="fin"){
+            const x=v[n]+.77;
+            return [66+x*73+v[n+2]*64,86-v[n+1]*92+x*18-v[n+2]*14,v[n+2]-x*.85+v[n+1]*.32];
+          }
           if(part==="wings"){
             return [91+v[n]*61,85+v[n+2]*50-v[n+1]*31,v[n+1]-.34*v[n+2]];
           }
@@ -415,24 +425,10 @@ class ShipWorkshop {
       }
       return canvas;
     }
-    const {vertices,indices}=partData(item.mesh);
-    const project=([a,b,c])=>[(part==="wings"?wingCuts[item.mesh][3]:item.mesh===764?-1:1)*a+.17*b,b+.35*c,-c];
-    const points=vertices.map(project),faces=[];
-    for(let i=0;i<indices.length;i+=3){
-      const ids=indices.slice(i,i+3),pts=ids.map(j=>points[j]);
-      const n=vertices[ids[0]].slice(3,6),br=Math.min(1,.25+.69*Math.abs(n[0]*.39+n[1]*.65+n[2]*.72));
-      faces.push([pts.reduce((sum,p)=>sum+p[2],0),pts,br]);
-    }
-    for(const [,pts,br] of faces.sort((a,b)=>a[0]-b[0])){
-      ctx.beginPath();
-      for(const [x,y] of pts)ctx.lineTo(68+x*95,40+y*60);
-      ctx.closePath();ctx.fillStyle=ctx.strokeStyle="hsl(213 48% "+(br*79+13)+"%)";
-      ctx.lineWidth=.6;ctx.fill();ctx.stroke();
-    }
-    return canvas;
   }
   choose(part){
     this.panel.dataset.category=part;
+    if(part==="fin")this.showTails(tailCount(this.draft.fin));
     if(part==="wings")this.showWings(wingFamily(this.draft.wings));
     if(part==="engine")this.showDrives(DRIVES[this.draft.engine].ports.length);
     this.wingTools.hidden=part!=="wings";
@@ -470,14 +466,18 @@ class ShipWorkshop {
     else if(part==="nose")point=[.77+noseLength(o)*.82,-.03,0];
     else if(part==="engine")point=[driveMount(o).x-.065,fit.y,0];
     else{
-      const [y,a,b]=tailProfile(o,fit)[4];
-      point=[(a+b)/2,y,0];
+      const sections=tailProfiles(o)[0].sections;
+      const [y,a,b,,z]=sections[Math.floor(sections.length/2)];
+      point=[(a+b)/2,y,Math.abs(z)*Math.sign(Math.cos(this.yaw)||1)];
     }
     if(part==="wings")point=wingPose(o)(point,side);
     const [x,y,z]=this.camera.eye(point.map((n,i)=>BAY_SHIP.position[i]+n*BAY_SHIP.size));
     return {x:this.bench.clientWidth/2-x*this.camera.focal/z,y:this.bench.clientHeight/2+y*this.camera.focal/z};
   }
   syncControls(){
+    if(this.lastTail!==this.draft.fin){
+      this.lastTail=this.draft.fin;this.showTails(tailCount(this.lastTail));
+    }
     if(this.lastWings!==this.draft.wings){
       this.lastWings=this.draft.wings;
       const family=wingFamily(this.lastWings);
@@ -654,6 +654,11 @@ class ShipWorkshop {
       const endYaw=(move?.endYaw??this.yaw)+yaw,endPitch=limit((move?.endPitch??this.pitch)+pitch,.28,.83);
       if(this.scene.reduced.matches){this.yaw=endYaw;this.pitch=endPitch;this.preview();return;}
       move={start:performance.now(),yaw:this.yaw,pitch:this.pitch,endYaw,endPitch};schedule();
+    };
+    this.tailView=()=>{
+      this.stopCamera();
+      const delta=-.78-this.yaw;
+      turn(Math.atan2(Math.sin(delta),Math.cos(delta)),.39-this.pitch);
     };
     this.wingView=()=>{
       this.stopCamera();

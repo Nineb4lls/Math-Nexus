@@ -114,7 +114,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           engine:["central","sp559","sp602","sp604","sp622","duplo","eclipse2","vetor2","orbita2","triplo","delta3","arco3","prisma3"],
           nose:["original","sp7","sp39","manta","polar"],
           cockpit:["bolha","sp469","sp480","sp486","sp496"],
-          fin:["reta","sp727","sp753","sp764"]
+          fin:["reta","sp727","sp753","sp764","vela","lince","gemini","auroraV","tesoura","andorinha","coroa","tridente","leque"]
         };
         const outfit={};
         for(const [part,choices] of Object.entries(catalog)){

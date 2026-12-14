@@ -146,15 +146,17 @@ for(const adjustments of [
   {},
   {wingFlip:1,wingRoll:-50,wingBank:-100,wingSweep:100,span:100},
   {wingFlip:1,wingRoll:50,wingBank:100,wingSweep:-100,span:100},
-  {wingX:-100,wingY:100,wingCurve:100,wingWidth:100,span:100,motorX:-100,motorY:-100,powerSize:100,finY:100,finX:-100},
-  {wingX:100,wingY:-100,wingCurve:-100,wingWidth:-100,span:100,motorX:100,motorY:100,powerSize:100,finY:100,finX:100}
+  {wingX:-100,wingY:100,wingCurve:100,wingWidth:100,span:100,motorX:-100,motorY:-100,powerSize:100,finSize:100,finY:100,finX:-100},
+  {wingX:100,wingY:-100,wingCurve:-100,wingWidth:-100,span:100,motorX:100,motorY:100,powerSize:100,finSize:100,finY:100,finX:100}
 ])test('hangar clearance '+JSON.stringify(adjustments),()=>{
   const scene=setup(1440,800),pose=scene.stationPose();
   const {shuttleGeometry,shipOutfit,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,shipOutfit,VERTEX_SIZE})',ctx);
   const edges=[];
   // Each part uses its own profile. Include all three wings and all engines.
+  const finChoices=["reta","sp727","sp753","sp764","vela","lince","gemini","auroraV","tesoura","andorinha","coroa","tridente","leque"];
+  let sequence=0;
   for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central'],['sp764','sp604'],['sp717','sp602'],['sp760','sp622'],['sp749','sp559'],['sp775','eclipse2'],['sp778','vetor2'],['sp727','orbita2'],['delta','delta3'],['arco','arco3'],['flecha','prisma3'],['flechaRaio','duplo'],['flechaFalcao','duplo'],['flechaJato','duplo'],['flechaEco','duplo'],['arcoLua','duplo'],['arcoOnda','duplo'],['arcoConcha','duplo'],['arcoSatelite','duplo']]){
-    const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine,...adjustments})).hull;
+    const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine,fin:finChoices[sequence++%finChoices.length],...adjustments})).hull;
     for(let i=0;i<vertices.length;i+=VERTEX_SIZE){
       const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
       if(Math.abs(z)>1.1||y>.58||y<-.32)edges.push([x,y,z]);
@@ -339,5 +341,38 @@ test('width and bend preserve the root and adjust separate coordinates on both f
     assert.equal(b[4][3],a[4][3]);
     assert.ok(c.at(-1)[3]<a.at(-1)[3]-.3);
     assert.equal(c[4][2],a[4][2]);
+  }
+});
+
+test('tail sets stay symmetric with separate seated roots and closed tips',()=>{
+  const {SHIP_OPTIONS,shipOutfit,tailProfiles,tailCount,shuttleGeometry,VERTEX_SIZE}=vm.runInContext(
+    '({SHIP_OPTIONS,shipOutfit,tailProfiles,tailCount,shuttleGeometry,VERTEX_SIZE})',ctx);
+  for(const {id:fin} of SHIP_OPTIONS.fin)for(const finSize of [-100,100])for(const finY of [-100,100]){
+    const outfit=shipOutfit({fin,finSize,finY,finX:-finY});
+    const profiles=tailProfiles(outfit);
+    assert.equal(profiles.length,tailCount(fin));
+    for(const {side,sections} of profiles){
+      const top=sections.at(-1);
+      assert.equal(top[1],top[2]);
+      assert.equal(top[3],0);
+      assert.ok(top[0]>.35&&top[0]<.94);
+      for(let j=1;j<sections.length;j++)assert.ok(sections[j][0]>sections[j-1][0]);
+      if(side===1){
+        const other=profiles.find(p=>p.side===-1);
+        sections.forEach((row,j)=>assert.ok(Math.abs(row[4]+other.sections[j][4])<1e-7));
+      }
+    }
+    const {hull,zones}=shuttleGeometry(false,outfit),v=hull.vertices;
+    assert.ok(v.every(Number.isFinite));
+    let k=hull.indices[zones.at(-1).start];
+    for(const {sections} of profiles){
+      k+=sections.length*21;
+      for(let j=0;j<20;j++){
+        const i=(k+j*4+2)*VERTEX_SIZE;
+        assert.ok(v[i]>=-.931&&v[i]<=.611&&Math.abs(v[i+2])<.45,fin);
+      }
+      k+=80;
+    }
+    assert.equal(k*VERTEX_SIZE,v.length);
   }
 });

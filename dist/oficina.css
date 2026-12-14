@@ -108,7 +108,7 @@
 #oficina .drive-tabs button{padding:5px 0;font-size:clamp(13px,1vw,18px);color:#bcc7db}
 #oficina .drive-tabs button:is(:hover,[aria-pressed=true]){color:var(--aqua);text-shadow:0 0 10px #6dcaff6b}
 #oficina .drive-tabs button[aria-pressed=true]{font-weight:750}
-#oficina-opcoes [data-part=engine] label[hidden]{display:none}
+#oficina-opcoes :is([data-part=engine],[data-part=fin]) label[hidden]{display:none}
 
 #oficina-opcoes [data-part=wings] label[hidden],#oficina .wing-tools button[hidden]{display:none}
 #oficina .wing-tools button[data-axis=wingCurve]{cursor:ns-resize}

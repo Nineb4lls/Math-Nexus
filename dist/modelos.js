@@ -129,12 +129,12 @@ SHIP_OPTIONS.paint.push(
 );
 
 // Mesh IDs refer to object groups in the supplied OBJ, normalized around their bounding boxes.
-const importedParts={"wings":[[717,727,749,760,764,775,778],"Brisa Vento Vórtice Estrela Orion Coral Dragão"],"fin":[[727,753,764],"Vento Planador Orion"]};
+const importedParts={"wings":[[717,727,749,760,764,775,778],"Brisa Vento Vórtice Estrela Orion Coral Dragão"]};
 SHIP_OPTIONS.cockpit=[{id:"bolha",name:"Bolha"},{id:"sp469",name:"Cometa"},
   {id:"sp480",name:"Atlas"},{id:"sp486",name:"Órbita"},{id:"sp496",name:"Aurora"}];
 SHIP_OPTIONS.nose=[{id:"original",name:"Clássica"},{id:"sp7",name:"Vega"},{id:"sp39",name:"Farol"},
   {id:"manta",name:"Manta"},{id:"polar",name:"Polar"}];
-SHIP_OPTIONS.fin=[{id:"reta",name:"Clássica"}];
+SHIP_OPTIONS.fin=[{"id":"reta","name":"Clássica"},{"id":"sp727","name":"Vento"},{"id":"sp753","name":"Planador"},{"id":"sp764","name":"Orion"},{"id":"vela","name":"Vela"},{"id":"lince","name":"Lince"},{"id":"gemini","name":"Gêmeas"},{"id":"auroraV","name":"Aurora"},{"id":"tesoura","name":"Tesoura"},{"id":"andorinha","name":"Andorinha"},{"id":"coroa","name":"Coroa"},{"id":"tridente","name":"Tridente"},{"id":"leque","name":"Leque"}];
 for(const [part,[ids,names]] of Object.entries(importedParts)){
   ids.forEach((mesh,i)=>SHIP_OPTIONS[part].push({id:"sp"+mesh,name:names.split(" ")[i],mesh}));
 }
@@ -179,7 +179,7 @@ function wingPose(o){
   };
 }
 function partMount(o,part,side=1){
-  if(part!=="wings"&&part!=="fin")return null;
+  if(part!=="wings")return null;
   const id=Number(o[part]?.slice(2));
   if(!id||!SHIP_PACK[id])return null;
   const data=partData(id),[dx,dy,dz]=data.dims;
@@ -189,10 +189,6 @@ function partMount(o,part,side=1){
     const span=reach*(1+.004*o.span);
     axes=[0,2,1];scale=[dir*chord*(1+.0026*o.span),-thick,-span*side];
     center=[-.19+.0026*o.wingX+offset,-.03+.0011*o.wingY,side*(.26+span/2)];
-  }else if(part==="fin"){
-    const size=1+.0036*o.finSize,h=(id===727?.55:id===764?.6:.63)*size;
-    axes=[0,1,2];scale=[(id===764?-.54:id===727?.48:.66)*size,-h,.115*size];
-    center=[-.59+.00145*o.finX,.17+h/2+.00046*o.finY,0];
   }else return null;
   return {data,axes,scale,center};
 }
@@ -206,7 +202,7 @@ function addPart(builder,o,part,p,side=1){
     const normal=unit(axes.map((a,j)=>vertex[a+3]/scale[j]));
     const group=vertex[6];
     let paint=[p.orange,p.tip,p.ivory,p.trim,p.alloy,p.graphite][group%6];
-    if(part==="wings"||part==="fin")paint=vertex[1]<-.38?p.tip:group===3?p.stripe:p.orange;
+    if(part==="wings")paint=vertex[1]<-.38?p.tip:group===3?p.stripe:p.orange;
     builder.vertices.push(...q,...normal,0,0,...paint);
   }
   for(const i of data.indices)builder.indices.push(start+i);
@@ -283,14 +279,79 @@ function shipFit(o){
     }
     return [.29+(z-.29)*(1+(o.span||0)*.004),a+offset+(a+.22)*o.span*.0025,b+offset+(b+.22)*o.span*.0025,h+(o.wingY||0)*(.00085+.0018*t),r];
   };
-  const fin=([h,a,b,r])=>{
-    const offset=(o.finX||0)*(.0009+.0022*(h-.16));
-    const k=1+.0035*o.finSize;return [.16+(h-.16)*(k+o.finY*.0018),a+offset+(a+.62)*(k-1),b+offset+(b+.62)*(k-1),r*k];
-  };
-  return {x,y,size,wing,fin};
+  return {x,y,size,wing};
 }
-function tailProfile(o,fit){
-  return [[.16,-.96,-.30,.091],[.31,-.99,-.40,.079],[.52,-1.025,-.57,.059],[.68,-1.04,-.72,.042],[.74,-1.026,-.78,.03],[.77,-.981,-.856,.012]].map(fit.fin);
+// Sections: fraction of height, trailing and leading x, half-thickness.
+// End the loft at a single point, with a rounded shoulder just below it.
+const FIN_SECTIONS={
+  classic:[[0,-.94,-.32,.103],[.23,-.98,-.41,.082],[.59,-1.02,-.61,.059],[.84,-1.04,-.74,.043],[.96,-1.01,-.82,.026],[1,-.92,-.92,0]],
+  wind:[[0,-.93,-.39,.106],[.25,-.9,-.455,.079],[.54,-.89,-.53,.06],[.86,-.885,-.59,.045],[.97,-.851,-.632,.026],[1,-.74,-.74,0]],
+  glider:[[0,-.94,-.29,.1],[.27,-1,-.43,.074],[.52,-1.075,-.62,.056],[.8,-1.17,-.86,.04],[.965,-1.21,-1.07,.018],[1,-1.16,-1.16,0]],
+  crescent:[[0,-.94,-.32,.108],[.22,-.95,-.54,.081],[.48,-.935,-.7,.06],[.69,-.95,-.744,.049],[.89,-1.085,-.819,.033],[.977,-1.198,-1.006,.016],[1,-1.18,-1.18,0]],
+  sail:[[0,-.95,-.305,.097],[.22,-.96,-.39,.084],[.48,-.941,-.472,.073],[.73,-.87,-.532,.058],[.91,-.752,-.565,.034],[1,-.593,-.593,0]],
+  lynx:[[0,-.91,-.345,.1],[.25,-1,-.45,.07],[.41,-1.156,-.562,.054],[.5,-.926,-.62,.051],[.69,-.948,-.731,.039],[.94,-1.119,-.954,.023],[1,-1.132,-1.132,0]]
+};
+// Each arrangement has its own span, sweep, cant and accent placement.
+// The paired fins use a mirrored centreline for the entire adjustment range.
+const FIN_LAYOUTS={
+  reta:[["classic",.77,0,0,0,"tip"]],
+  sp727:[["wind",.734,0,0,0,"band"]],
+  sp753:[["glider",.646,0,0,0,"edge"]],
+  sp764:[["crescent",.73,0,0,0,"tip"]],
+  vela:[["sail",.752,0,0,0,"edge"]],
+  lince:[["lynx",.77,0,0,0,"band"]],
+  gemini:[["wind",.71,.209,.074,0,"tip"]],
+  auroraV:[["glider",.638,.145,.424,0,"band"]],
+  tesoura:[["lynx",.747,.267,-.138,0,"edge"]],
+  andorinha:[["crescent",.675,.246,.24,.075,"tip"]],
+  coroa:[["sail",.751,0,0,0,"tip"],["classic",.545,.245,.149,.046,"band"]],
+  tridente:[["lynx",.578,0,0,0,"band"],["wind",.739,.235,.038,.046,"edge"]],
+  leque:[["classic",.706,0,0,0,"edge"],["glider",.577,.154,.407,.034,"tip"]]
+};
+function tailCount(id){
+  return FIN_LAYOUTS[id].reduce((sum,spec)=>sum+(spec[2]?2:1),0);
+}
+function tailProfiles(o){
+  const profiles=[],size=1+.0031*o.finSize;
+  for(const [shape,height,root,cant,bow,accent] of FIN_LAYOUTS[o.fin]){
+    for(const side of root?[-1,1]:[0]){
+      const sections=FIN_SECTIONS[shape].map(([t,back,front,radius])=>{
+        const shift=.0013*o.finX+(.00052*o.finX)*t;
+        const chord=(root?.78:1)*(1+.0021*o.finSize);
+        const along=x=>{
+          const u=-.706+(x+.706)*chord+shift;
+          return u< -1.16 ? -1.16-.205*Math.tanh((-1.16-u)/.205):u;
+        };
+        const lift=size+.0016*o.finY;
+        const rise=.155+t*((height-.155)*lift+.158*Math.max(0,1-lift));
+        const y=rise>.81?.81+.119*Math.tanh((rise-.81)/.119):rise;
+        const z=side*(root+size*(cant*t+bow*Math.sin(t*Math.PI)));
+        return [y,along(back),along(front),radius*(root?.76:1)*Math.sqrt(size),z,t];
+      });
+      profiles.push({sections,accent,side});
+    }
+  }
+  return profiles;
+}
+function buildTail(hull,skin,o,p,steps,ribs){
+  for(const {sections,accent} of tailProfiles(o)){
+    const start=hull.vertices.length,rows=roundedProfile(sections,steps);
+    hull.grid(rows.length-1,ribs,(r,c)=>{
+      const [y,back,front,width,z]=rows[r],a=TAU*c/ribs;
+      const q=[(back+front)/2+(front-back)*Math.cos(a)/2,y,z+width*Math.sin(a)];
+      if(r===rows.length-1)q.normal=[0,1,0];
+      return q;
+    },(r,c)=>{
+      const t=rows[r][5],edge=Math.cos(TAU*c/ribs);
+      if(t<.20)return p.stripe;
+      if(accent==="edge"&&edge>.61)return p.ivory;
+      if(accent==="band"&&t>=.59&&t<.78)return p.stripe;
+      if(accent==="tip"&&t>=.77)return p.tip;
+      if(t>=.9)return p.tip;
+      return p.orange;
+    },{wrap:true,flip:true});
+    fitSocket(hull,skin,"fin",start,ribs);
+  }
 }
 // Sample the same elliptical sections as the rendered hull. A small overlap
 // keeps the contact inside even the coarsest polygonal version of the skin.
@@ -617,14 +678,7 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
   mark("engine");
   buildDrive(hull,jet,skin,outfit,p,polished);
   mark("fin");
-  const finStart=hull.vertices.length;
-  const tailSkin=roundedProfile(tailProfile(outfit,fit),steps);
-  if(!addPart(hull,outfit,"fin",p))
-  hull.grid(tailSkin.length-1,ribs,(r,c)=>{
-    const [y,tail,nose,width]=tailSkin[r],a=TAU*c/ribs;
-    return [(tail+nose)/2+(nose-tail)*Math.cos(a)/2,y,width*Math.sin(a)];
-  },r=>r>3*steps?p.tip:p.orange,{wrap:true,flip:true});
-  socket("fin",finStart,ribs);
+  buildTail(hull,skin,outfit,p,steps,ribs);
   return {hull:hull.finish(),exhaust:jet.finish(),zones};
 }
 
