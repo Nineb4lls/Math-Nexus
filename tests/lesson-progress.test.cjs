@@ -33,6 +33,46 @@ function setup(storage=new Map(),options={}){
 }
 function finishLesson(app,right){app.open();for(let i=0;i<15;i++){app.submit(i<right?1:0);app.next();}}
 
+function readingControls(app){
+  const {nodes,ctx}=app;
+  nodes.quiz.style.setProperty=(name,value)=>{nodes.quiz.style[name]=value;};
+  nodes.quiz.classList.toggle=(name,active)=>active?nodes.quiz.classes.add(name):nodes.quiz.classes.delete(name);
+  vm.runInContext(fs.readFileSync(path.join(root,'leitura.js'),'utf8'),ctx);
+  return {smaller:nodes['text-smaller'],larger:nodes['text-larger'],scale:()=>nodes.quiz.style['--reading-scale']};
+}
+test('reading size is bounded and announced, with no voice reader or global zoom',()=>{
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert.doesNotMatch(html,/id="(?:read-question|voice-status|question-audio)"/);
+  const app=setup(),{smaller,larger,scale}=readingControls(app);
+  assert.equal(scale(),'1');
+  for(let i=0;i<8;i++)larger.emit('click');
+  assert.equal(scale(),'1.5');assert.equal(larger.disabled,true);
+  assert.match(app.nodes['text-size-status'].textContent,/150%/);
+  assert.ok(app.nodes.quiz.classList.contains('large-text'));
+  for(let i=0;i<8;i++)smaller.emit('click');
+  assert.equal(scale(),'0.9');assert.equal(smaller.disabled,true);
+  assert.equal(larger.disabled,false);assert.ok(!app.nodes.quiz.classList.contains('large-text'));
+  larger.emit('click');assert.equal(scale(),'1');assert.equal(smaller.disabled,false);
+  assert.equal(app.storage.size,0);
+});
+test('resizing preserves the selected option, feedback and current size between questions',()=>{
+  const app=setup(),{larger,scale}=readingControls(app);
+  app.open();
+  const selected=app.nodes.answers.children[1];
+  selected.emit('click');
+  larger.emit('click');
+  assert.equal(app.state().quiz.selected.button,selected);
+  assert.equal(app.nodes['confirm-answer'].disabled,false);
+  app.nodes['confirm-answer'].emit('click');
+  const message=app.nodes.feedback.textContent;
+  larger.emit('click');
+  assert.equal(app.nodes.feedback.textContent,message);
+  assert.equal(app.state().solved[0],1);
+  app.next();assert.equal(scale(),'1.2');
+  assert.equal(app.state().quiz.step,1);
+  assert.equal(readingControls(setup()).scale(),'1');
+});
+
 test('approval uses exact 70% and requires every question',()=>{
   const {ctx}=setup();
   for(const [count,right,passed] of [[10,6,false],[10,7,true],[15,10,false],[15,11,true],[3,2,false],[3,3,true]])assert.equal(ctx.lessonResult(world('x',count),answers(count,right)).passed,passed);

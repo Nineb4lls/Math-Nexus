@@ -50,6 +50,8 @@ class ActivityPresentation{
       figure.setAttribute("aria-label",art.alt??art.groups.map(g=>g.label+", "+g.detail).join(". ")+".");
       drawActivityIllustration(document.getElementById("activity-diagram"),art);
     }
+    // Short landscape screens scroll the full dialog instead of a narrow strip.
+    document.getElementById("quiz").scrollTop=0;
     document.querySelector(".activity-scroll").scrollTop=0;
     return art;
   }
