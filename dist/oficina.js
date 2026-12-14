@@ -157,7 +157,7 @@ class ShipWorkshop {
         label.title=item.name;
         if(part==="paint")option.style.setProperty("--tone",item.color);
         else{
-          if(item.mesh||part==='cockpit')option.append(this.miniature(item,part));
+          if(item.mesh||part==='cockpit'||part==='nose')option.append(this.miniature(item,part));
           option.append(document.createTextNode(item.name));
         }
         input.onchange=()=>{
@@ -350,13 +350,17 @@ class ShipWorkshop {
   miniature(item,part){
     const canvas=document.createElement("canvas");canvas.width=136;canvas.height=80;
     const ctx=canvas.getContext("2d");
-    if(part==="cockpit"){
-      const model=shuttleGeometry(false,shipOutfit({cockpit:item.id,paint:"azul"}));
+    if(part==="cockpit"||part==="nose"){
+      const model=shuttleGeometry(false,shipOutfit({[part]:item.id,paint:"azul"}));
       const j=model.zones.findIndex(z=>z.part===part),v=model.hull.vertices,f=model.hull.indices;
       const tris=[];
       for(let i=model.zones[j].start;i<model.zones[j+1].start;i+=3){
         const pts=[f[i],f[i+1],f[i+2]].map(k=>{
           const n=k*VERTEX_SIZE;
+          if(part==="nose"){
+            const x=v[n]-.77;
+            return [41+x*161-v[n+2]*106,34-v[n+1]*163+x*8+v[n+2]*39,v[n+2]+x*.66+v[n+1]*.25];
+          }
           return [65+v[n]*91-v[n+2]*29,88-v[n+1]*91+v[n+2]*25,v[n+2]+v[n]*.32+v[n+1]*.25];
         });
         const n=f[i]*VERTEX_SIZE;
@@ -371,7 +375,7 @@ class ShipWorkshop {
       return canvas;
     }
     const {vertices,indices}=partData(item.mesh);
-    const project=([a,b,c])=>part==="engine"?[a+.28*b,c+.28*b,b-.23*a]:part==="nose"?[-b+.23*a,c+.32*a,-a]:[(part==="wings"?wingCuts[item.mesh][3]:item.mesh===764?-1:1)*a+.17*b,b+.35*c,-c];
+    const project=([a,b,c])=>part==="engine"?[a+.28*b,c+.28*b,b-.23*a]:[(part==="wings"?wingCuts[item.mesh][3]:item.mesh===764?-1:1)*a+.17*b,b+.35*c,-c];
     const points=vertices.map(project),faces=[];
     for(let i=0;i<indices.length;i+=3){
       const ids=indices.slice(i,i+3),pts=ids.map(j=>points[j]);
@@ -420,7 +424,7 @@ class ShipWorkshop {
       const {x,length,lean,rise}=canopyFit(o);
       point=[x+length*lean*.65,.405+rise*.55,0];
     }
-    else if(part==="nose")point=[.99+o.noseSize*.001,-.03,0];
+    else if(part==="nose")point=[.77+noseLength(o)*.82,-.03,0];
     else if(part==="engine")point=[-1.21+fit.x,fit.y,0];
     else{
       const [y,a,b]=tailProfile(o,fit)[4];
@@ -634,6 +638,14 @@ class ShipWorkshop {
     const wide=.93;
     camera.focal=Math.min(w*(compact?1.12:.86),h*1.34)*wide;
     const dx=clean?0:compact?0:Math.min(w*.16,244),dy=clean?0:compact?h*.165:0;
+    // Leave room for the nose and its handle even at full extension.
+    const end=.77+noseLength(this.draft);
+    const [nx,,nz]=eye(BAY_SHIP.position.map((value,k)=>value+BAY_SHIP.size*[end,-.03,0][k]));
+    const margin=Math.min(66,w*.07);
+    if(nx>.001&&nz<0){
+      const available=(-nz*(w/2-margin)-dx*5.35)/nx;
+      camera.focal=Math.min(camera.focal,Math.max(available,camera.focal*.66));
+    }
     camera.eye=p=>{
       const v=eye(p);v[0]+=dx*5.35/camera.focal;v[1]+=dy*5.35/camera.focal;return v;
     };

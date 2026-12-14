@@ -112,7 +112,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           paint:["solar","azul","menta","violeta","coral","grafite","eclipse","ouro","gelo","magma","jade","rosa","cosmos","abissal","cobre","limonada","rubi","perola"],
           wings:["delta","flecha","arco","sp717","sp727","sp749","sp760","sp764","sp775","sp778"],
           engine:["duplo","central","triplo","sp559","sp602","sp604","sp622"],
-          nose:["original","sp7","sp39"],
+          nose:["original","sp7","sp39","manta","polar"],
           cockpit:["bolha","sp469","sp480","sp486","sp496"],
           fin:["reta","sp727","sp753","sp764"]
         };

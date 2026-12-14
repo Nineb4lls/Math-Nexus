@@ -252,7 +252,7 @@ test('contact rims stay inside the actual hull across the wardrobe and travel li
         return Math.hypot((v[k+1]-at(1))/at(3),v[k+2]/at(2))<.96;
       }
       for(const [j,{part,start}] of zones.entries()){
-        if(!part||(part==='nose'&&choices.nose==='original'))continue;
+        if(!part||part==='nose')continue; // Nose shares the end ring, tested separately below.
         const end=zones[j+1]?.start??hull.indices.length;
         const roots=new Set(hull.indices.slice(start,end).filter(inside));
         assert.ok(roots.size>=3,part+' '+choices[part]+' needs an embedded rim');
@@ -281,6 +281,30 @@ test('every canopy rim crosses the skin around its entire perimeter at both deta
         const radius=Math.hypot((v[i+1]-at(1))/at(3),v[i+2]/at(2));
         assert.ok(row===0?radius<.98:radius>1,id+' rim at '+c);
       }
+    }
+  }
+});
+
+test('all nose profiles share the hull seam and close on axis at every size',()=>{
+  const {SHIP_OPTIONS,shuttleGeometry,VERTEX_SIZE}=vm.runInContext('({SHIP_OPTIONS,shuttleGeometry,VERTEX_SIZE})',ctx);
+  for(const detailed of [false,true])for(const {id:nose} of SHIP_OPTIONS.nose){
+    const arc=detailed?56:32;
+    let last=0;
+    for(const noseSize of [-100,0,100]){
+      const {hull,zones}=shuttleGeometry(detailed,{nose,noseSize});
+      const v=hull.vertices,f=hull.indices;
+      const first=f[zones[0].start],end=f[zones[1].start];
+      for(let c=0;c<=arc;c++){
+        const a=(first+c)*VERTEX_SIZE,b=a-(arc+1)*VERTEX_SIZE;
+        assert.deepEqual(v.slice(a,a+6),v.slice(b,b+6),nose);
+        const tip=(end-arc-1+c)*VERTEX_SIZE;
+        assert.equal(v[tip],v[(end-1)*VERTEX_SIZE]);
+        assert.equal(v[tip+1],v[(end-1)*VERTEX_SIZE+1]);
+        assert.ok(Math.abs(v[tip+2])<1e-7);
+      }
+      const length=v[(end-1)*VERTEX_SIZE]-v[first*VERTEX_SIZE];
+      assert.ok(length>last,nose);
+      last=length;
     }
   }
 });
