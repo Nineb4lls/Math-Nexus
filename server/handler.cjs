@@ -112,6 +112,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         requireValue(['solar','azul','menta','violeta','coral','grafite'].includes(paint)&&
           ['delta','flecha','arco'].includes(wings)&&['duplo','central','triplo'].includes(engine),400,'Personalização inválida.');
         const outfit={paint,wings,engine};
+        for(const key of ["wingX","wingY","span","motorX","motorY","powerSize","finX","finY"]){
+          if(body[key]===undefined)continue;
+          requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100,400,'Ajuste da nave inválido.');
+          outfit[key]=body[key];
+        }
         await services.transaction(path,current=>({...current,outfit}));
         send(200,{outfit});return;
       }

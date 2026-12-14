@@ -683,3 +683,17 @@ for(const [planetId,split,first,second] of [['multiplicacao',9,178000,152000],['
     assert.equal(a.result.correct,13);assert.ok(p.completed);
   });
 }
+
+test('workshop stores validated part adjustments per account',async()=>{
+  const s=setup(),login=await s.login('alice');
+  const headers={cookie:login.cookie,'x-math-csrf':login.csrf};
+  const outfit={paint:'azul',wings:'arco',engine:'triplo',wingX:32,wingY:-40,span:100,
+    motorX:0,motorY:18,powerSize:-25,finX:-100,finY:77};
+  assert.equal((await s.request('/outfit',outfit,headers)).statusCode,200);
+  for(const value of [-101,101,4.5,'10',null]){
+    assert.equal((await s.request('/outfit',{...outfit,finY:value},headers)).statusCode,400);
+  }
+  const again=await s.login('alice'),other=await s.login('bob');
+  assert.deepEqual((await s.request('/journey',undefined,{cookie:again.cookie})).body.outfit,outfit);
+  assert.equal((await s.request('/journey',undefined,{cookie:other.cookie})).body.outfit,null);
+});

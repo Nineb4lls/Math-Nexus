@@ -105,11 +105,13 @@ const SHIP_OPTIONS={
   wings:[{id:"delta",name:"Delta"},{id:"flecha",name:"Flecha"},{id:"arco",name:"Arco"}],
   engine:[{id:"duplo",name:"Duplo"},{id:"central",name:"Central"},{id:"triplo",name:"Triplo"}]
 };
+const SHIP_AXES=["wingX","wingY","span","motorX","motorY","powerSize","finX","finY"];
 function shipOutfit(input){
   const outfit={};
   for(const [part,options] of Object.entries(SHIP_OPTIONS)){
     outfit[part]=(options.find(item=>item.id===input?.[part])||options[0]).id;
   }
+  for(const key of SHIP_AXES)outfit[key]=Number.isInteger(input?.[key])?Math.max(-100,Math.min(100,input[key])):0;
   return outfit;
 }
 const WING_PROFILES={
@@ -137,6 +139,21 @@ function roundedProfile(stations,steps){
   }
   result.push(stations[stations.length-1]);return result;
 }
+// Shared local coordinates for the mesh and its on-screen grips.
+function shipFit(o){
+  const x=(o.motorX||0)*.00125,y=-.036+(o.motorY||0)*.00145;
+  const size=1+(o.powerSize||0)*.0017;
+  const wing=([z,a,b,h,r])=>{
+    const t=Math.min(1,(z-.29)/.55);
+    const offset=(o.wingX||0)*.0032;
+    return [.29+(z-.29)*(1+(o.span||0)*.0029),a+offset,b+offset,h+(o.wingY||0)*(.00085+.0018*t),r];
+  };
+  const fin=([h,a,b,r])=>{
+    const offset=(o.finX||0)*(.0009+.0022*(h-.16));
+    return [.16+(h-.16)*(1+(o.finY||0)*.0042),a+offset,b+offset,r];
+  };
+  return {x,y,size,wing,fin};
+}
 function shuttleGeometry(polished=true,outfit=shipOutfit()){
   const paint=SHIP_OPTIONS.paint.find(item=>item.id===outfit.paint);
   const hull=new MeshBuilder(),jet=new MeshBuilder(),p={...SHUTTLE_PAINT,...paint.finish};
@@ -162,7 +179,7 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
   dome(.61,.373,.315,.115,p.trim);
   dome(.568,.347,.343,.11,p.graphite);
   dome(.542,.321,.357,.275,p.glass);
-  const stations=WING_PROFILES[outfit.wings];
+  const fit=shipFit(outfit),stations=WING_PROFILES[outfit.wings].map(fit.wing);
   const wingSkin=roundedProfile(stations,steps).slice();
   const [tipSpan,tail,nose,tipY,tipThickness]=stations[stations.length-1];
   const tipX=(tail+nose)/2,capRows=polished?4:2;
@@ -196,23 +213,24 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
     },r=>wingPaint[r],{wrap:true,flip:side<0});
   }
   const pods=outfit.engine==="central"?[[0,1.55]]:outfit.engine==="triplo"?[[-.43,.79],[0,1.12],[.43,.79]]:[[-.288,1],[.288,1]];
-  for(const [z,scale] of pods){
-    const nozzle=(stations,material)=>loft(stations.map(([x,r])=>[x,0,r*scale,r*scale]),material,z,-.036);
+  for(const [offset,factor] of pods){
+    const scale=factor*fit.size,z=offset*fit.size;
+    const nozzle=(stations,material)=>loft(stations.map(([x,r])=>[x+fit.x,0,r*scale,r*scale]),material,z,fit.y);
     nozzle([[-1.215,.19],[-1.174,.206],[-1.05,.225],[-.91,.231],[-.79,.208],[-.74,.174]],p.graphite);
     nozzle([[-1.052,.225],[-1.046,.230],[-1.020,.231],[-1.014,.227]],p.alloy);
     nozzle([[-1.237,.182],[-1.225,.202],[-1.183,.208],[-1.163,.202]],p.alloy);
     if(outfit.engine==="central")nozzle([[-.96,.229],[-.95,.239],[-.91,.239],[-.90,.23]],p.orange);
     const bands=[[-1.238,.184],[-1.246,.162],[-1.228,.145],[-1.198,.128],[-1.185,.082],[-1.183,.002]];
     hull.grid(bands.length-1,arc,(r,c)=>{
-      const [x,rad]=bands[r],a=TAU*c/arc,q=[x,-.036+rad*scale*Math.cos(a),z+rad*scale*Math.sin(a)];q.normal=[-1,0,0];return q;
+      const [x,rad]=bands[r],a=TAU*c/arc,q=[x+fit.x,fit.y+rad*scale*Math.cos(a),z+rad*scale*Math.sin(a)];q.normal=[-1,0,0];return q;
     },r=>r<2?p.alloy:r===2?p.graphite:r<5?p.glow:p.core,{wrap:true,flip:true});
     jet.grid(10,22,(r,c)=>{
-      const u=r/10,a=TAU*c/22,rad=scale*(.123*Math.pow(1-u,.65)+.0003),q=[-1.231-u*1.5,-.036+rad*Math.cos(a),z+rad*Math.sin(a)];
+      const u=r/10,a=TAU*c/22,rad=scale*(.123*Math.pow(1-u,.65)+.0003),q=[-1.231+fit.x-u*1.5,fit.y+rad*Math.cos(a),z+rad*Math.sin(a)];
       q.normal=[0,Math.cos(a),Math.sin(a)];q.uv=[u,c/22];return q;
     },p.glow,{wrap:true,flip:true});
   }
   const fin=[[.16,-.96,-.30,.091],[.31,-.99,-.40,.079],[.52,-1.025,-.57,.059],[.68,-1.04,-.72,.042],[.74,-1.026,-.78,.03],[.77,-.981,-.856,.012]];
-  const tailSkin=roundedProfile(fin,steps);
+  const tailSkin=roundedProfile(fin.map(fit.fin),steps);
   hull.grid(tailSkin.length-1,ribs,(r,c)=>{
     const [y,tail,nose,width]=tailSkin[r],a=TAU*c/ribs;
     return [(tail+nose)/2+(nose-tail)*Math.cos(a)/2,y,width*Math.sin(a)];

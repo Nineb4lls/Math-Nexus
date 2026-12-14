@@ -131,11 +131,7 @@ class ShipWorkshop {
   }
   makeControls(){
     const boxes={paint:byId("tintas"),wings:byId("asas"),engine:byId("motores")};
-    const panel=byId("oficina-opcoes"),categories=panel.querySelectorAll("button[data-category]");
-    for(const button of categories)button.addEventListener("click",()=>{
-      panel.dataset.category=button.dataset.category;
-      for(const item of categories)item.setAttribute("aria-pressed",String(item===button));
-    });
+    this.setupTuning();
     for(const [part,items] of Object.entries(SHIP_OPTIONS)){
       for(const item of items){
         const label=document.createElement("label"),input=document.createElement("input"),card=document.createElement("span");
@@ -151,13 +147,142 @@ class ShipWorkshop {
         label.append(input,card);boxes[part].append(label);
         input.addEventListener("change",()=>{
           if(this.phase!=="edit"||this.saving||!input.checked)return;
-          this.draft[part]=item.id;this.syncControls();
+          this.remember();this.draft[part]=item.id;this.syncControls();
           this.renderer.setShuttle(this.draft);this.preview();
         });
       }
     }
   }
+  setupTuning(){
+    const panel=byId("oficina-opcoes"),menu=panel.querySelector(".oficina-categorias");
+    this.panel=panel;
+    this.axes={
+      wings:[["wingX","Posição"],["wingY","Inclinação"],["span","Envergadura"]],
+      engine:[["motorX","Posição"],["motorY","Altura"],["powerSize","Tamanho"]],
+      fin:[["finX","Inclinação"],["finY","Altura"]]
+    };
+    const shapes={
+      paint:"M5 10h14v19H5z M8 6h8v4H8z M10 2h5v4h-5z M20 5l9-3m-9 4h10m-10 1 9 3 M5 15h14",
+      wings:"M15 6 2 22l11-3 3-10 3 10 11 3L17 6z M16 10v17",
+      engine:"M3 12h9l3-5h9l5 9-5 9h-9l-3-5H3z M19 12h4l2 4-2 4h-4l-2-4z M2 16h8",
+      fin:"M2 25h28L18 21 10 5H4l3 16z M7 21h11"
+    };
+    const icon=path=>'<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+    menu.insertAdjacentHTML("beforeend",'<button type="button" data-category="fin" aria-pressed="false">Cauda</button>');
+    this.tabs=[...menu.querySelectorAll("button")];
+    for(const b of this.tabs){
+      b.insertAdjacentHTML("afterbegin",icon(shapes[b.dataset.category]));
+      b.addEventListener("click",()=>this.choose(b.dataset.category));
+    }
+    panel.insertAdjacentHTML("beforeend",'<div id="tuning"></div><button id="restore-fit" type="button">↺ Redefinir peça</button>');
+    const actions=document.createElement("div");
+    actions.className="bay-actions";
+    actions.innerHTML='<button type="button" id="leave-bay">← Sair sem salvar</button><button type="button" id="undo-bay">↶ Desfazer</button><button type="button" id="bay-view">Ver nave</button>';
+    actions.append(byId("oficina-salvar"));
+    this.dialog.querySelector(".oficina-painel").append(actions);
+    this.bench.insertAdjacentHTML("beforeend",'<div class="bay-tip">Arraste a nave para girar a câmera</div>');
+    byId("leave-bay").onclick=()=>this.depart(false);
+    byId("bay-view").onclick=()=>{
+      const clean=this.dialog.classList.toggle("bay-clean");
+      byId("bay-view").textContent=clean?"Editar nave":"Ver nave";
+      this.preview();
+    };
+    byId("undo-bay").onclick=()=>{
+      if(!this.history.length||this.saving)return;
+      this.draft=this.history.pop();this.refreshFit();
+    };
+    byId("restore-fit").onclick=()=>{
+      if(this.saving)return;
+      this.remember();
+      const part=panel.dataset.category;
+      if(part!=="fin")this.draft[part]=this.equipped[part];
+      for(const [key] of this.axes[part]||[])this.draft[key]=0;
+      this.refreshFit();
+    };
+    this.pins=[];
+    for(const [part,side,name] of [["wings",1,"Asa direita"],["wings",-1,"Asa esquerda"],["engine",1,"Motores"],["fin",1,"Cauda"]]){
+      const pin=document.createElement("button");
+      pin.className="bay-pin";pin.type="button";pin.title=name;
+      pin.setAttribute("aria-label","Ajustar "+name.toLowerCase());
+      this.bench.append(pin);this.pins.push({pin,part,side});
+      pin.onclick=()=>this.choose(part);
+      let drag;
+      pin.onpointerdown=e=>{
+        if(!e.isPrimary||e.button!==0||this.saving)return;
+        this.stopCamera();this.choose(part);
+        pin.setPointerCapture(e.pointerId);
+        drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:{...this.draft},moved:false};
+      };
+      pin.onpointermove=e=>{
+        if(!drag||drag.id!==e.pointerId||this.saving)return;
+        const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+        if(!drag.moved&&Math.hypot(dx,dy)<3)return;
+        if(!drag.moved){this.remember();drag.moved=true}
+        const [[a],[b]]=this.axes[part],base=drag.base;
+        const project=(x,y)=>this.projectGrip(part,side,{...base,[a]:x,[b]:y});
+        const o=project(base[a],base[b]),u=project(base[a]+1,base[b]),v=project(base[a],base[b]+1);
+        const ax=u.x-o.x,ay=u.y-o.y,bx=v.x-o.x,by=v.y-o.y;
+        const det=ax*by-ay*bx;
+        const horizontal=Math.abs(det)>.003?(dx*by-dy*bx)/det:dx*1.4;
+        const vertical=Math.abs(det)>.003?(dy*ax-dx*ay)/det:-dy*1.4;
+        this.draft[a]=limit(Math.round(base[a]+horizontal),-100,100);
+        this.draft[b]=limit(Math.round(base[b]+vertical),-100,100);
+        this.queueFit();
+      };
+      pin.onlostpointercapture=()=>{drag=null};
+    }
+  }
+  choose(part){
+    this.panel.dataset.category=part;
+    for(const b of this.tabs)b.setAttribute("aria-pressed",String(b.dataset.category===part));
+    const box=byId("tuning");box.replaceChildren();
+    for(const [key,name] of this.axes[part]||[]){
+      const label=document.createElement("label"),input=document.createElement("input");
+      input.type="range";input.min=-100;input.max=100;input.dataset.axis=key;
+      input.setAttribute("aria-label",name);
+      let before;
+      input.oninput=()=>{
+        if(this.saving)return;
+        if(!before){this.remember();before=true}
+        this.draft[key]=Number(input.value);this.queueFit();
+      };
+      input.onchange=()=>{before=false};
+      label.append(name,document.createElement("output"),input);box.append(label);
+    }
+    this.bench.querySelector(".bay-tip").textContent=part==="paint"?"Arraste o cenário para girar a câmera":"Arraste os pontos para mover as peças";
+    this.syncControls();
+    for(const {pin,part:key} of this.pins)pin.classList.toggle("selected",part===key);
+  }
+  remember(){
+    if(this.history.length>=40)this.history.shift();
+    this.history.push({...this.draft});
+  }
+  queueFit(){
+    if(!this.fitFrame)this.fitFrame=requestAnimationFrame(()=>{this.fitFrame=0;if(this.phase==="edit")this.refreshFit()});
+  }
+  refreshFit(){
+    this.syncControls();this.renderer.setShuttle(this.draft);this.preview();
+  }
+  projectGrip(part,side,o){
+    const fit=shipFit(o);
+    let point;
+    if(part==="wings"){
+      const [z,a,b,y]=fit.wing(WING_PROFILES[o.wings][4]);
+      point=[(a+b)/2,y,side*z];
+    }else if(part==="engine")point=[-1.21+fit.x,fit.y,0];
+    else{
+      const [y,a,b]=fit.fin([.74,-1.026,-.78,.03]);
+      point=[(a+b)/2,y,0];
+    }
+    const [x,y,z]=this.camera.eye(point.map((n,i)=>BAY_SHIP.position[i]+n*BAY_SHIP.size));
+    return {x:this.bench.clientWidth/2-x*this.camera.focal/z,y:this.bench.clientHeight/2+y*this.camera.focal/z};
+  }
   syncControls(){
+    byId("undo-bay").disabled=!this.history.length;
+    for(const input of this.panel.querySelectorAll("[data-axis]")){
+      input.value=this.draft[input.dataset.axis];
+      input.previousElementSibling.value=input.value;
+    }
     for(const input of this.dialog.querySelectorAll('input[type="radio"]')){
       input.checked=this.draft[input.name.slice(8)]===input.value;
     }
@@ -242,7 +367,11 @@ class ShipWorkshop {
     scene.workshopGate=mix(move.from,move.to,ease(doorTime/move.seconds));
     this.sound.setDoorMotion(move,doorTime);
     const [x,y,z]=ship.center;
-    scene.workshopShip={...ship,size:SHIP_SCALE,light:scene.lightAt({x:cam.x+x,y:cam.y-y,z:cam.z-z})};
+    // Ease into the tunnel's scale before the widest parts reach its guides.
+    const extent=Math.max(0,...SHIP_AXES.map(key=>Math.abs(this.equipped?.[key]||0)));
+    const approach=this.phase==="in"?(progress-align)/(1-align):1-progress;
+    const fit=1-.36*extent/100*smootherstep((approach-.12)/.42);
+    scene.workshopShip={...ship,size:SHIP_SCALE*fit,light:scene.lightAt({x:cam.x+x,y:cam.y-y,z:cam.z-z})};
     scene.render();
   }
   finishTransit(skipped=false){
@@ -252,7 +381,8 @@ class ShipWorkshop {
     if(this.phase==="in"){
       this.setPhase("edit");this.dialog.setAttribute("aria-labelledby","oficina-titulo");
       this.alignFrom=null;this.scene.workshopTurn=null;this.scene.workshopGate=0;this.scene.render();
-      this.resetAngle();this.syncControls();this.sound.setView("quiz");
+      this.history=[];this.dialog.classList.remove("bay-clean");byId("bay-view").textContent="Ver nave";
+      this.resetAngle();this.choose("paint");this.sound.setView("quiz");
       this.preview();byId("oficina-titulo").focus({preventScroll:true});
     }else{
       this.dialog.close();this.setPhase(null);
@@ -267,17 +397,18 @@ class ShipWorkshop {
     const connection=globalThis.MathNexusConnection;
     if(save&&connection){
       const button=byId("oficina-salvar");
-      this.saving=true;button.disabled=true;button.textContent="Salvando…";
+      this.saving=true;this.panel.inert=true;button.disabled=true;button.textContent="Salvando…";
       try{
         const result=await connection.request('/outfit',{...this.draft});
         connection.journey.outfit=result.outfit;
       }catch(error){
         byId("oficina-erro").textContent=error.message;this.syncControls();return;
       }finally{
-        this.saving=false;button.disabled=false;button.textContent="Salvar e decolar";
+        this.saving=false;this.panel.inert=false;button.disabled=false;button.textContent="Salvar e decolar";
       }
     }
     byId("oficina-erro").textContent="";
+    cancelAnimationFrame(this.fitFrame);this.fitFrame=0;
     this.stopCamera();
     this.saved=save;
     if(save){
@@ -288,7 +419,7 @@ class ShipWorkshop {
     this.renderer.setShuttle(this.equipped);
     this.setPhase("out");this.startTransit();
   }
-  resetAngle(){this.yaw=-.46;this.pitch=.34;}
+  resetAngle(){this.yaw=-.61;this.pitch=this.bench.clientWidth<this.bench.clientHeight?.58:.42;}
   enableRotation(){
     const zone=byId("oficina-giro");
     let grip=null,frame=0,move=null;
@@ -342,6 +473,22 @@ class ShipWorkshop {
       renderer.resize(w,h,density);this.density=density;
     }
     const camera=workshopCamera(this.yaw,this.pitch,w,h),still=!this.turning;
+    const compact=matchMedia("(max-width:740px) and (orientation:portrait)").matches;
+    const clean=this.dialog.classList.contains("bay-clean");
+    const eye=camera.eye;
+    const wide=this.draft.wings==="flecha"?.93:1;
+    camera.focal=Math.min(w*(compact?1.12:.86),h*1.34)*wide;
+    const dx=clean?0:compact?0:Math.min(w*.16,244),dy=clean?0:compact?h*.165:0;
+    camera.eye=p=>{
+      const v=eye(p);v[0]+=dx*5.35/camera.focal;v[1]+=dy*5.35/camera.focal;return v;
+    };
+    this.camera=camera;
+    for(const {pin,part,side} of this.pins){
+      const {x,y}=this.projectGrip(part,side,this.draft);
+      // Both wings share their mount. Keep the near grip accessible on narrow screens.
+      pin.hidden=compact&&part==="wings"&&side*Math.cos(this.yaw)<0&&!pin.matches(":active");
+      pin.style.transform="translate("+x+"px,"+y+"px) translate(-50%,-50%)";
+    }
     renderer.begin(w,h,camera.focal,-1);
     renderer.workshop(this.interior,camera);
     renderer.shuttle(camera.eye(BAY_SHIP.position),BAY_SHIP.size,camera.orientation,0,camera.light,still);

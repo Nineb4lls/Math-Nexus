@@ -127,10 +127,11 @@ test('a última escolha do estudante prevalece quando a conexão demora',async()
     setAttribute(k,v){this[k]=v;},addEventListener(k,cb){this[k]=cb;}});
   const ctx=vm.createContext({document:{createElement:elem}});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/ranking.js'),'utf8'),ctx);
-  const buttons=['class','grade','school'].map(scope=>({...elem(),dataset:{scope}}));
+  const buttons=['class','grade','school','progress'].map(scope=>({...elem(),dataset:{scope}}));
   const status=elem(),retry=elem(),table=elem(),body=elem(),pending={};
   table.querySelector=()=>body;
-  const section={open:true,querySelectorAll:()=>buttons,querySelector:s=>({'.board-info':status,'.board-retry':retry,table})[s],
+  const journey=elem(),title=elem(),scroll=elem();
+  const section={open:true,querySelectorAll:()=>buttons,querySelector:s=>({'h2':title,'[data-journey]':journey,'.stats-scroll':scroll,'.board-info':status,'.board-retry':retry,table})[s],
     closest:()=>section,getBoundingClientRect:()=>({bottom:300})};
   const client={request:path=>new Promise((resolve,reject)=>{pending[path.split('=')[1]]={resolve,reject};})};
   ctx.mountGeneralBoard(client,section,new Intl.NumberFormat('pt-BR'));
@@ -139,7 +140,8 @@ test('a última escolha do estudante prevalece quando a conexão demora',async()
   await gradeClick;
   pending.school.resolve({scope:'school',count:0,rows:[]});await schoolClick;
   assert.match(status.textContent,/3º ano/);assert.equal(body.children.length,1);
-  assert.deepEqual(buttons.map(b=>b['aria-pressed']),['false','true','false']);
+  assert.deepEqual(buttons.map(b=>b['aria-pressed']),['false','true','false','false']);
+  await buttons[3].click();assert.equal(journey.hidden,false);assert.equal(table.hidden,true);assert.equal(pending.progress,undefined);
   const classClick=buttons[0].click();pending.class.reject(Error());await classClick;
   assert.equal(table.hidden,true);assert.equal(retry.hidden,false);
   const retryClick=retry.click();pending.class.resolve({scope:'class',label:'3º ano C',count:0,rows:[]});await retryClick;

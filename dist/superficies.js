@@ -342,7 +342,7 @@ class OrbitRenderer {
       orientation:IDENTITY3,light:[0,0,1],ringAxis:[0,1,0],thrust:0});
   }
   workshop(mesh,camera){
-    const shadowKey=this.outfit.wings+"/"+this.outfit.engine;
+    const shadowKey=[this.outfit.wings,this.outfit.engine,...SHIP_AXES.map(key=>this.outfit[key])].join("/");
     if(this.shadowKey!==shadowKey){this.floorShadow=workshopShadow(this.distantShip.hull);this.shadowKey=shadowKey;}
     this.solid.push({kind:MATERIAL.bay,mesh,center:camera.eye([0,0,0]),size:1,orientation:camera.orientation,
       i:0,alpha:1,tint:[0,0,0],ringAxis:[0,1,0],thrust:0,light:camera.light,shadow:this.floorShadow});

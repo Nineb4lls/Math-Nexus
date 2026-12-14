@@ -19,9 +19,9 @@ function setup(w,h,clock=0){
   scene.syncView();
   return scene;
 }
-function transit(scene,phase){
+function transit(scene,phase,equipped){
   const shop=Object.assign(Object.create(ShipWorkshop.prototype),{
-    scene,phase,dialog:{setAttribute(){}},sound:{setView(){},setProgress(){},setDoorMotion(){}}
+    scene,phase,equipped,dialog:{setAttribute(){}},sound:{setView(){},setProgress(){},setDoorMotion(){}}
   });
   shop.startTransit();
   return p=>{
@@ -142,13 +142,17 @@ test('the software renderer shades the hull under the lintel but leaves the nozz
   assert.equal(brightness(.29,2),brightness(-.1,2));
 });
 
-test('wing tips, engine pods and fin clear the lamps and guides during trim',()=>{
+for(const adjustments of [
+  {},
+  {wingX:-100,wingY:100,span:100,motorX:-100,motorY:-100,powerSize:100,finY:100,finX:-100},
+  {wingX:100,wingY:-100,span:100,motorX:100,motorY:100,powerSize:100,finY:100,finX:100}
+])test('hangar clearance with wing offset '+(adjustments.wingX||0),()=>{
   const scene=setup(1440,800),pose=scene.stationPose();
   const {shuttleGeometry,shipOutfit,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,shipOutfit,VERTEX_SIZE})',ctx);
   const edges=[];
   // Each part uses its own profile. Include all three wings and all engines.
   for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central']]){
-    const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine})).hull;
+    const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine,...adjustments})).hull;
     for(let i=0;i<vertices.length;i+=VERTEX_SIZE){
       const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
       if(Math.abs(z)>1.1||y>.58||y<-.32)edges.push([x,y,z]);
@@ -156,7 +160,7 @@ test('wing tips, engine pods and fin clear the lamps and guides during trim',()=
   }
   const axes=[0,3,6].map(j=>pose.rotation.slice(j,j+3));
   for(const phase of ['in','out']){
-    const at=transit(scene,phase);
+    const at=transit(scene,phase,adjustments);
     for(let i=0;i<=90;i++){
       const ship=at(phase==='in' ? .60+i/225 : .40-i/225);
       const offsets=ship.center.map((v,j)=>(v-pose.center[j])/pose.size);
