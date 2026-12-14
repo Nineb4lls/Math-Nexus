@@ -704,6 +704,8 @@ class StarJourney {
       const f=this.h*3.5,dz=body.r*Math.hypot(1,f/radius),offset=(dz*dz-body.r*body.r)/dz;
       const close={x:body.x-this.w*(small?.1:.22)*offset/f,y:body.y-this.h*(small?.05:.03)*offset/f,z:body.z-dz,f,map:0};
       cam=blendPose(cam,close,this.rankZoom);
+      // Keep the foreground shuttle attached to the live berth during handoff.
+      this.rankAnchor=this.project(this.restPoint(i),cam);
     }
     const points=this.worlds.map(world=>this.project(world,cam));
     const departure=this.departure;
@@ -780,7 +782,7 @@ class StarJourney {
     if(this.workshopShip){
       const s=this.workshopShip;
       this.planets.shuttle(s.center,s.size,s.rotation,s.thrust,s.light,false,s.heat,0,0,0,s.bayPlane);
-    }else if(!this.workshopPhase&&!this.rankZoom){
+    }else if(!this.workshopPhase&&!this.rankShip){
       this.submitShip(cam,!!still,lights?.ship);
     }
     const frame=still?[this.w,this.h,this.displayDensity,orbit.toYaw,orbit.toPitch,this.reduced.matches].join("|"):null;

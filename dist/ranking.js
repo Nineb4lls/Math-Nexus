@@ -327,13 +327,13 @@ function studentOrbit(dialog){
   ship.innerHTML='<canvas></canvas><canvas hidden></canvas>';
   ship.setAttribute('aria-hidden','true');
   dialog.prepend(ship);
-  let lastPaint=0,renderer,goal=0,phase=0,frame=0,last=0,world,width,height,origin;
+  let lastPaint=0,renderer,goal=0,phase=0,frame=0,last=0,world,width,height;
   const reduced=matchMedia('(prefers-reduced-motion:reduce)');
   const heading=dialog.querySelector('form');
   heading.querySelector('button').setAttribute('aria-label','Fechar ranking');
   function reset(){
     cancelAnimationFrame(frame);
-    if(world)world.rankZoom=0;
+    if(world){world.rankZoom=0;world.rankShip=false;}
     root.classList.remove('ranking-active');
     root.style.removeProperty('--rank-fade');
     root.style.removeProperty('--rank-blur');
@@ -349,36 +349,47 @@ function studentOrbit(dialog){
     }
     lastPaint=ms;
     const dt=Math.min(.12,(ms-last)/1000);last=ms;
-    phase=reduced.matches?goal:limit(phase+(goal?1:-1)*dt/1.98,0,1);
+    phase=reduced.matches?goal:limit(phase+(goal?1:-1)*dt/2.18,0,1);
     if(!phase&&!goal){reset();dialog.close();return}
     const w=dialog.clientWidth,h=dialog.clientHeight,small=w<=720||w<h;
-    world.rankZoom=ease(phase/.93);
+    // Reverse along the same timeline, even if closed mid-flight.
+    const p=ease((phase-.52)/.48);
+    world.rankZoom=ease(phase/.5);
+    if(Boolean(world.rankShip)!==(p>0)){
+      world.rankShip=p>0;
+      world.render();
+    }
+    ship.hidden=!world.rankShip;
     root.style.setProperty('--rank-fade',1-ease(phase/.26));
-    const blur=ease((phase-.35)/.55);
+    const blur=ease((phase-.52)/.36);
     root.style.setProperty('--rank-blur',blur*7+'px');
     dialog.style.setProperty('--shade',blur);
-    dialog.style.setProperty('--reveal',ease((phase-.61)/.38));
+    dialog.style.setProperty('--reveal',ease((phase-.78)/.22));
+    if(!world.rankShip){frame=requestAnimationFrame(paint);return}
+    const pt=world.rankAnchor||{x:world.w/2,y:world.h/2,k:1};
+    const origin={x:pt.x/world.w,y:pt.y/world.h,size:pt.k*SHIP_SCALE*2.1};
     const cw=small?Math.min(w*.93,h*.51):Math.min(w*.58,h*1.04),ch=cw*.86;
     if(width!==cw||height!==ch){
       width=cw;height=ch;
       ship.style.width=cw+'px';ship.style.height=ch+'px';
       renderer.resize(cw,ch,Math.min(devicePixelRatio,1.6));
     }
-    const p=ease(phase),arc=Math.sin(Math.PI*p),t=reduced.matches?0:ms*.001;
+    const arc=Math.sin(Math.PI*p),t=reduced.matches?0:ms*.001;
     const x=mix(origin.x,small?.5:.279,p)-.05*arc,y=mix(origin.y,small?.14:.535,p)-.095*arc;
     ship.style.transform='translate3d('+(w*x-cw/2)+'px,'+(h*y-ch/2+Math.sin(t*1.35)*ch*.009*p)+'px,0)';
     const yaw=mix(.38,-.96,p)+.032*Math.sin(t*.62),pitch=mix(.34,.32,p)+.13*arc+.025*Math.sin(t*.77),bank=mix(.10,-.08,p)-.23*arc+.027*Math.cos(t*.89);
     const distance=mix(14,4.9,p),scale=mix(origin.size/cw,small?.59:.79,p);
     renderer.begin(cw,ch,cw*distance*scale/2.1,0);
-    renderer.shuttle([0,0,-distance],1,mul3(rotZ(bank),mul3(rotX(pitch),rotY(yaw))),.04+.22*arc,unit([.18,.83,.57]),true,.23+.2*arc);
+    const target=mul3(rotZ(bank),mul3(rotX(pitch),rotY(yaw)));
+    const rotation=blendRotation(world.mapAttitude(DOCKED_ATTITUDE),target,p);
+    const light=unit(world.lightAt(world.restPoint(world.current)).map((v,i)=>mix(v,[.18,.83,.57][i],p)));
+    renderer.shuttle([0,0,-distance],1,rotation,mix(.2,.04,p)+.22*arc,light,true,.23*p+.2*arc);
     renderer.finish(true);
     frame=requestAnimationFrame(paint);
   }
   return ()=>{
     if(dialog.open)return;
     world=scene;
-    const pt=world.project(world.lastShip?.pos||world.worlds[world.current],world.camera)||{x:world.w/2,y:world.h/2,k:1};
-    origin={x:pt.x/world.w,y:pt.y/world.h,size:Math.max(6,pt.k*SHIP_SCALE*2.1)};
     renderer??=new OrbitRenderer(ship.children[0],ship.children[1],[],[],null,{modelsOnly:true});
     renderer.setShuttle(equippedOutfit());
     goal=1;last=performance.now();
