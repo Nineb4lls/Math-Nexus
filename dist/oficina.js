@@ -130,51 +130,42 @@ class ShipWorkshop {
     });
   }
   makeControls(){
-    const boxes={paint:byId("tintas"),wings:byId("asas"),engine:byId("motores")};
-    this.setupTuning();
-    for(const [part,items] of Object.entries(SHIP_OPTIONS)){
-      for(const item of items){
-        const label=document.createElement("label"),input=document.createElement("input"),card=document.createElement("span");
+    const panel=this.panel=byId("oficina-opcoes"),menu=panel.querySelector(".oficina-categorias");
+    this.axes={wings:["wingX","wingY","span"],engine:["motorX","motorY","powerSize"],fin:["finX","finY"]};
+    const categories={
+      paint:["Pintura","M12 3a9 9 0 1 0 0 18c4 0-1-6 4-6h2c6 0 3-12-6-12Z M7 11h1m2-4h1m4 1h1"],
+      pattern:["Desenhos","M14 2 4 14h7l-1 8 10-13h-8Z"],
+      wings:["Asas","M12 4 2 18l8-3 2-7 2 7 8 3Z M12 13v7"],
+      engine:["Motores","M2 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M6 12h2m8 0h2"],
+      cockpit:["Cabine","M3 16C3 1 21 1 21 16Z M2 19h20 M7 12q1-3 4-3"],
+      nose:["Ponta","M3 6q11-1 19 6-8 7-19 6Z M8 6v12"],
+      fin:["Cauda","M3 19h18l-7-4L8 4H4l2 11Z M6 15h8"]
+    };
+    menu.replaceChildren();
+    for(const field of panel.querySelectorAll("fieldset"))field.remove();
+    this.tabs=[];
+    for(const [part,[name,path]] of Object.entries(categories)){
+      const b=document.createElement("button");
+      b.type="button";b.dataset.category=part;
+      b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'+name+'<small></small>';
+      b.onclick=()=>this.choose(part);menu.append(b);this.tabs.push(b);
+      const field=document.createElement("fieldset");
+      field.dataset.part=part;field.setAttribute("aria-label",name);
+      const choices=document.createElement("div");field.append(choices);panel.append(field);
+      for(const item of SHIP_OPTIONS[part]){
+        const label=document.createElement("label"),input=document.createElement("input"),option=document.createElement("span");
         input.type="radio";input.name="oficina-"+part;input.value=item.id;input.setAttribute("aria-label",item.name);
-        label.title=item.name;card.setAttribute("aria-hidden","true");
-        if(part==="paint"){
-          card.className="amostra";card.style.setProperty("--cor",item.color);
-        }else{
-          card.className="peca";
-          const art=document.createElement("img");art.src="assets/peca-"+item.id+".webp";art.alt="";art.draggable=false;
-          card.append(art,document.createTextNode(item.name));
-        }
-        label.append(input,card);boxes[part].append(label);
-        input.addEventListener("change",()=>{
+        label.title=item.name;
+        if(part==="paint")option.style.setProperty("--tone",item.color);
+        else option.textContent=item.name;
+        input.onchange=()=>{
           if(this.phase!=="edit"||this.saving||!input.checked)return;
-          this.remember();this.draft[part]=item.id;this.syncControls();
-          this.renderer.setShuttle(this.draft);this.preview();
-        });
+          this.remember();this.draft[part]=item.id;this.refreshFit();
+        };
+        label.append(input,option);choices.append(label);
       }
     }
-  }
-  setupTuning(){
-    const panel=byId("oficina-opcoes"),menu=panel.querySelector(".oficina-categorias");
-    this.panel=panel;
-    this.axes={
-      wings:[["wingX","Posição"],["wingY","Inclinação"],["span","Envergadura"]],
-      engine:[["motorX","Posição"],["motorY","Altura"],["powerSize","Tamanho"]],
-      fin:[["finX","Inclinação"],["finY","Altura"]]
-    };
-    const shapes={
-      paint:"M5 10h14v19H5z M8 6h8v4H8z M10 2h5v4h-5z M20 5l9-3m-9 4h10m-10 1 9 3 M5 15h14",
-      wings:"M15 6 2 22l11-3 3-10 3 10 11 3L17 6z M16 10v17",
-      engine:"M3 12h9l3-5h9l5 9-5 9h-9l-3-5H3z M19 12h4l2 4-2 4h-4l-2-4z M2 16h8",
-      fin:"M2 25h28L18 21 10 5H4l3 16z M7 21h11"
-    };
-    const icon=path=>'<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="'+path+'"/></svg>';
-    menu.insertAdjacentHTML("beforeend",'<button type="button" data-category="fin" aria-pressed="false">Cauda</button>');
-    this.tabs=[...menu.querySelectorAll("button")];
-    for(const b of this.tabs){
-      b.insertAdjacentHTML("afterbegin",icon(shapes[b.dataset.category]));
-      b.addEventListener("click",()=>this.choose(b.dataset.category));
-    }
-    panel.insertAdjacentHTML("beforeend",'<div id="tuning"></div><button id="restore-fit" type="button">↺ Redefinir peça</button>');
+    panel.insertAdjacentHTML("beforeend",'<button id="restore-fit" type="button">↺ Redefinir peça</button>');
     const actions=document.createElement("div");
     actions.className="bay-actions";
     actions.innerHTML='<button type="button" id="leave-bay">← Sair sem salvar</button><button type="button" id="undo-bay">↶ Desfazer</button><button type="button" id="bay-view">Ver nave</button>';
@@ -195,17 +186,31 @@ class ShipWorkshop {
       if(this.saving)return;
       this.remember();
       const part=panel.dataset.category;
-      if(part!=="fin")this.draft[part]=this.equipped[part];
-      for(const [key] of this.axes[part]||[])this.draft[key]=0;
+      this.draft[part]=this.equipped[part];
+      for(const key of this.axes[part]||[])this.draft[key]=0;
       this.refreshFit();
     };
     this.pins=[];
-    for(const [part,side,name] of [["wings",1,"Asa direita"],["wings",-1,"Asa esquerda"],["engine",1,"Motores"],["fin",1,"Cauda"]]){
+    for(const [part,side,name] of [["wings",1,"Asa direita"],["wings",-1,"Asa esquerda"],["engine",1,"Motores"],["fin",1,"Cauda"],["cockpit",1,"Cabine"],["nose",1,"Ponta"]]){
       const pin=document.createElement("button");
       pin.className="bay-pin";pin.type="button";pin.title=name;
       pin.setAttribute("aria-label","Ajustar "+name.toLowerCase());
       this.bench.append(pin);this.pins.push({pin,part,side});
       pin.onclick=()=>this.choose(part);
+      if(!this.axes[part])continue;
+      const sizeKey=this.axes[part][2];
+      if(sizeKey)pin.addEventListener("wheel",e=>{
+        e.preventDefault();e.stopPropagation();
+        if(this.saving||!e.deltaY)return;
+        this.choose(part);this.remember();
+        this.draft[sizeKey]=limit(this.draft[sizeKey]-Math.sign(e.deltaY)*8,-100,100);this.queueFit();
+      },{passive:false});
+      pin.onkeydown=e=>{
+        const [x,y]=this.axes[part],delta={ArrowLeft:[x,-5],ArrowRight:[x,5],ArrowUp:[y,5],ArrowDown:[y,-5],"+":[sizeKey,5],"-":[sizeKey,-5]}[e.key];
+        if(!delta?.[0]||this.saving)return;
+        e.preventDefault();this.choose(part);this.remember();
+        this.draft[delta[0]]=limit(this.draft[delta[0]]+delta[1],-100,100);this.queueFit();
+      };
       let drag;
       pin.onpointerdown=e=>{
         if(!e.isPrimary||e.button!==0||this.saving)return;
@@ -218,7 +223,10 @@ class ShipWorkshop {
         const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
         if(!drag.moved&&Math.hypot(dx,dy)<3)return;
         if(!drag.moved){this.remember();drag.moved=true}
-        const [[a],[b]]=this.axes[part],base=drag.base;
+        const [a,b]=this.axes[part],base=drag.base;
+        if(sizeKey&&e.shiftKey){
+          this.draft[sizeKey]=limit(Math.round(base[sizeKey]-dy*1.7),-100,100);this.queueFit();return;
+        }
         const project=(x,y)=>this.projectGrip(part,side,{...base,[a]:x,[b]:y});
         const o=project(base[a],base[b]),u=project(base[a]+1,base[b]),v=project(base[a],base[b]+1);
         const ax=u.x-o.x,ay=u.y-o.y,bx=v.x-o.x,by=v.y-o.y;
@@ -235,21 +243,10 @@ class ShipWorkshop {
   choose(part){
     this.panel.dataset.category=part;
     for(const b of this.tabs)b.setAttribute("aria-pressed",String(b.dataset.category===part));
-    const box=byId("tuning");box.replaceChildren();
-    for(const [key,name] of this.axes[part]||[]){
-      const label=document.createElement("label"),input=document.createElement("input");
-      input.type="range";input.min=-100;input.max=100;input.dataset.axis=key;
-      input.setAttribute("aria-label",name);
-      let before;
-      input.oninput=()=>{
-        if(this.saving)return;
-        if(!before){this.remember();before=true}
-        this.draft[key]=Number(input.value);this.queueFit();
-      };
-      input.onchange=()=>{before=false};
-      label.append(name,document.createElement("output"),input);box.append(label);
-    }
-    this.bench.querySelector(".bay-tip").textContent=part==="paint"?"Arraste o cenário para girar a câmera":"Arraste os pontos para mover as peças";
+    for(const field of this.panel.querySelectorAll("fieldset"))field.hidden=field.dataset.part!==part;
+    this.bench.querySelector(".bay-tip").textContent=this.axes[part]?
+      (part==="fin"?"Arraste o ponto para ajustar a cauda":"Arraste o ponto para mover · Role sobre ele para redimensionar"):
+      "Arraste o cenário para girar a câmera";
     this.syncControls();
     for(const {pin,part:key} of this.pins)pin.classList.toggle("selected",part===key);
   }
@@ -269,24 +266,25 @@ class ShipWorkshop {
     if(part==="wings"){
       const [z,a,b,y]=fit.wing(WING_PROFILES[o.wings][4]);
       point=[(a+b)/2,y,side*z];
-    }else if(part==="engine")point=[-1.21+fit.x,fit.y,0];
+    }else if(part==="cockpit")point=[.04,o.cockpit==="racer"?.485:.55,0];
+    else if(part==="nose")point=[.99,-.03,0];
+    else if(part==="engine")point=[-1.21+fit.x,fit.y,0];
     else{
-      const [y,a,b]=fit.fin([.74,-1.026,-.78,.03]);
-      point=[(a+b)/2,y,0];
+      const [y,a,b]=tailProfile(o,fit)[4];
+      point=[(a+b)/2,y,o.fin==="dupla"?Math.sign(Math.cos(this.yaw))*(.151+.21*y):0];
     }
     const [x,y,z]=this.camera.eye(point.map((n,i)=>BAY_SHIP.position[i]+n*BAY_SHIP.size));
     return {x:this.bench.clientWidth/2-x*this.camera.focal/z,y:this.bench.clientHeight/2+y*this.camera.focal/z};
   }
   syncControls(){
     byId("undo-bay").disabled=!this.history.length;
-    for(const input of this.panel.querySelectorAll("[data-axis]")){
-      input.value=this.draft[input.dataset.axis];
-      input.previousElementSibling.value=input.value;
-    }
     for(const input of this.dialog.querySelectorAll('input[type="radio"]')){
       input.checked=this.draft[input.name.slice(8)]===input.value;
     }
-    byId("nome-pintura").textContent=SHIP_OPTIONS.paint.find(item=>item.id===this.draft.paint).name;
+    for(const b of this.tabs){
+      const key=b.dataset.category;
+      b.querySelector("small").textContent=SHIP_OPTIONS[key].find(item=>item.id===this.draft[key]).name;
+    }
   }
   setPhase(phase){
     this.phase=phase;this.scene.workshopPhase=phase;
@@ -419,7 +417,7 @@ class ShipWorkshop {
     this.renderer.setShuttle(this.equipped);
     this.setPhase("out");this.startTransit();
   }
-  resetAngle(){this.yaw=-.61;this.pitch=this.bench.clientWidth<this.bench.clientHeight?.58:.42;}
+  resetAngle(){this.yaw=-.46;this.pitch=this.bench.clientWidth<this.bench.clientHeight?.58:.42;}
   enableRotation(){
     const zone=byId("oficina-giro");
     let grip=null,frame=0,move=null;
@@ -442,7 +440,7 @@ class ShipWorkshop {
     };
     const turn=(yaw,pitch)=>{
       if(this.phase!=="edit")return;
-      const endYaw=(move?.endYaw??this.yaw)+yaw,endPitch=limit((move?.endPitch??this.pitch)+pitch,.14,.83);
+      const endYaw=(move?.endYaw??this.yaw)+yaw,endPitch=limit((move?.endPitch??this.pitch)+pitch,.28,.83);
       if(this.scene.reduced.matches){this.yaw=endYaw;this.pitch=endPitch;this.preview();return;}
       move={start:performance.now(),yaw:this.yaw,pitch:this.pitch,endYaw,endPitch};schedule();
     };
@@ -454,7 +452,7 @@ class ShipWorkshop {
       if(grip?.id!==e.pointerId)return;
       const dx=e.clientX-grip.x,dy=e.clientY-grip.y;grip.x=e.clientX;grip.y=e.clientY;
       const gain=TAU/Math.max(540,this.bench.clientWidth*.88);
-      this.yaw-=dx*gain;this.pitch=limit(this.pitch+dy*.0055,.14,.83);schedule();
+      this.yaw-=dx*gain;this.pitch=limit(this.pitch+dy*.0055,.28,.83);schedule();
     });
     const release=e=>{if(grip?.id===e.pointerId){grip=null;schedule();}};
     for(const name of ["pointerup","pointercancel","lostpointercapture"])zone.addEventListener(name,release);
@@ -476,7 +474,7 @@ class ShipWorkshop {
     const compact=matchMedia("(max-width:740px) and (orientation:portrait)").matches;
     const clean=this.dialog.classList.contains("bay-clean");
     const eye=camera.eye;
-    const wide=this.draft.wings==="flecha"?.93:1;
+    const wide=(["flecha","raia"].includes(this.draft.wings)?.92:1)*(1-Math.max(0,this.draft.span)*.0012);
     camera.focal=Math.min(w*(compact?1.12:.86),h*1.34)*wide;
     const dx=clean?0:compact?0:Math.min(w*.16,244),dy=clean?0:compact?h*.165:0;
     camera.eye=p=>{
@@ -486,7 +484,10 @@ class ShipWorkshop {
     for(const {pin,part,side} of this.pins){
       const {x,y}=this.projectGrip(part,side,this.draft);
       // Both wings share their mount. Keep the near grip accessible on narrow screens.
-      pin.hidden=compact&&part==="wings"&&side*Math.cos(this.yaw)<0&&!pin.matches(":active");
+      const facing=Math.sin(this.yaw);
+      const occluded=(part==="nose"&&facing<-.62)||(part==="engine"&&facing>.56)||
+        (part==="wings"&&side*Math.cos(this.yaw)<0&&(compact||Math.abs(Math.cos(this.yaw))>.9));
+      pin.hidden=occluded&&!pin.matches(":active");
       pin.style.transform="translate("+x+"px,"+y+"px) translate(-50%,-50%)";
     }
     renderer.begin(w,h,camera.focal,-1);

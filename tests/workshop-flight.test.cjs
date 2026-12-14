@@ -151,7 +151,7 @@ for(const adjustments of [
   const {shuttleGeometry,shipOutfit,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,shipOutfit,VERTEX_SIZE})',ctx);
   const edges=[];
   // Each part uses its own profile. Include all three wings and all engines.
-  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central']]){
+  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central'],['raia','ion'],['falcao','plasma'],['orbital','quarteto']]){
     const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine,...adjustments})).hull;
     for(let i=0;i<vertices.length;i+=VERTEX_SIZE){
       const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
@@ -180,6 +180,23 @@ for(const adjustments of [
           assert.ok(![.56,.72,.86].some(start=>z>=start&&z<=start+.031),'side light');
         }
       }
+    }
+  }
+});
+
+test('new styles produce finite meshes and a solid aft cap on both detail levels',()=>{
+  const {shipOutfit,shuttleGeometry,SHIP_OPTIONS,VERTEX_SIZE}=vm.runInContext('({shipOutfit,shuttleGeometry,SHIP_OPTIONS,VERTEX_SIZE})',ctx);
+  for(const detailed of [false,true])for(let i=0;i<18;i++){
+    const options=Object.fromEntries(Object.entries(SHIP_OPTIONS).map(([key,list])=>[key,list[i%list.length].id]));
+    const {hull,exhaust}=shuttleGeometry(detailed,shipOutfit(options));
+    assert.ok(hull.vertices.every(Number.isFinite)&&exhaust.vertices.every(Number.isFinite));
+    const arc=detailed?56:32;
+    for(let j=0;j<=arc;j++){
+      const v=hull.vertices,k=j*VERTEX_SIZE;
+      assert.ok(Math.abs(v[k]+1.03)<1e-5&&Math.abs(v[k+1]+.045)<1e-5&&v[k+2]===0);
+      assert.equal(v[k+3],-1);
+      const edge=k+(arc+1)*VERTEX_SIZE,body=edge+(arc+1)*VERTEX_SIZE;
+      assert.deepEqual(v.slice(edge,edge+3),v.slice(body,body+3));
     }
   }
 });

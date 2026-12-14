@@ -108,10 +108,80 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         send(200,publicJourney(updated,student.role));return;
       }
       if(route==='/api/math/outfit'){
-        const {paint,wings,engine}=body;
-        requireValue(['solar','azul','menta','violeta','coral','grafite'].includes(paint)&&
-          ['delta','flecha','arco'].includes(wings)&&['duplo','central','triplo'].includes(engine),400,'Personalização inválida.');
-        const outfit={paint,wings,engine};
+        const catalog={
+          "paint": [
+            "solar",
+            "azul",
+            "menta",
+            "violeta",
+            "coral",
+            "grafite",
+            "eclipse",
+            "ouro",
+            "gelo",
+            "magma",
+            "jade",
+            "rosa",
+            "cosmos",
+            "abissal",
+            "cobre",
+            "limonada",
+            "rubi",
+            "perola"
+          ],
+          "wings": [
+            "delta",
+            "flecha",
+            "arco",
+            "falcao",
+            "orbital",
+            "raia"
+          ],
+          "engine": [
+            "duplo",
+            "central",
+            "triplo",
+            "quarteto",
+            "plasma",
+            "ion"
+          ],
+          "pattern": [
+            "classico",
+            "liso",
+            "chamas",
+            "raio",
+            "grafite",
+            "onda",
+            "corrida",
+            "estelar"
+          ],
+          "cockpit": [
+            "bolha",
+            "panorama",
+            "racer",
+            "solar",
+            "cristal"
+          ],
+          "nose": [
+            "original",
+            "agulha",
+            "esfera",
+            "sonda",
+            "cometa"
+          ],
+          "fin": [
+            "reta",
+            "vela",
+            "curva",
+            "dupla"
+          ]
+        };
+        const outfit={};
+        for(const [part,choices] of Object.entries(catalog)){
+          if(body[part]===undefined&&!['paint','wings','engine'].includes(part))continue;
+          requireValue(choices.includes(body[part]),400,'Personalização inválida.');
+          outfit[part]=body[part];
+        }
         for(const key of ["wingX","wingY","span","motorX","motorY","powerSize","finX","finY"]){
           if(body[key]===undefined)continue;
           requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100,400,'Ajuste da nave inválido.');

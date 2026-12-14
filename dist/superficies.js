@@ -18,7 +18,7 @@ varying vec4 coating;
 void main(){
   vec3 p=position;
   if(kind==3)p*=1.105;
-  if(kind==4)p.x=-1.231+(p.x+1.231)*thrust;
+  if(kind==4)p.x+=texcoord.x*1.5*(1.-thrust);
   vec3 eye=center+orientation*p*size;
   eyePosition=eye; localPosition=p; eyeNormal=orientation*normal; uv=texcoord; coating=paint;
   gl_Position=vec4(eye.x*projection.x,eye.y*projection.y,eye.z*projection.z+projection.w,-eye.z);
@@ -162,6 +162,7 @@ void main(){
     float limb=pow(clamp(dot(n,v),0.,1.),.56);
     col=texture2D(albedo,uv).rgb*mix(vec3(.99,.61,.41),vec3(1.045,1.055,1.05),limb);
   }else if(kind==6){
+    if(eyePosition.z> -2.1)discard;
     col=coating.rgb;
     vec3 materialMap=texture2D(albedo,fract(uv)).rgb;
     if(coating.a<-.5){
@@ -342,7 +343,7 @@ class OrbitRenderer {
       orientation:IDENTITY3,light:[0,0,1],ringAxis:[0,1,0],thrust:0});
   }
   workshop(mesh,camera){
-    const shadowKey=[this.outfit.wings,this.outfit.engine,...SHIP_AXES.map(key=>this.outfit[key])].join("/");
+    const shadowKey=[this.outfit.wings,this.outfit.engine,this.outfit.fin,this.outfit.nose,this.outfit.cockpit,...SHIP_AXES.map(key=>this.outfit[key])].join("/");
     if(this.shadowKey!==shadowKey){this.floorShadow=workshopShadow(this.distantShip.hull);this.shadowKey=shadowKey;}
     this.solid.push({kind:MATERIAL.bay,mesh,center:camera.eye([0,0,0]),size:1,orientation:camera.orientation,
       i:0,alpha:1,tint:[0,0,0],ringAxis:[0,1,0],thrust:0,light:camera.light,shadow:this.floorShadow});

@@ -105,6 +105,34 @@ const SHIP_OPTIONS={
   wings:[{id:"delta",name:"Delta"},{id:"flecha",name:"Flecha"},{id:"arco",name:"Arco"}],
   engine:[{id:"duplo",name:"Duplo"},{id:"central",name:"Central"},{id:"triplo",name:"Triplo"}]
 };
+SHIP_OPTIONS.paint.push(
+  {"id":"eclipse","name":"Eclipse","color":"#29273f","finish":{"ivory":[0.082,0.09,0.173,0.44],"orange":[0.655,0.541,1,0.46],"tip":[0.161,0.153,0.247,0.55]}},
+  {"id":"ouro","name":"Ouro","color":"#ffbc40","finish":{"ivory":[1,0.855,0.439,0.44],"orange":[0.612,0.286,0.063,0.46],"tip":[1,0.737,0.251,0.55]}},
+  {"id":"gelo","name":"Gelo","color":"#d9f8ff","finish":{"ivory":[0.918,0.98,1,0.44],"orange":[0.376,0.647,0.808,0.46],"tip":[0.851,0.973,1,0.55]}},
+  {"id":"magma","name":"Magma","color":"#f44322","finish":{"ivory":[0.204,0.118,0.176,0.44],"orange":[1,0.286,0.129,0.46],"tip":[0.957,0.263,0.133,0.55]}},
+  {"id":"jade","name":"Jade","color":"#148965","finish":{"ivory":[0.11,0.251,0.294,0.44],"orange":[0.282,0.957,0.639,0.46],"tip":[0.078,0.537,0.396,0.55]}},
+  {"id":"rosa","name":"Chiclete","color":"#ff76bf","finish":{"ivory":[1,0.686,0.835,0.44],"orange":[0.996,0.137,0.545,0.46],"tip":[1,0.463,0.749,0.55]}},
+  {"id":"cosmos","name":"Cosmos","color":"#5540d8","finish":{"ivory":[0.157,0.133,0.349,0.44],"orange":[0.529,0.4,0.98,0.46],"tip":[0.333,0.251,0.847,0.55]}},
+  {"id":"abissal","name":"Abissal","color":"#00bded","finish":{"ivory":[0.035,0.18,0.345,0.44],"orange":[0.02,0.898,0.988,0.46],"tip":[0,0.741,0.929,0.55]}},
+  {"id":"cobre","name":"Cobre","color":"#b86641","finish":{"ivory":[0.753,0.482,0.337,0.44],"orange":[0.325,0.2,0.259,0.46],"tip":[0.722,0.4,0.255,0.55]}},
+  {"id":"limonada","name":"Limonada","color":"#c0ec48","finish":{"ivory":[0.153,0.267,0.278,0.44],"orange":[0.733,0.929,0.216,0.46],"tip":[0.753,0.925,0.282,0.55]}},
+  {"id":"rubi","name":"Rubi","color":"#a92351","finish":{"ivory":[0.62,0.075,0.216,0.44],"orange":[0.992,0.784,0.549,0.46],"tip":[0.663,0.137,0.318,0.55]}},
+  {"id":"perola","name":"Pérola","color":"#fff8e6","finish":{"ivory":[1,0.976,0.937,0.44],"orange":[0.761,0.6,0.404,0.46],"tip":[1,0.973,0.902,0.55]}}
+);
+SHIP_OPTIONS.wings.push(
+  {"id":"falcao","name":"Falcão"},
+  {"id":"orbital","name":"Orbital"},
+  {"id":"raia","name":"Raia"}
+);
+SHIP_OPTIONS.engine.push(
+  {"id":"quarteto","name":"Quarteto"},
+  {"id":"plasma","name":"Plasma"},
+  {"id":"ion","name":"Íon"}
+);
+SHIP_OPTIONS.pattern=[{"id":"classico","name":"Faixa"},{"id":"liso","name":"Liso"},{"id":"chamas","name":"Chamas"},{"id":"raio","name":"Raio"},{"id":"grafite","name":"Grafite"},{"id":"onda","name":"Ondas"},{"id":"corrida","name":"Corrida"},{"id":"estelar","name":"Estrelas"}];
+SHIP_OPTIONS.cockpit=[{"id":"bolha","name":"Bolha"},{"id":"panorama","name":"Panorâmico"},{"id":"racer","name":"Veloz"},{"id":"solar","name":"Âmbar"},{"id":"cristal","name":"Cristal"}];
+SHIP_OPTIONS.nose=[{"id":"original","name":"Clássica"},{"id":"agulha","name":"Agulha"},{"id":"esfera","name":"Esfera"},{"id":"sonda","name":"Sonda"},{"id":"cometa","name":"Cometa"}];
+SHIP_OPTIONS.fin=[{"id":"reta","name":"Clássica"},{"id":"vela","name":"Vela"},{"id":"curva","name":"Curva"},{"id":"dupla","name":"Dupla"}];
 const SHIP_AXES=["wingX","wingY","span","motorX","motorY","powerSize","finX","finY"];
 function shipOutfit(input){
   const outfit={};
@@ -119,6 +147,10 @@ const WING_PROFILES={
   flecha:[[.29,-.67,.55,-.04,.094],[.47,-.76,.34,-.035,.09],[.72,-.88,.02,-.027,.066],[.96,-1.06,-.36,-.018,.055],[1.12,-1.21,-.69,-.006,.041],[1.21,-1.29,-.91,.035,.029],[1.28,-1.34,-1.10,.09,.019],[1.33,-1.33,-1.27,.15,.007]],
   arco:[[.29,-.70,.39,-.045,.106],[.49,-.80,.45,-.04,.10],[.76,-.81,.38,-.018,.083],[.96,-.74,.24,.014,.068],[1.08,-.59,.11,.065,.057],[1.15,-.44,.035,.17,.042],[1.19,-.31,-.015,.29,.029],[1.20,-.18,-.09,.36,.010]]
 };
+// Additional wing planforms share the same root and grip stations.
+WING_PROFILES.falcao=WING_PROFILES.flecha.map(([z,a,b,h,t],i)=>[.29+(z-.29)*.83,a+i*.088,b+i*.105,h+.21*(i/7)**3,t]);
+WING_PROFILES.orbital=WING_PROFILES.arco.map(([z,a,b,h,t],i)=>[.29+(z-.29)*.86,a+.22*Math.sin(i*.58),b+.18*Math.sin(i*.58),h*.34-.07*i/7,t*1.25]);
+WING_PROFILES.raia=WING_PROFILES.delta.map(([z,a,b,h,t],i)=>[.29+(z-.29)*1.17,a+i*.144,b+i*.175,h+.14*Math.sin(i*.64),t]);
 // Fit each cross section without overshooting the defined hull and wing dimensions.
 function roundedProfile(stations,steps){
   if(steps===1)return stations;
@@ -154,6 +186,15 @@ function shipFit(o){
   };
   return {x,y,size,wing,fin};
 }
+function tailProfile(outfit,fit){
+  const fin=[[.16,-.96,-.30,.091],[.31,-.99,-.40,.079],[.52,-1.025,-.57,.059],[.68,-1.04,-.72,.042],[.74,-1.026,-.78,.03],[.77,-.981,-.856,.012]];
+  return fin.map(([h,a,b,r],i)=>{
+    if(outfit.fin==="vela")return [h,a+i*.073,b+i*.087,r];
+    if(outfit.fin==="curva")return [h*.83,a+.13*Math.sin(i),b+.15*Math.sin(i),r*1.22];
+    if(outfit.fin==="dupla")return [h*.85,a+.09,b+.10,r*.72];
+    return [h,a,b,r];
+  }).map(fit.fin);
+}
 function shuttleGeometry(polished=true,outfit=shipOutfit()){
   const paint=SHIP_OPTIONS.paint.find(item=>item.id===outfit.paint);
   const hull=new MeshBuilder(),jet=new MeshBuilder(),p={...SHUTTLE_PAINT,...paint.finish};
@@ -166,10 +207,30 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
   }
   const body=[[-1.03,-.045,.17,.17],[-.97,-.032,.41,.27],[-.78,-.010,.49,.32],[-.48,.01,.51,.355],[-.15,.025,.49,.365],[.16,.025,.425,.335],[.41,.005,.352,.276],[.64,-.018,.277,.202],[.77,-.029,.213,.151]];
   const skin=roundedProfile(body,steps);
+  // A solid rear bulkhead seals the first section, including between the pods.
+  const [rear,cy,ry,rh]=skin[0];
+  hull.grid(1,arc,(row,col)=>{
+    const theta=TAU*col/arc;
+    const pt=[rear,cy+row*rh*Math.cos(theta),row*ry*Math.sin(theta)];
+    pt.normal=[-1,0,0];return pt;
+  },p.ivory,{wrap:true});
   loft(skin,p.ivory);
-  loft(roundedProfile([[.765,-.029,.214,.152],[.85,-.035,.170,.124],[.98,-.036,.095,.074],[1.055,-.030,.035,.033],[1.071,-.028,.002,.002]],steps),p.orange);
+  const noseProfiles={
+    original:[[.85,-.035,.17,.124],[.98,-.036,.095,.074],[1.055,-.03,.035,.033],[1.071,-.028,0,0]],
+    agulha:[[.91,-.02,.16,.095],[1.28,.01,.05,.035],[1.45,.04,0,0]],
+    esfera:[[.88,-.03,.235,.179],[1.01,-.03,.19,.15],[1.08,-.03,.11,.095],[1.11,-.03,0,0]],
+    sonda:[[.84,-.025,.22,.161],[.94,-.025,.2,.14],[.955,-.025,.105,.09],[.98,-.025,.093,.08],[1,-.025,0,0]],
+    cometa:[[.92,-.04,.23,.11],[1.1,-.052,.163,.065],[1.22,-.03,.12,.02],[1.25,-.024,0,0]]
+  };
+  const noseSkin=roundedProfile([[.765,-.029,.214,.152],...(noseProfiles[outfit.nose]||noseProfiles.original)],steps);
+  loft(noseSkin,r=>outfit.nose==="sonda"?(r>=4*steps?p.glow:p.alloy):outfit.nose==="cometa"&&r<steps?p.trim:p.orange);
+  const [lengthScale,heightScale,glass]=({
+    panorama:[1.14,1.22,[.06,.21,.55,.95]],racer:[1.08,.61,[.08,.075,.16,.93]],
+    solar:[.9,1.35,[.71,.23,.035,.98]],cristal:[.84,1.24,[.33,.14,.66,.97]]
+  })[outfit.cockpit]||[1,1,p.glass];
   function dome(length,width,base,rise,paint){
-    const rows=polished?22:14,cols=polished?72:40;
+    const rows=polished?22:14,cols=outfit.cockpit==="cristal"?10:polished?72:40;
+    length*=lengthScale;
     hull.grid(rows,cols,(i,c)=>{
       const t=i/rows*Math.PI/2,a=c/cols*TAU,ex=Math.cos(t)*Math.cos(a),ez=Math.cos(t)*Math.sin(a);
       const q=[.035+length*ex,base+rise*Math.sin(t)-.125*ex*ex,width*ez];
@@ -178,7 +239,7 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
   }
   dome(.61,.373,.315,.115,p.trim);
   dome(.568,.347,.343,.11,p.graphite);
-  dome(.542,.321,.357,.275,p.glass);
+  dome(.542,.321,.357,.275*heightScale,glass);
   const fit=shipFit(outfit),stations=WING_PROFILES[outfit.wings].map(fit.wing);
   const wingSkin=roundedProfile(stations,steps).slice();
   const [tipSpan,tail,nose,tipY,tipThickness]=stations[stations.length-1];
@@ -199,12 +260,15 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
     return [paint[0]*shade,paint[1]*shade,paint[2]*shade,paint[3]];
   });
   for(const side of [-1,1]){
-    hull.grid(5*steps,2,(r,c)=>{
+    if(!outfit.pattern||outfit.pattern==="classico")hull.grid(5*steps,2,(r,c)=>{
       const [x,y,width,height]=skin[r+2*steps],row=r/steps,taper=Math.min(1,.14+.87*Math.min(row,5-row));
       const angle=1.20+(c/2-.5)*.125*taper;
       const q=[x,y+(height+.004)*Math.cos(angle),side*(width+.004)*Math.sin(angle)];
       q.normal=[0,Math.cos(angle),side*Math.sin(angle)];return q;
     },p.stripe);
+    if(outfit.pattern&& !["classico","liso"].includes(outfit.pattern)){
+      drawLivery(hull,skin,wingSkin,side,outfit.pattern,polished);
+    }
     hull.grid(wingSkin.length-1,ribs,(r,c)=>{
       const [z,tail,nose,y,thick]=wingSkin[r],a=TAU*c/ribs;
       const point=[(tail+nose)/2+(nose-tail)*Math.cos(a)/2,y+thick*Math.sin(a),side*z];
@@ -212,28 +276,95 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
       return point;
     },r=>wingPaint[r],{wrap:true,flip:side<0});
   }
-  const pods=outfit.engine==="central"?[[0,1.55]]:outfit.engine==="triplo"?[[-.43,.79],[0,1.12],[.43,.79]]:[[-.288,1],[.288,1]];
-  for(const [offset,factor] of pods){
+  const pods=({
+    central:[[0,1.55]],triplo:[[-.43,.79],[0,1.12],[.43,.79]],
+    quarteto:[[-.215,.8,.185],[.215,.8,.185],[-.215,.8,-.185],[.215,.8,-.185]],
+    plasma:[[-.31,1.17],[.31,1.17]],ion:[[0,1.35],[-.452,.55],[.452,.55]]
+  })[outfit.engine]||[[-.288,1],[.288,1]];
+  if(outfit.engine==="plasma")p.glow=[.88,.24,1,2];
+  if(outfit.engine==="ion")p.glow=[1,.43,.04,2];
+  for(const [offset,factor,vertical=0] of pods){
+    const mountY=fit.y+vertical*fit.size;
     const scale=factor*fit.size,z=offset*fit.size;
-    const nozzle=(stations,material)=>loft(stations.map(([x,r])=>[x+fit.x,0,r*scale,r*scale]),material,z,fit.y);
-    nozzle([[-1.215,.19],[-1.174,.206],[-1.05,.225],[-.91,.231],[-.79,.208],[-.74,.174]],p.graphite);
+    const nozzle=(stations,material)=>loft(stations.map(([x,r])=>[x+fit.x,0,r*scale,r*scale]),material,z,mountY);
+    nozzle([[-1.215,.19],[-1.174,.206],[-1.05,.225],[-.91,.231],[-.79,.208],[-.74,.174],[-.71,.135],[-.70,0]],p.graphite);
     nozzle([[-1.052,.225],[-1.046,.230],[-1.020,.231],[-1.014,.227]],p.alloy);
     nozzle([[-1.237,.182],[-1.225,.202],[-1.183,.208],[-1.163,.202]],p.alloy);
+    if(outfit.engine==="plasma")nozzle([[-1.136,.223],[-1.129,.232],[-1.082,.232],[-1.076,.225]],p.glow);
     if(outfit.engine==="central")nozzle([[-.96,.229],[-.95,.239],[-.91,.239],[-.90,.23]],p.orange);
-    const bands=[[-1.238,.184],[-1.246,.162],[-1.228,.145],[-1.198,.128],[-1.185,.082],[-1.183,.002]];
+    const bands=[[-1.238,.184],[-1.246,.162],[-1.228,.145],[-1.198,.128],[-1.185,.082],[-1.183,0]];
     hull.grid(bands.length-1,arc,(r,c)=>{
-      const [x,rad]=bands[r],a=TAU*c/arc,q=[x+fit.x,fit.y+rad*scale*Math.cos(a),z+rad*scale*Math.sin(a)];q.normal=[-1,0,0];return q;
+      const [x,rad]=bands[r],a=TAU*c/arc,q=[x+fit.x,mountY+rad*scale*Math.cos(a),z+rad*scale*Math.sin(a)];q.normal=[-1,0,0];return q;
     },r=>r<2?p.alloy:r===2?p.graphite:r<5?p.glow:p.core,{wrap:true,flip:true});
     jet.grid(10,22,(r,c)=>{
-      const u=r/10,a=TAU*c/22,rad=scale*(.123*Math.pow(1-u,.65)+.0003),q=[-1.231+fit.x-u*1.5,fit.y+rad*Math.cos(a),z+rad*Math.sin(a)];
+      const u=r/10,a=TAU*c/22,rad=scale*(.123*Math.pow(1-u,.65)+.0003),q=[-1.231+fit.x-u*1.5,mountY+rad*Math.cos(a),z+rad*Math.sin(a)];
       q.normal=[0,Math.cos(a),Math.sin(a)];q.uv=[u,c/22];return q;
     },p.glow,{wrap:true,flip:true});
   }
-  const fin=[[.16,-.96,-.30,.091],[.31,-.99,-.40,.079],[.52,-1.025,-.57,.059],[.68,-1.04,-.72,.042],[.74,-1.026,-.78,.03],[.77,-.981,-.856,.012]];
-  const tailSkin=roundedProfile(fin.map(fit.fin),steps);
+  const tailSkin=roundedProfile(tailProfile(outfit,fit),steps);
+  for(const side of outfit.fin==="dupla"?[-1,1]:[0])
   hull.grid(tailSkin.length-1,ribs,(r,c)=>{
     const [y,tail,nose,width]=tailSkin[r],a=TAU*c/ribs;
-    return [(tail+nose)/2+(nose-tail)*Math.cos(a)/2,y,width*Math.sin(a)];
+    return [(tail+nose)/2+(nose-tail)*Math.cos(a)/2,y,side*(.151+.21*y)+width*Math.sin(a)];
   },r=>r>3*steps?p.tip:p.orange,{wrap:true,flip:true});
   return {hull:hull.finish(),exhaust:jet.finish()};
+}
+
+// Curved strips follow the same sections as the hull and upper wing skins.
+// Each stop is [distance along surface, centreline, half width].
+function drawLivery(mesh,skin,wing,side,style,close){
+  const gold=[1,.76,.06,.23],ice=[.95,.99,1,.27],ink=[.045,.035,.17,.24],
+    rose=[1,.065,.39,.24],sky=[.10,.86,.99,.27],hot=[1,.16,.02,.25];
+  function sample(rows,t){
+    const k=Math.min(rows.length-1.001,Math.max(0,t)),i=Math.floor(k);
+    return rows[i].map((v,j)=>v+(rows[i+1][j]-v)*(k-i));
+  }
+  for(const top of [false,true]){
+    let level=0;
+    function ribbon(color,stops){
+      const depth=(close?.009:.014)+.002*(level++%6);
+      for(let j=1;j<stops.length;j++){
+        const start=stops[j-1],end=stops[j];
+        const n=Math.max(2,Math.ceil((close?44:18)*Math.abs(end[0]-start[0])));
+        mesh.grid(n,close?6:3,(r,c)=>{
+          const [t,v,d]=start.map((k,i)=>k+(end[i]-k)*r/n);
+          const u=Math.max(-.96,Math.min(.96,v+d*(2*c/(close?6:3)-1)));
+          if(top){
+            const [z,a,b,h,w]=sample(wing,(.16+.72*t)*(wing.length-(close?5:3)));
+            const q=[(a+b+u*(b-a))/2,h+depth+w*Math.sqrt(1-u*u),side*z];
+            q.normal=[.18*u,1,0];return q;
+          }
+          const [x,y,w,h]=sample(skin,(.15+t*.805)*(skin.length-1));
+          const angle=1.16-u*.60;
+          const q=[x,y+(h+depth)*Math.cos(angle),side*(w+depth)*Math.sin(angle)];
+          q.normal=[0,Math.cos(angle),side*Math.sin(angle)];return q;
+        },color,{flip:side>0});
+      }
+    }
+    if(style==="raio"){
+      const bolt=[[.01,-.48,0],[.44,.24,.37],[.45,-.21,.15],[.46,-.37,.28],[.95,.52,0]];
+      ribbon(ink,bolt.map(([t,v,d])=>[t,v,d+.10]));ribbon(gold,bolt);
+    }else if(style==="chamas"){
+      ribbon(hot,[[0,0,.59],[.25,.09,.73],[.43,-.06,.53],[.68,.12,.31],[.91,.49,0]]);
+      ribbon(hot,[[.23,-.38,.3],[.53,-.56,.18],[.77,-.35,0]]);
+      ribbon(hot,[[.1,.43,.28],[.34,.63,.2],[.6,.83,0]]);
+      ribbon(gold,[[0,0,.36],[.21,.08,.45],[.36,-.07,.34],[.51,.03,.21],[.73,.24,0]]);
+      ribbon(ice,[[0,.07,.17],[.22,-.04,.19],[.41,-.21,0]]);
+    }else if(style==="grafite"){
+      ribbon(ink,[[.02,-.33,0],[.16,.02,.68],[.6,-.09,.68],[.9,.27,0]]);
+      for(let i=0;i<3;i++){
+        const t=.09+i*.21;
+        ribbon([rose,sky,gold][i],[[t,-.73,.02],[t+.1,.16,.34],[t+.18,.52,.23],[t+.23,-.33,.16],[t+.34,.38,.01]]);
+      }
+      ribbon(ice,[[.03,-.66,0],[.31,-.47,.10],[.92,-.1,0]]);
+    }else if(style==="onda"){
+      for(const [i,color] of [ink,sky,ice].entries())ribbon(color,Array.from({length:17},(_,k)=>[k/16,.36*Math.sin(k*.47)+i*.26-.26,.132]));
+    }else if(style==="corrida"){
+      for(let i=0;i<9;i++)for(let j=0;j<3;j++)ribbon((i+j)%2?ink:ice,[[i*.108,(j-1)*.38,.19],[(i+1)*.108,(j-1)*.38,.19]]);
+    }else if(style==="estelar"){
+      for(const [t,y,r] of [[.23,.18,1],[.53,-.25,.7],[.74,.34,.47]]){
+        ribbon(gold,[[t-.17*r,y,0],[t-.04*r,y,.16*r],[t,y,.63*r],[t+.04*r,y,.16*r],[t+.17*r,y,0]]);
+      }
+    }
+  }
 }

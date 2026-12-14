@@ -83,7 +83,7 @@ class OrbitRaster {
     const smooth=(lo,hi,value)=>{const t=Math.max(0,Math.min(1,(value-lo)/(hi-lo)));return t*t*(3-2*t);};
     for(let p=0,j=0;p<inData.length;p+=VERTEX_SIZE,j+=12){
       let x=inData[p];const y=inData[p+1],z=inData[p+2],u=inData[p+6],v=inData[p+7];
-      if(jet)x=-1.231+(x+1.231)*cmd.thrust;
+      if(jet)x+=u*1.5*(1-cmd.thrust);
       const lx=m[0]*x+m[3]*y+m[6]*z,ly=m[1]*x+m[4]*y+m[7]*z,lz=m[2]*x+m[5]*y+m[8]*z;
       const ex=cx+lx*radialScale,ey=cy+ly*radialScale,ez=cz+lz*radialScale,inv=-1/(ez||.0000001);
       projected[j]=this.w/2+ex*this.f*inv;projected[j+1]=this.h/2-ey*this.f*inv;projected[j+2]=inv;
