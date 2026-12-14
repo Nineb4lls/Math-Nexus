@@ -131,10 +131,9 @@ class ShipWorkshop {
   }
   makeControls(){
     const panel=this.panel=byId("oficina-opcoes"),menu=panel.querySelector(".oficina-categorias");
-    this.axes={wings:["wingX","wingY","span"],engine:["motorX","motorY","powerSize"],fin:["finX","finY"]};
+    this.axes={wings:["wingX","wingY","span"],engine:["motorX","motorY","powerSize"],fin:["finX","finY","finSize"],cockpit:["glassX","glassY","glassSize"],nose:[null,null,"noseSize"]};
     const categories={
       paint:["Pintura","M12 3a9 9 0 1 0 0 18c4 0-1-6 4-6h2c6 0 3-12-6-12Z M7 11h1m2-4h1m4 1h1"],
-      pattern:["Desenhos","M14 2 4 14h7l-1 8 10-13h-8Z"],
       wings:["Asas","M12 4 2 18l8-3 2-7 2 7 8 3Z M12 13v7"],
       engine:["Motores","M2 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M6 12h2m8 0h2"],
       cockpit:["Cabine","M3 16C3 1 21 1 21 16Z M2 19h20 M7 12q1-3 4-3"],
@@ -157,7 +156,10 @@ class ShipWorkshop {
         input.type="radio";input.name="oficina-"+part;input.value=item.id;input.setAttribute("aria-label",item.name);
         label.title=item.name;
         if(part==="paint")option.style.setProperty("--tone",item.color);
-        else option.textContent=item.name;
+        else{
+          if(item.mesh)option.append(this.miniature(item,part));
+          option.append(document.createTextNode(item.name));
+        }
         input.onchange=()=>{
           if(this.phase!=="edit"||this.saving||!input.checked)return;
           this.remember();this.draft[part]=item.id;this.refreshFit();
@@ -187,9 +189,11 @@ class ShipWorkshop {
       this.remember();
       const part=panel.dataset.category;
       this.draft[part]=this.equipped[part];
-      for(const key of this.axes[part]||[])this.draft[key]=0;
+      for(const key of this.axes[part]||[])if(key)this.draft[key]=0;
       this.refreshFit();
     };
+    panel.insertAdjacentHTML("beforeend",'<details class="part-credit"><summary>Créditos 3D</summary><a href="https://sketchfab.com/3d-models/spore-spaceship-creator-parts-998ce6899c954de1814dfc0ed73b412d" target="_blank" rel="noopener">Spore Spaceship Creator parts</a> · <a href="https://sketchfab.com/OgYrEchNaA_PoPkA" target="_blank" rel="noopener">OgYrEchNaA_PoPkA</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modelos separados, compactados e adaptados para o Zenith.</details>');
+    this.setupScale();
     this.pins=[];
     for(const [part,side,name] of [["wings",1,"Asa direita"],["wings",-1,"Asa esquerda"],["engine",1,"Motores"],["fin",1,"Cauda"],["cockpit",1,"Cabine"],["nose",1,"Ponta"]]){
       const pin=document.createElement("button");
@@ -199,12 +203,7 @@ class ShipWorkshop {
       pin.onclick=()=>this.choose(part);
       if(!this.axes[part])continue;
       const sizeKey=this.axes[part][2];
-      if(sizeKey)pin.addEventListener("wheel",e=>{
-        e.preventDefault();e.stopPropagation();
-        if(this.saving||!e.deltaY)return;
-        this.choose(part);this.remember();
-        this.draft[sizeKey]=limit(this.draft[sizeKey]-Math.sign(e.deltaY)*8,-100,100);this.queueFit();
-      },{passive:false});
+
       pin.onkeydown=e=>{
         const [x,y]=this.axes[part],delta={ArrowLeft:[x,-5],ArrowRight:[x,5],ArrowUp:[y,5],ArrowDown:[y,-5],"+":[sizeKey,5],"-":[sizeKey,-5]}[e.key];
         if(!delta?.[0]||this.saving)return;
@@ -214,7 +213,7 @@ class ShipWorkshop {
       let drag;
       pin.onpointerdown=e=>{
         if(!e.isPrimary||e.button!==0||this.saving)return;
-        this.stopCamera();this.choose(part);
+        this.stopCamera();this.choose(part);this.selectedSide=side;
         pin.setPointerCapture(e.pointerId);
         drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:{...this.draft},moved:false};
       };
@@ -224,7 +223,7 @@ class ShipWorkshop {
         if(!drag.moved&&Math.hypot(dx,dy)<3)return;
         if(!drag.moved){this.remember();drag.moved=true}
         const [a,b]=this.axes[part],base=drag.base;
-        if(sizeKey&&e.shiftKey){
+        if(sizeKey&&(!a||e.shiftKey)){
           this.draft[sizeKey]=limit(Math.round(base[sizeKey]-dy*1.7),-100,100);this.queueFit();return;
         }
         const project=(x,y)=>this.projectGrip(part,side,{...base,[a]:x,[b]:y});
@@ -240,15 +239,96 @@ class ShipWorkshop {
       pin.onlostpointercapture=()=>{drag=null};
     }
   }
+  setupScale(){
+    const grip=document.createElement("button");
+    grip.type="button";grip.className="size-grip";grip.textContent="↗";
+    grip.title="Arraste para aumentar ou diminuir";
+    grip.setAttribute("aria-label",grip.title);
+    this.bench.append(grip);this.sizeGrip=grip;
+    const activeKey=()=>this.axes[this.panel.dataset.category]?.[2];
+    let pull=null,lastWheel=0,previousKey;
+    const change=(key,n)=>{
+      if(!key||this.saving||this.phase!=="edit")return;
+      this.draft[key]=limit(Math.round(n),-100,100);
+      this.queueFit();
+    };
+    this.bench.addEventListener("wheel",e=>{
+      const key=activeKey();
+      if(!key||this.dialog.classList.contains("bay-clean")||this.saving||e.ctrlKey||!e.deltaY)return;
+      e.preventDefault();
+      const now=performance.now();
+      if(previousKey!==key||now-lastWheel>300)this.remember();
+      previousKey=key;lastWheel=now;
+      change(key,this.draft[key]-Math.sign(e.deltaY)*Math.min(12,Math.max(2,Math.abs(e.deltaY)*.12)));
+    },{passive:false});
+    grip.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0||this.saving)return;
+      const key=activeKey();if(!key)return;
+      this.stopCamera();grip.setPointerCapture(e.pointerId);
+      pull={id:e.pointerId,key,value:this.draft[key],x:e.clientX,y:e.clientY,moved:false};
+    };
+    grip.onpointermove=e=>{
+      if(!pull||pull.id!==e.pointerId)return;
+      if(!pull.moved){this.remember();pull.moved=true}
+      change(pull.key,pull.value+(e.clientX-pull.x+pull.y-e.clientY)*1.2);
+    };
+    grip.onlostpointercapture=()=>{pull=null};
+    grip.onkeydown=e=>{
+      const step={ArrowUp:10,ArrowRight:10,ArrowLeft:-10,ArrowDown:-10}[e.key];
+      if(!step)return;
+      e.preventDefault();this.remember();change(activeKey(),this.draft[activeKey()]+step);
+    };
+  }
+  // Select the closest visible triangle, including the fuselage as an occluder.
+  pickPart(event){
+    const model=this.renderer.ship,rect=this.bench.getBoundingClientRect();
+    const x=event.clientX-rect.left-rect.width/2,y=rect.height/2-event.clientY;
+    const {vertices:v,indices:idx}=model.hull,cam=this.camera,points=[];
+    for(let j=0;j<v.length;j+=VERTEX_SIZE){
+      const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+v[j+k]*BAY_SHIP.size));
+      points.push([-a*cam.focal/c,-b*cam.focal/c,-1/c]);
+    }
+    let depth=0,part=null,zone=-1;
+    for(let j=0;j<idx.length;j+=3){
+      while(model.zones[zone+1]?.start<=j)zone++;
+      const a=points[idx[j]],b=points[idx[j+1]],c=points[idx[j+2]];
+      const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1],det=bx*cy-by*cx;
+      if(Math.abs(det)<.00001)continue;
+      const u=((x-a[0])*cy-(y-a[1])*cx)/det,w=(bx*(y-a[1])-by*(x-a[0]))/det;
+      if(u<0||w<0||u+w>1)continue;
+      const d=(1-u-w)*a[2]+u*b[2]+w*c[2];
+      if(d>depth){depth=d;part=model.zones[zone]?.part}
+    }
+    return part;
+  }
+  miniature(item,part){
+    const canvas=document.createElement("canvas");canvas.width=136;canvas.height=80;
+    const ctx=canvas.getContext("2d"),{vertices,indices}=partData(item.mesh);
+    const project=([a,b,c])=>part==="engine"?[a+.28*b,c+.28*b,b-.23*a]:part==="cockpit"||part==="nose"?[-b+.23*a,c+.32*a,-a]:[a+.17*b,-b+.35*c,-c];
+    const points=vertices.map(project),faces=[];
+    for(let i=0;i<indices.length;i+=3){
+      const ids=indices.slice(i,i+3),pts=ids.map(j=>points[j]);
+      const n=vertices[ids[0]].slice(3,6),br=Math.min(1,.25+.69*Math.abs(n[0]*.39+n[1]*.65+n[2]*.72));
+      faces.push([pts.reduce((sum,p)=>sum+p[2],0),pts,br]);
+    }
+    for(const [,pts,br] of faces.sort((a,b)=>a[0]-b[0])){
+      ctx.beginPath();
+      for(const [x,y] of pts)ctx.lineTo(68+x*95,40+y*60);
+      ctx.closePath();ctx.fillStyle=ctx.strokeStyle="hsl(213 48% "+(br*79+13)+"%)";
+      ctx.lineWidth=.6;ctx.fill();ctx.stroke();
+    }
+    return canvas;
+  }
   choose(part){
     this.panel.dataset.category=part;
     for(const b of this.tabs)b.setAttribute("aria-pressed",String(b.dataset.category===part));
     for(const field of this.panel.querySelectorAll("fieldset"))field.hidden=field.dataset.part!==part;
     this.bench.querySelector(".bay-tip").textContent=this.axes[part]?
-      (part==="fin"?"Arraste o ponto para ajustar a cauda":"Arraste o ponto para mover · Role sobre ele para redimensionar"):
+      "Role para mudar o tamanho ou arraste a seta ↗":
       "Arraste o cenário para girar a câmera";
     this.syncControls();
     for(const {pin,part:key} of this.pins)pin.classList.toggle("selected",part===key);
+    if(this.phase==="edit")this.preview();
   }
   remember(){
     if(this.history.length>=40)this.history.shift();
@@ -263,15 +343,17 @@ class ShipWorkshop {
   projectGrip(part,side,o){
     const fit=shipFit(o);
     let point;
-    if(part==="wings"){
+    const mount=partMount(o,part,side);
+    if(mount)point=mount.center.slice();
+    else if(part==="wings"){
       const [z,a,b,y]=fit.wing(WING_PROFILES[o.wings][4]);
       point=[(a+b)/2,y,side*z];
-    }else if(part==="cockpit")point=[.04,o.cockpit==="racer"?.485:.55,0];
-    else if(part==="nose")point=[.99,-.03,0];
+    }else if(part==="cockpit")point=[.04+o.glassX*.0012,.55+o.glassY*.00055,0];
+    else if(part==="nose")point=[.99+o.noseSize*.001,-.03,0];
     else if(part==="engine")point=[-1.21+fit.x,fit.y,0];
     else{
       const [y,a,b]=tailProfile(o,fit)[4];
-      point=[(a+b)/2,y,o.fin==="dupla"?Math.sign(Math.cos(this.yaw))*(.151+.21*y):0];
+      point=[(a+b)/2,y,0];
     }
     const [x,y,z]=this.camera.eye(point.map((n,i)=>BAY_SHIP.position[i]+n*BAY_SHIP.size));
     return {x:this.bench.clientWidth/2-x*this.camera.focal/z,y:this.bench.clientHeight/2+y*this.camera.focal/z};
@@ -446,6 +528,8 @@ class ShipWorkshop {
     };
     zone.addEventListener("pointerdown",e=>{
       if(this.phase!=="edit"||e.button!==0||!e.isPrimary)return;
+      const hit=!this.dialog.classList.contains("bay-clean")&&this.pickPart(e);
+      if(hit)this.choose(hit);
       move=null;grip={id:e.pointerId,x:e.clientX,y:e.clientY};zone.setPointerCapture(e.pointerId);
     });
     zone.addEventListener("pointermove",e=>{
@@ -474,13 +558,14 @@ class ShipWorkshop {
     const compact=matchMedia("(max-width:740px) and (orientation:portrait)").matches;
     const clean=this.dialog.classList.contains("bay-clean");
     const eye=camera.eye;
-    const wide=(["flecha","raia"].includes(this.draft.wings)?.92:1)*(1-Math.max(0,this.draft.span)*.0012);
+    const wide=.93;
     camera.focal=Math.min(w*(compact?1.12:.86),h*1.34)*wide;
     const dx=clean?0:compact?0:Math.min(w*.16,244),dy=clean?0:compact?h*.165:0;
     camera.eye=p=>{
       const v=eye(p);v[0]+=dx*5.35/camera.focal;v[1]+=dy*5.35/camera.focal;return v;
     };
     this.camera=camera;
+    let selected=null;
     for(const {pin,part,side} of this.pins){
       const {x,y}=this.projectGrip(part,side,this.draft);
       // Both wings share their mount. Keep the near grip accessible on narrow screens.
@@ -488,7 +573,14 @@ class ShipWorkshop {
       const occluded=(part==="nose"&&facing<-.62)||(part==="engine"&&facing>.56)||
         (part==="wings"&&side*Math.cos(this.yaw)<0&&(compact||Math.abs(Math.cos(this.yaw))>.9));
       pin.hidden=occluded&&!pin.matches(":active");
+      if(part===this.panel.dataset.category&&!pin.hidden&&(!selected||side===this.selectedSide))selected={x,y};
       pin.style.transform="translate("+x+"px,"+y+"px) translate(-50%,-50%)";
+    }
+    this.sizeGrip.hidden=clean||!this.axes[this.panel.dataset.category];
+    if(!this.sizeGrip.hidden){
+      const {x,y}=selected||{x:w*.71,y:h*.43};
+      const gx=limit(x+52,36,w-30),gy=limit(y-48,30,h-30);
+      this.sizeGrip.style.transform="translate("+gx+"px,"+gy+"px) translate(-50%,-50%)";
     }
     renderer.begin(w,h,camera.focal,-1);
     renderer.workshop(this.interior,camera);

@@ -80,3 +80,17 @@
  .bay-actions{bottom:1%;gap:3vw}
  #oficina .bay-actions button,#oficina #oficina-salvar{font-size:13px;line-height:1.15}
 }
+
+#oficina .size-grip{position:absolute;top:0;left:0;width:40px;height:40px;background:#181339db;color:#e4ddff;border:2px solid #b4a5ff;border-radius:50%;font-size:25px;line-height:1;cursor:nesw-resize;touch-action:none;box-shadow:0 0 15px #916fff66}
+#oficina .size-grip:hover,#oficina .size-grip:active{background:#5847bd;color:white}
+#oficina-opcoes fieldset:not([data-part=paint])>div{grid-template-columns:repeat(3,1fr);gap:6px;max-height:24vh;overflow:auto;scrollbar-width:thin;scrollbar-color:#a598de transparent}
+.oficina-opcoes fieldset:not([data-part=paint]) span{flex-direction:column;min-height:58px;font-size:clamp(12px,1vw,17px);position:relative}
+.oficina-opcoes canvas{width:68px;height:40px;pointer-events:none}
+.oficina-opcoes fieldset:not([data-part=paint]) input:checked+span:before{position:absolute;top:0;right:0}
+.part-credit{font-size:12px;line-height:1.45;color:#b9c0d8}
+.part-credit a{color:#c9bbff}
+.part-credit summary{cursor:pointer}
+@media(max-width:740px) and (orientation:portrait){
+ .oficina-categorias{grid-template-columns:repeat(3,1fr)}
+ #oficina-opcoes fieldset:not([data-part=paint])>div{max-height:17vh;grid-template-columns:repeat(4,1fr)}
+}

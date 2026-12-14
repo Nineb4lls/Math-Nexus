@@ -701,7 +701,7 @@ test('workshop stores validated part adjustments per account',async()=>{
 test('new workshop parts persist and unknown options are rejected',async()=>{
   const s=setup(),login=await s.login('alice');
   const headers={cookie:login.cookie,'x-math-csrf':login.csrf};
-  const outfit={paint:'eclipse',pattern:'chamas',wings:'raia',engine:'quarteto',fin:'dupla',cockpit:'cristal',nose:'cometa'};
+  const outfit={paint:'eclipse',wings:'sp757',engine:'sp604',fin:'sp749',cockpit:'sp480',nose:'sp28',glassSize:55,noseSize:-90,finSize:100};
   assert.equal((await s.request('/outfit',outfit,headers)).statusCode,200);
   for(const part of Object.keys(outfit)){
     assert.equal((await s.request('/outfit',{...outfit,[part]:'invalid'},headers)).statusCode,400);
