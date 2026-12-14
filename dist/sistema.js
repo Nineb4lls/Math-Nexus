@@ -225,9 +225,10 @@ class SolarChart {
   constructor(w,h,layout=ORBIT_LAYOUT){
     const portrait=w/h<.9;
     this.layout=layout;
-    this.w=w;this.h=h;this.centerY=h*(portrait?.52:.54);
-    this.incline=portrait?.55:limit(h/w*.81+.02,.33,.65);
-    this.gutter=portrait?Math.max(9,w*.025):Math.min(w*.058,76);
+    this.w=w;this.h=h;this.centerY=h*(portrait?.56:.54);
+    this.incline=portrait?.86:limit(h/w*.81+.02,.33,.65);
+    // Reserve space for the vertical counters even when the orbital disk rotates.
+    this.gutter=portrait?Math.min(w*.145,Math.max(56,w*.09)):Math.min(w*.134,300);
     this.top=Math.max(h*(portrait?.17:.093),Math.min(82,h*.15));
     this.bottom=h-(portrait?Math.max(68,h*.08):Math.max(48,h*.067));
     this.unitRing=Array.from({length:145},(_,j)=>({x:Math.cos(TAU*j/144),y:Math.sin(TAU*j/144)}));

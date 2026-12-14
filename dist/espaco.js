@@ -36,14 +36,14 @@ class StarJourney {
     this.resize();
     new ResizeObserver(()=>this.resize()).observe(this.root);
     document.addEventListener("pointermove",e=>{
-      if(e.pointerType==="touch")return;
+      if(this.paused||e.pointerType==="touch")return;
       this.pointer={x:limit(2*e.clientX/this.w-1,-1,1),y:limit(2*e.clientY/this.h-1,-1,1)};
     },{passive:true});
-    document.addEventListener("pointerout",e=>{if(!e.relatedTarget)this.pointer={x:0,y:0};});
+    document.addEventListener("pointerout",e=>{if(!this.paused&&!e.relatedTarget)this.pointer={x:0,y:0};});
     document.addEventListener("visibilitychange",()=>{this.lastTime=0;if(document.hidden)this.cancelMapGesture?.();});
     this.enableOrbit();
     this.enableMapOrbit();
-    this.tick=this.tick.bind(this);requestAnimationFrame(this.tick);
+    this.tick=this.tick.bind(this);this.frameId=requestAnimationFrame(this.tick);
   }
   enableOrbit(){
     const zone=document.getElementById("orbitar"),door=this.hangarDoor;let drag=null,blockedClick=null;
@@ -145,7 +145,21 @@ class StarJourney {
       this.setMapRotation(mul3(turn,this.mapRotation));
     });
   }
+  setPaused(paused){
+    if(Boolean(this.paused)===paused)return;
+    this.paused=paused;this.lastTime=0;
+    if(paused){
+      cancelAnimationFrame(this.frameId);
+      this.cancelMapGesture?.();
+    }else{
+      this.resize();
+      this.frameId=requestAnimationFrame(this.tick);
+    }
+    // Repaint once at the current pose to remove or restore the shuttle.
+    this.render();
+  }
   resize() {
+    if(this.paused)return;
     const box=this.root.getBoundingClientRect(),w=Math.max(1,box.width),h=Math.max(1,box.height);
     const density=window.devicePixelRatio||1, sameFrame=w===this.w&&h===this.h;
     if(sameFrame&&density===this.displayDensity)return;
@@ -782,7 +796,7 @@ class StarJourney {
     if(this.workshopShip){
       const s=this.workshopShip;
       this.planets.shuttle(s.center,s.size,s.rotation,s.thrust,s.light,false,s.heat,0,0,0,s.bayPlane);
-    }else if(!this.workshopPhase&&!this.rankShip){
+    }else if(!this.workshopPhase&&!this.rankShip&&!this.paused){
       this.submitShip(cam,!!still,lights?.ship);
     }
     const frame=still?[this.w,this.h,this.displayDensity,orbit.toYaw,orbit.toPitch,this.reduced.matches].join("|"):null;
@@ -814,7 +828,8 @@ class StarJourney {
     }
   }
   tick(now){
-    requestAnimationFrame(this.tick);
+    if(this.paused)return;
+    this.frameId=requestAnimationFrame(this.tick);
     if(document.hidden||this.inGalaxy||this.workshopPhase){this.lastTime=0;return;}
     if((window.devicePixelRatio||1)!==this.displayDensity)this.resize();
     const gap=this.planets.ready?(this.flight||this.departure||this.lessonLanding||this.conquestBurst||this.lessonTakeoff||this.tween||this.mapDragging||this.mapReturn?14:30):40;

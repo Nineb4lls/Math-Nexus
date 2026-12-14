@@ -10,6 +10,13 @@ function mountRanking(client) {
   let selected = '', controller, timer;
   const hud = document.querySelector('#rank-hud');
   const meters = [...hud.querySelectorAll('[data-metric]')];
+  for (const meter of meters) {
+    meter.addEventListener('click', () => {
+      const show = meter.getAttribute('aria-pressed') !== 'true';
+      for (const item of meters) item.setAttribute('aria-pressed',String(show && item === meter));
+    });
+    meter.addEventListener('blur', () => meter.setAttribute('aria-pressed','false'));
+  }
 
   const medals = ['Ouro','Prata','Bronze'];
   function showMetrics(values) {
@@ -25,7 +32,6 @@ function mountRanking(client) {
     metrics.forEach(([key,label], index) => {
       const meter = meters[index];
       meter.dataset.metric = key;
-      meter.title = label;
       meter.querySelector('small').textContent = label;
     });
     const group = meters[2].querySelector('svg');

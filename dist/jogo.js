@@ -95,9 +95,10 @@ function placeMap(points,worlds,mapAmount,sun,obstacles){
   }
   if(!labelSizes||labelSizes.width!==innerWidth||labelSizes.height!==innerHeight){
     const fixed=[...document.querySelectorAll(
-      '.marca,#voltar-galaxia,#nav,#som,.map-heading,#rank-hud[data-viewer="staff"],#ranking[data-viewer="staff"] :is(.rank-profile,summary)'
+      '.marca,#voltar-galaxia,#nav,#som,#rank-hud,#ranking .rank-profile'
     )].map(el=>{
-      const r=el.getBoundingClientRect();return {x:r.x-3,y:r.y-3,w:r.width+6,h:r.height+6};
+      const r=el.getBoundingClientRect(),pad=el.id==="rank-hud"?10:3;
+      return {x:r.x-pad,y:r.y-pad,w:r.width+2*pad,h:r.height+2*pad};
     });
     labelSizes={width:innerWidth,height:innerHeight,fixed,prior:[],items:hitButtons.map(button=>{
       const name=button.firstElementChild,badge=name.firstElementChild;
@@ -137,7 +138,7 @@ function placeMap(points,worlds,mapAmount,sun,obstacles){
     const below=up+pad,above=-up-h-pad,beside=side+w/2+pad,diagonal=side*.72+w*.38;
     const candidates=[[0,below],[0,above],[beside,-h/2],[-beside,-h/2],
       [diagonal,below],[-diagonal,below],[diagonal,above],[-diagonal,above]];
-    for(const gap of [19,42,68]){
+    for(const gap of (innerWidth<700?[16,31,49,72,99,124,148]:[19,42,68])){
       candidates.push([0,below+gap],[0,above-gap],[beside+gap,-h/2],[-beside-gap,-h/2],
         [diagonal,below+gap],[-diagonal,below+gap],[diagonal,above-gap],[-diagonal,above-gap]);
     }
@@ -226,8 +227,22 @@ const galaxy=new GalaxyMenu(stages,stage=>{
   try{return readProgress(stage.key,stage.worlds);}catch{progressIssue();return fresh(stage.worlds);}
 },adminAccess);
 document.fonts.ready.then(()=>{labelSizes=null;});
-const classProfile=document.querySelector('#ranking[data-viewer="staff"] .rank-profile');
-if(classProfile)new ResizeObserver(()=>{labelSizes=null;}).observe(classProfile);
+const mapControls=new ResizeObserver(()=>{labelSizes=null;});
+for(const control of document.querySelectorAll('#rank-hud,#ranking .rank-profile'))mapControls.observe(control);
+
+// Observe the native dialog so Escape, the close button and a session ending
+// all restore the same scene, without changing the current view or progress.
+function watchClassStats(dialog,root,exterior){
+  const sync=()=>{
+    const paused=dialog.open;
+    root.classList.toggle("class-stats-active",paused);
+    if(exterior.visible)exterior.setPaused(paused);
+    else scene?.setPaused(paused);
+    sound.setPaused(paused);
+  };
+  new MutationObserver(sync).observe(dialog,{attributes:true,attributeFilter:["open"]});
+  if(dialog.open)sync();
+}
 const destinations=byId("destinos");
 function holdMap(){if(scene)scene.mapHold=destinations.matches(":focus-within")||!!destinations.querySelector(".planet-hit:hover");}
 for(const event of ["pointerover","pointerout","focusin","focusout"])destinations.addEventListener(event,()=>queueMicrotask(holdMap));
@@ -808,3 +823,4 @@ if(nexus){
   window.addEventListener("pagehide",()=>nexus.track(nexus.clockKey,false));
 }
 showGalaxy(null,{focus:false});
+if(nexus&&nexus.session.student.role!=="student")watchClassStats(byId("class-stats"),byId("universo"),galaxy.exterior);

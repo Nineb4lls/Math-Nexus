@@ -106,7 +106,15 @@ class GalaxyExterior {
   }
 
   queueFrame() {
-    if (this.visible && !document.hidden && !this.frame) this.frame = requestAnimationFrame(this.render);
+    if (this.visible && !this.paused && !document.hidden && !this.frame) this.frame = requestAnimationFrame(this.render);
+  }
+
+  setPaused(paused) {
+    this.paused = paused;
+    // Keep the existing frame and parking position. Drop pending worker draws.
+    this.volume.setVisible(this.visible && !paused);
+    if (paused) this.stop();
+    else this.requestDraw();
   }
 
   stop() {
@@ -179,7 +187,7 @@ class GalaxyExterior {
 
   render(now) {
     this.frame = 0;
-    if (!this.visible || document.hidden) return;
+    if (!this.visible || this.paused || document.hidden) return;
     const rootWidth = this.root.clientWidth, rootHeight = this.root.clientHeight;
     const width = this.berth.clientWidth, height = this.berth.clientHeight, density = devicePixelRatio || 1;
     if (!width || !height) return;
