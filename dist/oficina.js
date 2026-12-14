@@ -133,20 +133,20 @@ class ShipWorkshop {
     const panel=this.panel=byId("oficina-opcoes"),menu=panel.querySelector(".oficina-categorias");
     this.axes={wings:["wingX","wingY","span","wingSweep","wingBank","wingRoll","wingFlip","wingCurve","wingWidth"],engine:["motorX","motorY","powerSize"],fin:["finX","finY","finSize"],cockpit:["glassX","glassY","glassSize"],nose:[null,null,"noseSize"]};
     const categories={
-      paint:["Pintura","M12 3a9 9 0 1 0 0 18c4 0-1-6 4-6h2c6 0 3-12-6-12Z M7 11h1m2-4h1m4 1h1"],
-      wings:["Asas","M12 4 2 18l8-3 2-7 2 7 8 3Z M12 13v7"],
-      engine:["Propulsores","M2 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M6 12h2m8 0h2"],
-      cockpit:["Cabine","M3 16C3 1 21 1 21 16Z M2 19h20 M7 12q1-3 4-3"],
-      nose:["Ponta","M3 6q11-1 19 6-8 7-19 6Z M8 6v12"],
-      fin:["Cauda","M3 19h18l-7-4L8 4H4l2 11Z M6 15h8"]
+      paint:["Pintura",'<g transform="rotate(23 24 19)"><path fill="#fff" d="M16 14h17v18H16z"/><path fill="#8485ef" d="M16 18h17v11H16z"/><path fill="#bac8ed" d="M16 14l4-5h9l4 5z"/><path fill="#fff" d="M22 9V5h6v4z"/><path d="M18 32h13M19 25l6-4 4 1"/></g><path stroke="#4776c6" d="M34 10l7-1m-7-2 5-3m-5 9 6 2"/>'],
+      wings:["Asas",'<path fill="#879af2" d="M22 6 3 26l1 5 17-7zm4 0 19 20-1 5-17-7z"/><path fill="#cbe8ff" d="m4 25 16-8-1 5-15 8zm40 0-16-8 1 5 15 8z"/><path fill="#fff" d="M24 3q-5 5-4 19l-2 9 6-3 6 3-2-9q1-14-4-19z"/><path fill="#4bbee9" d="m24 9-2 7h4z"/>'],
+      engine:["Propulsores",'<path fill="#a4b3da" d="m3 17 7-9h10l5 6 6-6h9l5 9v6H3z"/><g fill="#63769a"><circle cx="13" cy="21" r="10"/><circle cx="35" cy="21" r="10"/></g><g fill="#69e4ff"><circle cx="13" cy="21" r="6"/><circle cx="35" cy="21" r="6"/></g><path stroke="white" d="m10 20 2-2m20 2 2-2"/>'],
+      cockpit:["Cabine",'<path fill="#e3ecff" d="M4 25q20-9 40 0l-3 5H7z"/><path fill="#52b8df" d="M8 24C8 4 33-3 40 24Q24 29 8 24Z"/><path fill="#6274bd" d="M26 8q8 3 8 17l6-1Q37 10 26 8z"/><path stroke="white" stroke-width="3" d="M14 18q1-4 6-6"/>'],
+      nose:["Ponta",'<path fill="#d9e9fc" d="M4 8h15q15 1 26 10-12 10-26 10H4l4-10z"/><path fill="#8984ed" d="M20 8q16 2 25 10-10 8-25 10 6-10 0-20z"/><path d="M7 15h9m-9 6h6"/><path stroke="white" d="m27 13 7 2"/>'],
+      fin:["Cauda",'<path fill="#8984ed" d="M15 26 6 5h10q3 0 5 3l15 18Z"/><path fill="#c1eaff" d="m9 12 14-1 4 5-16 1Z"/><path fill="#edf5ff" d="M4 29q7-6 17-6 12 0 23 7H4z"/><path d="m18 24-9 6h15l6-5" fill="#839ddf"/>']
     };
     menu.replaceChildren();
     for(const field of panel.querySelectorAll("fieldset"))field.remove();
     this.tabs=[];
-    for(const [part,[name,path]] of Object.entries(categories)){
+    for(const [part,[name,icon]] of Object.entries(categories)){
       const b=document.createElement("button");
       b.type="button";b.dataset.category=part;
-      b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'+name+'<small></small>';
+      b.innerHTML='<svg viewBox="0 0 48 36" aria-hidden="true">'+icon+'</svg><span>'+name+'</span><small></small>';
       b.onclick=()=>{
         this.choose(part);
         if(part==="engine")this.rearView();
@@ -299,17 +299,20 @@ class ShipWorkshop {
       let drag;
       pin.onpointerdown=e=>{
         if(!e.isPrimary||e.button!==0||this.saving)return;
-        this.stopCamera();this.choose(part);this.selectedSide=side;
+        this.stopCamera();this.choose(part);
         pin.setPointerCapture(e.pointerId);
-        drag={id:e.pointerId,x:e.clientX,y:e.clientY,base:{...this.draft},moved:false};
+        drag={began:e.timeStamp,id:e.pointerId,x:e.clientX,y:e.clientY,base:{...this.draft},moved:false};
       };
       pin.onpointermove=e=>{
         if(!drag||drag.id!==e.pointerId||this.saving)return;
         const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
         if(!drag.moved&&Math.hypot(dx,dy)<3)return;
-        if(!drag.moved){this.remember();drag.moved=true}
+        if(!drag.moved){
+          this.remember();drag.moved=true;
+          drag.resize=e.pointerType==="touch"&&e.timeStamp-drag.began>350;
+        }
         const [a,b]=this.axes[part],base=drag.base;
-        if(sizeKey&&(!a||e.shiftKey)){
+        if(sizeKey&&(!a||e.shiftKey||drag.resize)){
           this.draft[sizeKey]=limit(Math.round(base[sizeKey]-dy*1.7),-100,100);this.queueFit();return;
         }
         const project=(x,y)=>this.projectGrip(part,side,{...base,[a]:x,[b]:y});
@@ -326,13 +329,8 @@ class ShipWorkshop {
     }
   }
   setupScale(){
-    const grip=document.createElement("button");
-    grip.type="button";grip.className="size-grip";grip.textContent="↗";
-    grip.title="Arraste para aumentar ou diminuir";
-    grip.setAttribute("aria-label",grip.title);
-    this.bench.append(grip);this.sizeGrip=grip;
     const activeKey=()=>this.axes[this.panel.dataset.category]?.[2];
-    let pull=null,lastWheel=0,previousKey;
+    let lastWheel=0,previousKey;
     const change=(key,n)=>{
       if(!key||this.saving||this.phase!=="edit")return;
       this.draft[key]=limit(Math.round(n),-100,100);
@@ -347,23 +345,6 @@ class ShipWorkshop {
       previousKey=key;lastWheel=now;
       change(key,this.draft[key]-Math.sign(e.deltaY)*Math.min(12,Math.max(2,Math.abs(e.deltaY)*.12)));
     },{passive:false});
-    grip.onpointerdown=e=>{
-      if(!e.isPrimary||e.button!==0||this.saving)return;
-      const key=activeKey();if(!key)return;
-      this.stopCamera();grip.setPointerCapture(e.pointerId);
-      pull={id:e.pointerId,key,value:this.draft[key],x:e.clientX,y:e.clientY,moved:false};
-    };
-    grip.onpointermove=e=>{
-      if(!pull||pull.id!==e.pointerId)return;
-      if(!pull.moved){this.remember();pull.moved=true}
-      change(pull.key,pull.value+(e.clientX-pull.x+pull.y-e.clientY)*1.2);
-    };
-    grip.onlostpointercapture=()=>{pull=null};
-    grip.onkeydown=e=>{
-      const step={ArrowUp:10,ArrowRight:10,ArrowLeft:-10,ArrowDown:-10}[e.key];
-      if(!step)return;
-      e.preventDefault();this.remember();change(activeKey(),this.draft[activeKey()]+step);
-    };
   }
   // Select the closest visible triangle, including the fuselage as an occluder.
   pickPart(event){
@@ -434,8 +415,9 @@ class ShipWorkshop {
     this.wingTools.hidden=part!=="wings";
     for(const b of this.tabs)b.setAttribute("aria-pressed",String(b.dataset.category===part));
     for(const field of this.panel.querySelectorAll("fieldset"))field.hidden=field.dataset.part!==part;
-    this.bench.querySelector(".bay-tip").textContent=part==="wings"?"Arraste os controles para orientar as asas. Role para mudar o tamanho.":this.axes[part]?
-      "Role para mudar o tamanho ou arraste a seta ↗":
+    const touch=matchMedia("(pointer:coarse)").matches;
+    this.bench.querySelector(".bay-tip").textContent=this.axes[part]?
+      (touch?"Segure o ponto e arraste para ajustar o tamanho.":part==="wings"?"Arraste os botões para ajustar as asas. Role para redimensionar.":"Role o mouse para ajustar o tamanho da peça.") :
       "Arraste o cenário para girar a câmera";
     this.syncControls();
     for(const {pin,part:key} of this.pins)pin.classList.toggle("selected",part===key);
@@ -718,7 +700,6 @@ class ShipWorkshop {
       const v=eye(p);v[0]+=dx*5.35/camera.focal;v[1]+=dy*5.35/camera.focal;return v;
     };
     this.camera=camera;
-    let selected=null;
     for(const {pin,part,side} of this.pins){
       const {x,y}=this.projectGrip(part,side,this.draft);
       // Both wings share their mount. Keep the near grip accessible on narrow screens.
@@ -726,14 +707,7 @@ class ShipWorkshop {
       const occluded=(part==="nose"&&facing<-.62)||(part==="engine"&&facing>.56)||
         (part==="wings"&&side*Math.cos(this.yaw)<0&&(compact||Math.abs(Math.cos(this.yaw))>.9));
       pin.hidden=occluded&&!pin.matches(":active");
-      if(part===this.panel.dataset.category&&!pin.hidden&&(!selected||side===this.selectedSide))selected={x,y};
       pin.style.transform="translate("+x+"px,"+y+"px) translate(-50%,-50%)";
-    }
-    this.sizeGrip.hidden=clean||!this.axes[this.panel.dataset.category];
-    if(!this.sizeGrip.hidden){
-      const {x,y}=selected||{x:w*.71,y:h*.43};
-      const gx=limit(x+52,36,w-30),gy=limit(y-48,30,h-30);
-      this.sizeGrip.style.transform="translate("+gx+"px,"+gy+"px) translate(-50%,-50%)";
     }
     renderer.begin(w,h,camera.focal,-1);
     renderer.workshop(this.interior,camera);
