@@ -537,7 +537,7 @@ function videoCheckpoint(){
   if(nexus)return nexus.journey.planets[planetId].attempt.videoDue||0;
   const count=solved[quiz.world],list=responses[quiz.world];
   const cleared=Number(localStorage.getItem(videoStorageKey(quiz)))||0;
-  return list.slice(cleared,count).filter(r=>r?.correct===false).length>=3?count:0;
+  return list.slice(cleared,count).filter(r=>r?.correct===false).length>=2?count:0;
 }
 function showSubjectVideos(current,due,planetId){
   const attempt=nexus.journey.planets[planetId].attempt;

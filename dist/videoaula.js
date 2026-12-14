@@ -130,7 +130,7 @@ class PlanetVideo {
     });
     this.group.replaceChildren(...this.buttons);
     this.message=required
-      ?(lesson.parts?"Você acumulou três erros. Escolha uma das aulas e assista até o fim para continuar.":"Você acumulou três erros. Assista à aula até o fim para continuar.")
+      ?(lesson.parts?"Você acumulou dois erros. Escolha uma das aulas e assista até o fim para continuar.":"Você acumulou dois erros. Assista à aula até o fim para continuar.")
       :(lesson.parts?"Você pode assistir a uma ou às duas aulas ou começar o desafio agora.":"Você pode assistir agora ou começar o desafio.");
     this.action.textContent=required?"Assista para continuar":(lesson.parts?"Começar desafio":"Pular vídeo e começar");
     this.action.disabled=required;

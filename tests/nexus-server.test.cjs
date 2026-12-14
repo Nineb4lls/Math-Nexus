@@ -195,8 +195,9 @@ test('erro no reforço entra na contagem do vídeo e não cria outro reforço',(
   const a=rec.planets.soma.attempts[rec.planets.soma.currentId];
   const wrong=q=>submitAnswer(rec,{planetId:'soma',attemptId:a.id,questionId:q.id,choiceId:q.choices.find(c=>c.id!==q.answerId).id,requestId:a.id+':'+q.id,activeMs:99});
   wrong(a.questions[0]);wrong(a.practicePool[0]);assert.ok(!a.pendingPractice);
-  wrong(a.questions[1]);assert.equal(a.videoDue,3);assert.ok(a.pendingPractice);
-  assert.throws(()=>wrong(a.practicePool[1]),{status:409});
+  assert.equal(a.videoDue,2);
+  assert.throws(()=>wrong(a.questions[1]),{status:409});
+  watchIfDue(rec);wrong(a.questions[1]);assert.equal(a.videoDue,0);assert.ok(a.pendingPractice);
 });
 test('ADM retoma a questão 2 errada, faz o reforço na posição 2 e segue para a 3',async()=>{
   const s=setup();s.users.alice.role='admin';
@@ -221,6 +222,9 @@ test('ADM retoma a questão 2 errada, faz o reforço na posição 2 e segue para
   assert.equal(attempt.practice.position,2);
   attempt=await answerItem(attempt.practice,false);
   assert.equal(attempt.practice,null);assert.equal(attempt.responses.length,2);
+  assert.equal(attempt.videoDue,3);
+  s.setTime(1084000);
+  assert.equal((await s.request('/lesson-video',{planetId,attemptId:attempt.id,checkpoint:3},headers)).statusCode,200);
   attempt=await answerItem(attempt.questions[2],true);
   assert.equal(attempt.responses.length,3);
 });
@@ -228,7 +232,7 @@ test('ADM retoma a questão 2 errada, faz o reforço na posição 2 e segue para
 test('server grants once on approval, keeps balances separate and recalculates an admin reset',async()=>{
   const s=setup(),a=await s.login(),b=await s.login('bob');
   const headers={cookie:a.cookie,'x-math-csrf':a.csrf};
-  let earned=0;
+  let earned=0,time=1000000;
   for (const [planetId,correct,points,credits] of [['soma',11,73,36],['subtracao',15,150,60]]){
     s.data.set('banks/'+planetId,bank());
     const start=await s.request('/attempts',{planetId,retry:false},headers);
@@ -241,7 +245,7 @@ test('server grants once on approval, keeps balances separate and recalculates a
       assert.equal(response.statusCode,200);
       const checkpoint=response.body.planets[planetId].attempt.videoDue;
       if(checkpoint){
-        s.setTime(1084000);
+        s.setTime(time+=84000);
         assert.equal((await s.request('/lesson-video',{planetId,attemptId:attempt.id,checkpoint},headers)).statusCode,200);
       }
       if(i<14){assert.equal(response.body.credits,earned);continue;}
@@ -275,13 +279,17 @@ test('last required practice must finish before either reward is earned',()=>{
   assert.equal(publicJourney(record).credits,0);
   assert.equal(publicJourney(record).planets.soma.attempt.result,null);
   submit(a.practicePool[14],false);
+  assert.equal(a.videoDue,16);
+  assert.equal(publicJourney(record).credits,0);
+  assert.equal(a.result,null);
+  watchIfDue(record);
   const state=publicJourney(record);
   assert.equal(state.credits,46);
   assert.equal(state.planets.soma.attempt.result.credits,46);
   assert.equal(state.planets.soma.attempt.result.points,91);
 });
 
-test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o reforço',async()=>{
+test('a cada dois erros acumulados, exige a aula do próprio planeta e retoma o reforço',async()=>{
   const s=setup();s.users.alice.role='admin';
   const login=await s.login(),headers={cookie:login.cookie,'x-math-csrf':login.csrf};
   let time=1000000;
@@ -297,9 +305,9 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
       assert.equal(reply.statusCode,status);
       if(status===200)current=reply.body.planets[planetId].attempt;
     };
-    for(const checkpoint of [5,11]){
-      if(checkpoint===11)await send(true);
-      for(const right of [false,true,false,true]){
+    for(const checkpoint of [3,7]){
+      if(checkpoint===7)await send(true);
+      for(const right of [false,true]){
         await send(right);assert.equal(current.videoDue,0);
       }
       await send(false);assert.equal(current.videoDue,checkpoint);

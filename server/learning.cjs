@@ -167,12 +167,13 @@ function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},
     finishSubjectAttempt(planet,attempt,now);
     return record;
   }
-  requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint)&&checkpoint>=3,409,'Tentativa inválida.');
+  requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint)&&checkpoint>=2,409,'Tentativa inválida.');
   if(attempt.videoCleared===checkpoint&&!attempt.videoDue)return record;
   requireValue(attempt.videoDue===checkpoint&&now-attempt.videoDueAt>=times[selected-1],409,'Conclua a videoaula para continuar.');
   attempt.videoCleared=checkpoint;
   attempt.videoDue=0;
   delete attempt.wrongStreak;
+  finishSubjectAttempt(planet,attempt,now);
   return record;
 }
 
@@ -227,14 +228,14 @@ function submitAnswer(record,body,now=Date.now(),role=null){
     finishSubjectAttempt(planet,attempt,now);
     return record;
   }
-  if(responses.length===15&&!attempt.pendingPractice){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:[...responses,...practice].reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
   if(!response.correct&&!attempt.result&&Object.hasOwn(videoMinimumMs,planetId)&&
      !(planetId==="multiplicacao"&&attempt.title==="Multiplicação")&&
      !(planetId==="divisao"&&attempt.title==="Divisão")&&
-     answerHistory(responses,practice).slice(attempt.videoCleared||0).filter(r=>!r.correct).length>=3){
+     answerHistory(responses,practice).slice(attempt.videoCleared||0).filter(r=>!r.correct).length>=2){
     attempt.videoDue=responses.length+practice.length;
     attempt.videoDueAt=now;
   }
+  finishSubjectAttempt(planet,attempt,now);
   return record;
 }
 function publicQuestion(q){
