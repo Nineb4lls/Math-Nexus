@@ -213,6 +213,7 @@
           <div id="modelo-oficina" aria-hidden="true"><canvas id="oficina-gl"></canvas><canvas id="oficina-2d" hidden></canvas></div>
           <div class="oficina-cabecalho">
             <h2 id="oficina-titulo" tabindex="-1">Oficina da nave</h2>
+            <span id="oficina-saldo"></span>
           </div>
           <p class="sr-only" id="ajuda-camera">Arraste para olhar ao redor da nave. No teclado, use as setas para mover a câmera e Home para voltar à vista inicial.</p>
           <div id="oficina-giro" role="group" tabindex="0" aria-label="Mover a câmera da oficina" aria-describedby="ajuda-camera" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
@@ -230,6 +231,17 @@
           <button id="oficina-salvar" type="button" class="primary">Salvar e decolar</button>
         </div>
       </section>
+    </dialog>
+    <dialog id="oficina-compra" aria-labelledby="compra-titulo" aria-describedby="compra-saldo">
+      <h2 id="compra-titulo">Confirmar compra</h2>
+      <p>Você paga uma vez e pode usar as peças em outras montagens.</p>
+      <ul id="compra-itens"></ul>
+      <div class="compra-total">Total <strong id="compra-total"></strong></div>
+      <p id="compra-saldo"></p>
+      <p id="compra-erro" role="alert"></p>
+      <button type="button" class="primary" id="compra-confirmar">Comprar e decolar</button>
+      <button type="button" class="outline" id="compra-voltar" autofocus>Voltar à oficina</button>
+      <button type="button" id="compra-retirar">Usar só peças liberadas</button>
     </dialog>
     <dialog id="quiz" aria-labelledby="activity-title" aria-describedby="quiz-progress">
       <div class="activity-header">

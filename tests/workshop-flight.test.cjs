@@ -398,6 +398,81 @@ test('painting each part only changes its own materials at both detail levels',(
   }
 });
 
+function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
+  const model=require('../dist/modelos.js');
+  const node=()=>({
+    dataset:{},classList:{toggle(){}},attributes:{},children:[],
+    setAttribute(k,v){this.attributes[k]=v;},append(...nodes){this.children.push(...nodes);},
+    replaceChildren(){this.children=[];},showModal(){this.open=true;},close(){this.open=false;}
+  });
+  const controls=new Map();
+  const byId=id=>{if(!controls.has(id))controls.set(id,node());return controls.get(id);};
+  const calls=[],workshop={unlimited,purchases,starter:model.SHIP_BONUS};
+  const client={journey:{credits,workshop,planets:{soma:{completed:true}}},async request(route,body){
+    calls.push({route,body});
+    const {purchase,...outfit}=body;
+    return {outfit,credits:credits-Object.values(purchase||{}).reduce((sum,n)=>sum+n,0),
+      workshop:{...workshop,purchases:{...purchases,...purchase}}};
+  }};
+  const sandbox=vm.createContext({...model,byId,document:{createElement:node},MathNexusConnection:client,cancelAnimationFrame(){}});
+  const Bench=vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/oficina.js'),'utf8')+'\nShipWorkshop',sandbox);
+  const offers=model.SHIP_OPTIONS.wings.map(item=>({part:'wings',item,badge:node(),label:node(),input:node()}));
+  const shop=Object.assign(Object.create(Bench.prototype),{
+    phase:'edit',draft:model.shipOutfit(),equipped:model.shipOutfit(),history:[],panel:node(),offers,
+    scene:{planets:{setShuttle(){}}},renderer:{setShuttle(){}},dialog:node(),checkout:byId('oficina-compra'),
+    stopCamera(){},startTransit(){},refreshFit(){this.updateOrder();}
+  });
+  shop.showPrices();
+  return {shop,byId,client,calls,label:id=>offers.find(o=>o.item.id===id).label.title};
+}
+test('previewing, cancelling and switching parts only charge the final confirmed selection once',async()=>{
+  const {shop,byId,client,calls,label}=checkoutBench();
+  assert.match(label('arco'),/Grátis/);assert.match(label('sp778'),/28 créditos/);
+  Object.assign(shop.draft,{wings:'sp778',nose:'manta'});
+  shop.updateOrder();
+  assert.equal(byId('oficina-salvar').dataset.total,40);
+  await shop.depart(true);
+  assert.ok(shop.checkout.open);assert.equal(calls.length,0);
+  assert.equal(byId('compra-itens').children.length,2);
+  assert.match(byId('compra-saldo').textContent,/20 créditos/);
+  shop.checkout.close();shop.draft.wings='sp764';
+  await shop.depart(true);
+  assert.equal(calls.length,0);
+  const confirm=byId('compra-confirmar');
+  await Promise.all([confirm.onclick(),confirm.onclick()]);
+  assert.equal(calls.length,1);assert.equal(calls[0].route,'/outfit');
+  assert.deepEqual({...calls[0].body.purchase},{'wings:sp764':20,'nose:manta':12});
+  assert.equal(client.journey.credits,28);assert.equal(client.journey.planets.soma.completed,true);
+  assert.equal(shop.equipped.wings,'sp764');assert.equal(shop.phase,'out');assert.equal(shop.checkout.open,false);
+  shop.showPrices();
+  assert.match(label('sp764'),/Adquirida/);assert.equal(byId('oficina-salvar').dataset.total,0);
+});
+test('insufficient credits show the shortfall and removing unowned parts keeps free changes and paint',async()=>{
+  const {shop,byId,calls}=checkoutBench({credits:7});
+  Object.assign(shop.draft,{wings:'flecha',engine:'triplo',bodyColor:'#ffeedd'});
+  await shop.depart(true);
+  assert.equal(byId('compra-confirmar').hidden,true);
+  assert.match(byId('compra-saldo').textContent,/Falta 1 crédito\./);
+  assert.equal(calls.length,0);
+  shop.removeOrder();
+  assert.equal(shop.draft.wings,'delta');assert.equal(shop.draft.engine,'triplo');
+  assert.equal(shop.draft.bodyColor,'#ffeedd');assert.equal(shop.checkout.open,false);
+  await shop.depart(true);
+  assert.equal(calls.length,1);assert.equal(calls[0].body.purchase,undefined);
+});
+test('staff see the price without a purchase prompt and students can leave a paid preview for free',async()=>{
+  const staff=checkoutBench({unlimited:true,credits:0});
+  staff.shop.draft.wings='sp778';staff.shop.updateOrder();
+  assert.match(staff.label('sp778'),/28 créditos/);
+  assert.equal(staff.byId('oficina-salvar').dataset.total,0);
+  await staff.shop.depart(true);
+  assert.equal(staff.calls.length,1);assert.equal(staff.calls[0].body.purchase,undefined);
+  const student=checkoutBench();
+  student.shop.draft.wings='sp778';
+  await student.shop.depart(false);
+  assert.equal(student.calls.length,0);assert.equal(student.shop.equipped.wings,'delta');
+});
+
 function paintBench(){
   const {workshopCamera,shuttleGeometry,shipOutfit}=vm.runInContext('({workshopCamera,shuttleGeometry,shipOutfit})',ctx);
   const width=1100,height=690,left=14,top=22;

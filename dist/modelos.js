@@ -231,6 +231,34 @@ function shipOutfit(input){
   outfit.wingFlip=Number(outfit.wingFlip===1);
   return outfit;
 }
+
+// Base prices in credits. The original ship and one extra per category are free.
+const SHIP_PRICES={
+  wings:{delta:0,flecha:8,arco:8,flechaRaio:12,flechaFalcao:12,flechaJato:16,flechaEco:8,
+    arcoLua:12,arcoOnda:16,arcoConcha:16,arcoSatelite:20,sp717:8,sp727:12,sp749:20,sp760:20,sp764:20,sp775:16,sp778:28},
+  engine:{central:0,sp559:8,sp602:12,sp604:12,sp622:16,duplo:12,eclipse2:16,vetor2:16,orbita2:20,
+    triplo:8,delta3:16,arco3:20,prisma3:28},
+  cockpit:{bolha:0,sp469:8,sp480:8,sp486:12,sp496:20},
+  nose:{original:0,sp7:8,sp39:8,manta:12,polar:16},
+  fin:{reta:0,sp727:8,sp753:8,sp764:16,vela:8,lince:12,gemini:12,auroraV:16,tesoura:12,andorinha:16,coroa:16,tridente:20,leque:24}
+};
+const SHIP_BONUS={wings:"arco",engine:"triplo",cockpit:"sp469",nose:"sp7",fin:"sp727"};
+function shipPrice(part,id,workshop){
+  const starter=workshop?.starter?.[part]??SHIP_BONUS[part];
+  return id===starter?0:SHIP_PRICES[part][id];
+}
+function shipOrder(outfit,workshop){
+  const items={};
+  if(workshop.unlimited)return items;
+  for(const part of Object.keys(SHIP_PRICES)){
+    const id=outfit[part],key=part+":"+id;
+    if(!id||Object.hasOwn(workshop.purchases,key))continue;
+    const price=shipPrice(part,id,workshop);
+    if(price)items[key]=price;
+  }
+  return items;
+}
+if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder};
 function wingFamily(id){
   return id.startsWith("flecha")?"flecha":id.startsWith("arco")?"arco":"outras";
 }

@@ -1,6 +1,7 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
 const {lessonRewards}=require('../dist/progresso.js');
+const {SHIP_BONUS,SHIP_PRICES,shipOutfit}=require('../dist/modelos.js');
 const {finalQuestions}=require('./final.cjs');
 const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo','final'];
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
@@ -289,7 +290,22 @@ function journeyRewards(record){
     points+=reward.points;
     credits+=reward.credits;
   }
-  return {points,credits,byAttempt};
+  // Purchases store the price paid, so changing the catalog never reprices old orders.
+  const spent=Object.values(record?.workshop?.purchases||{}).reduce((sum,price)=>sum+price,0);
+  return {points,credits:Math.max(0,credits-spent),byAttempt};
+}
+function workshopFor(record,role){
+  const unlimited=role==='teacher'||role==='admin';
+  const starter={...SHIP_BONUS,...record?.workshop?.starter};
+  // Preserve an existing student's design as their one bonus in each category.
+  // The first save freezes these choices before we replace the old outfit.
+  if(!record?.workshop&&record?.outfit&&!unlimited){
+    const saved=shipOutfit(record.outfit);
+    for(const part of Object.keys(starter)){
+      if(SHIP_PRICES[part][saved[part]]>0)starter[part]=saved[part];
+    }
+  }
+  return {unlimited,starter,purchases:record?.workshop?.purchases||{}};
 }
 function publicJourney(record,role=null){
   const {credits,byAttempt}=journeyRewards(record);
@@ -300,7 +316,7 @@ function publicJourney(record,role=null){
   for(const spec of Object.values(MOONS)){
     if(record?.[spec.field]&&canPlayMoon(record,spec,role))extras[spec.field]=publicMoon(record[spec.field],spec.title);
   }
-  return {...extras,credits,outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
+  return {...extras,credits,workshop:workshopFor(record,role),outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
       id:a.id,number:a.number,title:a.title,...(bySubject(id,a)?{watched:p.watched||[],videoDue:requiredPart(id,p,a)}:{videoDue:a.videoDue||0}),
@@ -312,4 +328,4 @@ function publicJourney(record,role=null){
     }:null}];
   }))};
 }
-module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,publicJourney};
+module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,workshopFor,publicJourney};

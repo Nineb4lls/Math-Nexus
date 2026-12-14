@@ -1,6 +1,7 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,publicJourney}=require('./learning.cjs');
+const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,publicJourney}=require('./learning.cjs');
+const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
@@ -10,6 +11,19 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const challenge=value=>createHash('sha256').update(value).digest('base64url');
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const opaque=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
+function saveOutfit(current,role,outfit,confirmation){
+  // Rebuild both the balance and order on each database transaction retry.
+  const record=syncRewards(current);
+  const workshop=workshopFor(current,role);
+  const items=shipOrder(outfit,workshop);
+  for(const [key,price] of Object.entries(items)){
+    requireValue(confirmation?.[key]===price,409,'Confira as peças e confirme a compra antes de decolar.');
+  }
+  const total=Object.values(items).reduce((sum,price)=>sum+price,0);
+  requireValue(record.credits>=total,409,'Saldo insuficiente. Revise as peças selecionadas.');
+  const purchases={...workshop.purchases,...items};
+  return {...record,outfit,credits:record.credits-total,workshop:{starter:workshop.starter,purchases}};
+}
 function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',now=Date.now}){
   return async function handler(req,res){
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
@@ -108,32 +122,24 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         send(200,publicJourney(updated,student.role));return;
       }
       if(route==='/api/math/outfit'){
-        const catalog={
-          paint:["solar","azul","menta","violeta","coral","grafite","eclipse","ouro","gelo","magma","jade","rosa","cosmos","abissal","cobre","limonada","rubi","perola"],
-          wings:["delta","flecha","arco","flechaRaio","flechaFalcao","flechaJato","flechaEco","arcoLua","arcoOnda","arcoConcha","arcoSatelite","sp717","sp727","sp749","sp760","sp764","sp775","sp778"],
-          engine:["central","sp559","sp602","sp604","sp622","duplo","eclipse2","vetor2","orbita2","triplo","delta3","arco3","prisma3"],
-          nose:["original","sp7","sp39","manta","polar"],
-          cockpit:["bolha","sp469","sp480","sp486","sp496"],
-          fin:["reta","sp727","sp753","sp764","vela","lince","gemini","auroraV","tesoura","andorinha","coroa","tridente","leque"]
-        };
         const outfit={};
-        for(const [part,choices] of Object.entries(catalog)){
+        for(const part of ['paint',...Object.keys(SHIP_PRICES)]){
           if(body[part]===undefined&&!['paint','wings','engine'].includes(part))continue;
-          requireValue(choices.includes(body[part]),400,'Personalização inválida.');
+          requireValue(SHIP_OPTIONS[part].some(item=>item.id===body[part]),400,'Personalização inválida.');
           outfit[part]=body[part];
         }
-        for(const key of ["bodyColor","wingsColor","engineColor","cockpitColor","noseColor","finColor"]){
+        for(const key of Object.keys(SHIP_TINTS)){
           if(body[key]===undefined)continue;
           requireValue(typeof body[key]==="string"&&/^#[0-9a-f]{6}$/i.test(body[key]),400,'Cor inválida.');
           outfit[key]=body[key].toLowerCase();
         }
-        for(const key of ["wingX","wingY","span","wingRoll","wingBank","wingSweep","wingFlip","wingCurve","wingWidth","motorX","motorY","powerSize","finX","finY","finSize","glassX","glassY","glassSize","noseSize"]){
+        for(const key of SHIP_AXES){
           if(body[key]===undefined)continue;
           requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100&&(key!=='wingFlip'||body[key]===0||body[key]===1),400,'Ajuste da nave inválido.');
           outfit[key]=body[key];
         }
-        await services.transaction(path,current=>({...current,outfit}));
-        send(200,{outfit});return;
+        const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body.purchase));
+        send(200,{outfit:updated.outfit,credits:updated.credits,workshop:workshopFor(updated,student.role)});return;
       }
       if(route==='/api/math/journey'){
         let record=await services.get(path);

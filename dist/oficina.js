@@ -1,6 +1,9 @@
 "use strict";
 
 const OUTFIT_KEY="math-nexus.espacial.nave.v1";
+const CREDIT_ICON='<svg class="bay-coin" viewBox="0 0 24 24" aria-hidden="true"><use href="#credits-icon"></use></svg>';
+const orderTotal=items=>Object.values(items).reduce((sum,price)=>sum+price,0);
+const creditLabel=n=>n+(n===1?" crédito":" créditos");
 
 function equippedOutfit(){
   if(globalThis.MathNexusConnection)return shipOutfit(globalThis.MathNexusConnection.journey?.outfit);
@@ -115,6 +118,10 @@ class ShipWorkshop {
     this.makeControls();this.enableRotation();
     this.door.addEventListener("click",()=>this.enter());
     byId("oficina-salvar").addEventListener("click",()=>this.depart(true));
+    this.checkout=byId("oficina-compra");
+    this.checkout.addEventListener("cancel",event=>{if(this.saving)event.preventDefault();});
+    byId("compra-voltar").onclick=()=>this.checkout.close();
+    byId("compra-retirar").onclick=()=>this.removeOrder();
     byId("oficina-pular").addEventListener("click",()=>this.finishTransit(true));
     this.dialog.addEventListener("cancel",event=>{
       event.preventDefault();
@@ -142,7 +149,7 @@ class ShipWorkshop {
     };
     menu.replaceChildren();
     for(const field of panel.querySelectorAll("fieldset"))field.remove();
-    this.tabs=[];
+    this.tabs=[];this.offers=[];
     for(const [part,[name,path]] of Object.entries(categories)){
       const b=document.createElement("button");
       b.type="button";b.dataset.category=part;
@@ -221,6 +228,9 @@ class ShipWorkshop {
         else{
           option.append(this.miniature(item,part));
           option.append(document.createTextNode(item.name));
+          const badge=document.createElement("small");
+          badge.className="part-price";option.append(badge);
+          this.offers.push({part,item,badge,input,label});
         }
         if(part==="paint")input.onclick=()=>this.applyColor(item.color);
         else input.onchange=()=>{
@@ -423,6 +433,62 @@ class ShipWorkshop {
       return canvas;
     }
   }
+  showPrices(){
+    const connection=globalThis.MathNexusConnection,journey=connection?.journey;
+    // The standalone demo has no student account or spendable balance.
+    this.workshop=journey?.workshop||{unlimited:!connection,purchases:{}};
+    this.balance=journey?.credits??0;
+    const {unlimited,purchases}=this.workshop;
+    byId("oficina-saldo").innerHTML=unlimited?"Acesso livre":CREDIT_ICON+creditLabel(this.balance);
+    for(const {part,item,badge,input,label} of this.offers){
+      const price=shipPrice(part,item.id,this.workshop);
+      const owned=!unlimited&&Object.hasOwn(purchases,part+":"+item.id);
+      const status=owned?"Adquirida":price?creditLabel(price):"Grátis";
+      const paid=price>0&&!owned;
+      badge.classList.toggle("paid",paid);
+      badge.innerHTML=paid?CREDIT_ICON+price:status;
+      label.title=item.name+" · "+status;
+      input.setAttribute("aria-label",label.title);
+    }
+    this.updateOrder();
+  }
+  updateOrder(){
+    const total=orderTotal(shipOrder(this.draft,this.workshop));
+    const button=byId("oficina-salvar");
+    if(this.saving||button.dataset.total===String(total))return;
+    button.dataset.total=total;
+    button.innerHTML=total?'Comprar <span>'+CREDIT_ICON+total+'</span>':"Salvar e decolar";
+    button.setAttribute("aria-label",total?"Comprar por "+creditLabel(total)+" · Revisar compra":"Salvar e decolar");
+  }
+  reviewOrder(items){
+    const list=byId("compra-itens"),total=orderTotal(items),remaining=this.balance-total;
+    list.replaceChildren();
+    for(const [key,price] of Object.entries(items)){
+      const [part,id]=key.split(":");
+      const name=SHIP_OPTIONS[part].find(item=>item.id===id).name;
+      const row=document.createElement("li"),label=document.createElement("span"),amount=document.createElement("b");
+      label.textContent=SHIP_TINTS[part+"Color"]+" · "+name;
+      amount.innerHTML=CREDIT_ICON+price;
+      row.append(label,amount);list.append(row);
+    }
+    byId("compra-titulo").textContent=remaining<0?"Saldo insuficiente":"Confirmar compra";
+    byId("compra-total").innerHTML=CREDIT_ICON+creditLabel(total);
+    const after=remaining<0?(remaining===-1?"Falta ":"Faltam ")+creditLabel(-remaining):"Você ficará com "+creditLabel(remaining);
+    byId("compra-saldo").textContent="Seu saldo é de "+creditLabel(this.balance)+". "+after+".";
+    byId("compra-erro").textContent="";
+    const confirm=byId("compra-confirmar");
+    confirm.hidden=remaining<0;
+    confirm.onclick=()=>this.depart(true,items);
+    byId("compra-retirar").hidden=remaining>=0;
+    if(!this.checkout.open)this.checkout.showModal();
+  }
+  removeOrder(){
+    if(this.saving)return;
+    const parts=Object.keys(shipOrder(this.draft,this.workshop)).map(key=>key.split(":")[0]);
+    this.remember();
+    for(const part of parts)this.draft[part]=this.equipped[part];
+    this.checkout.close();this.refreshFit();
+  }
   choose(part){
     this.panel.dataset.category=part;
     if(part==="fin")this.showTails(tailCount(this.draft.fin));
@@ -502,6 +568,7 @@ class ShipWorkshop {
     this.refreshFit();
   }
   syncControls(){
+    this.updateOrder();
     if(this.lastTail!==this.draft.fin){
       this.lastTail=this.draft.fin;this.showTails(tailCount(this.lastTail));
     }
@@ -563,6 +630,7 @@ class ShipWorkshop {
       scene.orbit.toYaw=scene.orbit.yaw;scene.orbit.toPitch=scene.orbit.pitch;
     }
     this.paintTarget="all";this.draft={...this.equipped};this.saved=false;
+    this.showPrices();
     this.activeColor=Object.keys(SHIP_TINTS).every(key=>this.draft[key]===this.draft.bodyColor)?this.draft.bodyColor:null;
     if(!this.renderer){
       const surface=imageAsset("oficina-materiais.png");
@@ -649,19 +717,40 @@ class ShipWorkshop {
       this.announce(this.saved?"Nave personalizada. Você está na órbita da oficina.":"Você está na órbita da oficina.");
     }
   }
-  async depart(save){
+  async depart(save,purchase){
     if(this.phase!=="edit"||this.saving)return;
     const connection=globalThis.MathNexusConnection;
     if(save&&connection){
+      const items=shipOrder(this.draft,this.workshop);
+      if(!purchase&&orderTotal(items))return this.reviewOrder(items);
       const button=byId("oficina-salvar");
+      const confirm=byId("compra-confirmar");
       this.saving=true;this.panel.inert=true;button.disabled=true;button.textContent="Salvando…";
+      if(purchase){
+        confirm.disabled=true;byId("compra-voltar").disabled=true;
+        confirm.textContent="Comprando…";byId("compra-erro").textContent="";
+      }
       try{
-        const result=await connection.request('/outfit',{...this.draft});
-        connection.journey.outfit=result.outfit;
+        const result=await connection.request('/outfit',{...this.draft,purchase});
+        Object.assign(connection.journey,result);
+        if(purchase)this.checkout.close();
       }catch(error){
-        byId("oficina-erro").textContent=error.message;this.syncControls();return;
+        if(purchase){
+          // A second tab may have spent credits, or the original response was lost.
+          try{
+            connection.journey=await connection.request('/journey');
+            this.showPrices();
+            const pending=shipOrder(this.draft,this.workshop);
+            if(orderTotal(pending))this.reviewOrder(pending);
+            else this.checkout.close();
+          }catch{}
+        }
+        byId(this.checkout.open?"compra-erro":"oficina-erro").textContent=error.message;
+        return;
       }finally{
-        this.saving=false;this.panel.inert=false;button.disabled=false;button.textContent="Salvar e decolar";
+        this.saving=false;this.panel.inert=false;button.disabled=false;
+        confirm.disabled=false;byId("compra-voltar").disabled=false;confirm.textContent="Comprar e decolar";
+        delete button.dataset.total;this.updateOrder();
       }
     }
     byId("oficina-erro").textContent="";

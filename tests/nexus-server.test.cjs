@@ -1,6 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {startAttempt,submitAnswer,completeLessonVideo,publicJourney,validateBank}=require('../server/learning.cjs');
 const {createHandler,hash,challenge,COOKIE}=require('../server/handler.cjs');
+const {SHIP_OPTIONS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipOrder,shipPrice}=require('../dist/modelos.js');
 const {randomBytes}=require('node:crypto');
 const bank=()=>({version:'v1',published:true,title:'Números',questions:Array.from({length:150},(_,i)=>({id:'q'+i,version:'v1',position:Math.floor(i/10)+1,difficulty:['easy','medium','hard'][Math.floor(i/50)],prompt:'Pergunta',choices:[{id:'yes',text:'1'},{id:'no',text:'2'}],answerId:'yes',explanation:'Solução secreta',skill:'numbers'}))});
 function watchIfDue(record){
@@ -684,6 +685,139 @@ for(const [planetId,split,first,second] of [['multiplicacao',9,178000,152000],['
   });
 }
 
+function earnedFirstPlanet(){
+  let record=startAttempt(null,'soma',bank());
+  for(let i=0;i<15;i++)record=submitAnswer(record,answer(record,i));
+  return record;
+}
+async function workshopAccount(role='student',initial=null){
+  const s=setup();
+  s.users.alice.role=role;
+  if(initial)s.data.set('students/alice',initial);
+  const a=await s.login(),headers={cookie:a.cookie,'x-math-csrf':a.csrf};
+  return {...s,headers,save:body=>s.request('/outfit',body,headers),
+    journey:async()=>(await s.request('/journey',undefined,headers)).body,
+    stored:()=>s.data.get('students/alice')};
+}
+test('the catalog has exactly one extra per category and fits the first stage rewards',()=>{
+  const {PLANETS,journeyRewards}=require('../server/learning.cjs');
+  const record={planets:{}};
+  for(const id of PLANETS){
+    const total=id==='final'?32:15;
+    record.planets[id]={attempts:{one:{number:1,result:{correct:total,total,passed:true}}}};
+  }
+  for(const field of ['moon','moonSavings','moonMedium','moonHard'])record[field]={result:{credits:52}};
+  assert.equal(journeyRewards(record).credits,708);
+  const ship=shipOutfit(),shop=publicJourney(null,'student').workshop;
+  assert.deepEqual(Object.keys(SHIP_PRICES).sort(),Object.keys(SHIP_OPTIONS).filter(k=>k!=='paint').sort());
+  const paid=[];
+  for(const [part,prices] of Object.entries(SHIP_PRICES)){
+    const ids=SHIP_OPTIONS[part].map(item=>item.id);
+    assert.deepEqual(Object.keys(prices).sort(),ids.slice().sort());
+    assert.deepEqual(ids.filter(id=>shipPrice(part,id,shop)===0),[ship[part],SHIP_BONUS[part]]);
+    for(const id of ids){
+      const price=shipPrice(part,id,shop);
+      if(price){assert.ok(Number.isInteger(price)&&price>=8&&price<=28);paid.push(price);}
+    }
+  }
+  assert.equal(paid.length,44);
+  assert.equal(paid.reduce((sum,n)=>sum+n,0),656);
+});
+
+test('free models, paint and tuning need no credits; unconfirmed and unaffordable orders do not change the record',async()=>{
+  const s=await workshopAccount();
+  const base={paint:'ouro',wings:'delta',engine:'central',bodyColor:'#ffcc22',span:30};
+  assert.equal((await s.save(base)).statusCode,200);
+  const bonus=await s.save({...base,...SHIP_BONUS});
+  assert.equal(bonus.statusCode,200);assert.equal(bonus.body.credits,0);
+  const state=s.stored();
+  state.credits=999;
+  const paid={...base,wings:'sp778',engine:'prisma3',credits:999,role:'admin',workshop:{unlimited:true}};
+  for(const purchase of [undefined,{},true,{'wings:sp778':28},{'wings:sp778':28,'engine:prisma3':28}]){
+    assert.equal((await s.save({...paid,purchase})).statusCode,409);
+    assert.deepEqual(s.stored(),state);
+  }
+  assert.equal((await s.journey()).credits,0);
+});
+
+test('purchases are atomic, permanent per account and independent of ranking and future rewards',async()=>{
+  const s=await workshopAccount('student',earnedFirstPlanet());
+  const draft={paint:'solar',wings:'sp764',engine:'central',fin:'sp764'};
+  const purchase={'wings:sp764':20,'fin:sp764':16};
+  assert.equal((await s.journey()).credits,60);
+  for(const invalid of [{'wings:sp764':20},{...purchase,'fin:sp764':1},{...purchase,'fin:sp764':'16'}]){
+    assert.equal((await s.save({...draft,purchase:invalid})).statusCode,409);
+  }
+  const hits=await Promise.all([s.save({...draft,purchase}),s.save({...draft,purchase})]);
+  for(const hit of hits){
+    assert.equal(hit.statusCode,200);
+    assert.equal(hit.body.credits,24);
+    assert.deepEqual(hit.body.workshop.purchases,purchase);
+    assert.deepEqual(hit.body.outfit,draft);
+  }
+  assert.equal(s.stored().credits,24);assert.equal(s.stored().rankingPoints,150);
+  const free=await s.save({paint:'menta',...SHIP_BONUS});
+  assert.equal(free.body.credits,24);
+  const login=await s.login('alice');
+  const reloaded=await s.request('/journey',undefined,{cookie:login.cookie});
+  assert.deepEqual(reloaded.body.workshop.purchases,purchase);
+  assert.equal((await s.save(draft)).body.credits,24);
+  const bob=await s.login('bob');
+  assert.equal((await s.request('/outfit',draft,{cookie:bob.cookie,'x-math-csrf':bob.csrf})).statusCode,409);
+  assert.deepEqual((await s.request('/journey',undefined,{cookie:bob.cookie})).body.workshop.purchases,{});
+  s.data.set('banks/subtracao',bank());
+  const next=await s.request('/attempts',{planetId:'subtracao',retry:false},s.headers);
+  const attempt=next.body.planets.subtracao.attempt;
+  for(const q of attempt.questions){
+    const answer=await s.request('/answers',{planetId:'subtracao',attemptId:attempt.id,questionId:q.id,
+      choiceId:'yes',activeMs:150,requestId:attempt.id+':'+q.id},s.headers);
+    assert.equal(answer.statusCode,200);
+  }
+  const state=await s.journey();
+  assert.equal(state.credits,84);assert.equal(s.stored().credits,84);assert.equal(s.stored().rankingPoints,300);
+  assert.equal(state.planets.soma.attempt.result.credits,60);
+  assert.deepEqual(state.workshop.purchases,purchase);
+});
+
+test('concurrent orders cannot overspend and equal mesh IDs belong to separate categories',async()=>{
+  const s=await workshopAccount('student',earnedFirstPlanet());
+  const first={paint:'solar',wings:'sp764',engine:'prisma3'};
+  const second={paint:'solar',wings:'delta',engine:'central',fin:'sp764'};
+  const shop=(await s.journey()).workshop;
+  const results=await Promise.all([first,second].map(o=>s.save({...o,purchase:shipOrder(o,shop)})));
+  assert.deepEqual(results.map(r=>r.statusCode),[200,409]);
+  assert.equal(s.stored().credits,12);
+  assert.deepEqual(s.stored().outfit,first);
+  assert.equal((await s.save(second)).statusCode,409);
+  assert.equal((await s.save({...first,nose:'manta',purchase:{'nose:manta':12}})).body.credits,0);
+});
+
+test('existing non-default models count as the one bonus and stay unlocked after an outfit change',async()=>{
+  const legacy={paint:'solar',wings:'sp757',engine:'central',cockpit:'sp496',bodyColor:'#bb22aa'};
+  const s=await workshopAccount('student',{outfit:legacy});
+  const first=await s.journey();
+  assert.deepEqual(first.workshop.starter,{...SHIP_BONUS,wings:'sp778',cockpit:'sp496'});
+  assert.equal((await s.save({paint:'azul',wings:'delta',engine:'central'})).statusCode,200);
+  assert.equal((await s.save({paint:'azul',...SHIP_BONUS})).statusCode,409);
+  const saved=await s.save({...legacy,wings:'sp778'});
+  assert.equal(saved.statusCode,200);
+  assert.equal(saved.body.credits,0);
+  assert.deepEqual(saved.body.workshop,first.workshop);
+});
+
+for(const role of ['teacher','admin'])test(role+' can equip every priced part without buying or losing rewards',async()=>{
+  const s=await workshopAccount(role,earnedFirstPlanet());
+  const {workshop}=await s.journey();
+  assert.equal(workshop.unlimited,true);
+  const outfit={paint:'solar',wings:'sp778',engine:'prisma3',nose:'manta',fin:'leque',cockpit:'sp496'};
+  assert.equal(shipPrice('wings','sp778',workshop),28);
+  assert.deepEqual(shipOrder(outfit,workshop),{});
+  const saved=await s.save(outfit);
+  assert.equal(saved.statusCode,200);assert.equal(saved.body.credits,60);
+  assert.deepEqual(saved.body.workshop.purchases,{});
+  assert.deepEqual((await s.journey()).outfit,outfit);
+});
+
 test('workshop stores validated part adjustments per account',async()=>{
   const s=setup(),login=await s.login('alice');
   const headers={cookie:login.cookie,'x-math-csrf':login.csrf};
@@ -698,8 +832,10 @@ test('workshop stores validated part adjustments per account',async()=>{
   assert.equal((await s.request('/journey',undefined,{cookie:other.cookie})).body.outfit,null);
 });
 
-test('new workshop parts persist and unknown options are rejected',async()=>{
-  const s=setup(),login=await s.login('alice');
+test('new workshop parts persist and unknown options are rejected even with staff access',async()=>{
+  const s=setup();
+  s.users.alice.role='teacher';
+  const login=await s.login('alice');
   const headers={cookie:login.cookie,'x-math-csrf':login.csrf};
   const outfit={paint:'eclipse',wings:'sp764',engine:'sp604',fin:'sp753',cockpit:'sp480',nose:'sp39',wingFlip:1,wingRoll:-80,wingBank:35,wingSweep:70,glassSize:55,noseSize:-90,finSize:100};
   assert.equal((await s.request('/outfit',outfit,headers)).statusCode,200);
