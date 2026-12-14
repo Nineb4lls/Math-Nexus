@@ -36,7 +36,7 @@ class PlanetVideo {
   }
   bindPlayer(player,i){
       player.addEventListener("ratechange",()=>{
-        if((this.locked||this.final)&&player.playbackRate!==1)player.playbackRate=1;
+        if((this.locked||this.bySubject)&&player.playbackRate!==1)player.playbackRate=1;
       });
       player.addEventListener("seeking",()=>{
         if(!this.locked)return;
@@ -46,12 +46,12 @@ class PlanetVideo {
       });
       player.addEventListener("ended",()=>{
         if(!this.dialog.open||player!==this.player||this.busy)return;
-        if(this.locked||this.final){
+        if(this.locked||this.bySubject){
           const ranges=player.played;
           if(!Number.isFinite(player.duration)||!ranges.length||ranges.start(0)>0.5||ranges.end(0)<player.duration-0.7)return;
         }
-        if(this.final){
-          this.saveFinal(i);
+        if(this.bySubject){
+          this.saveLesson(i);
           return;
         }
         this.completed.add(i+1);
@@ -65,7 +65,7 @@ class PlanetVideo {
       });
       player.addEventListener("error",()=>{if(player===this.player)this.showError();});
   }
-  async saveFinal(i){
+  async saveLesson(i){
     if(this.completed.has(i+1))return;
     this.busy=true;this.action.disabled=true;
     try{
@@ -83,13 +83,13 @@ class PlanetVideo {
       this.status.textContent=this.message;this.busy=false;this.action.disabled=false;
     }
   }
-  get locked(){return this.required&&(this.final?!this.completed.has(this.due):!this.completed.size);}
+  get locked(){return this.required&&(this.bySubject?!this.completed.has(this.due):!this.completed.size);}
   showError(){
     this.status.textContent="O vídeo não carregou. Verifique a conexão e tente novamente.";
     this.reload.hidden=false;
   }
   select(i){
-    if(this.busy||this.failedSave||(this.final&&this.required&&i+1!==this.due))return;
+    if(this.busy||this.failedSave||(this.bySubject&&this.required&&i+1!==this.due))return;
     const player=this.players[i],part=this.parts[i];
     this.player=player;
     this.players.forEach((p,j)=>{p.hidden=i!==j;if(p.hidden)p.pause();});
@@ -107,7 +107,7 @@ class PlanetVideo {
     if(this.dialog.open)return;
     const lesson=planetLessons[planetId];
     this.required=required;this.busy=false;
-    this.final=planetId==="final";this.due=options.due||0;
+    this.bySubject=planetId==="final"||Boolean(options.onWatched);this.due=options.due||0;
     this.onWatched=options.onWatched;this.failedSave=false;
     this.completed=new Set(options.watched||[]);this.loaded=new Set();
     this.parts=lesson.parts||[lesson];
@@ -123,7 +123,7 @@ class PlanetVideo {
       const button=document.createElement("button"),name=document.createElement("strong");
       button.type="button";
       name.textContent=(this.completed.has(i+1)?"✓ ":"")+part.title;
-      button.hidden=this.final&&required&&i+1!==this.due;
+      button.hidden=this.bySubject&&required&&i+1!==this.due;
       button.append(name);
       button.onclick=()=>this.select(i);
       return button;
@@ -134,7 +134,7 @@ class PlanetVideo {
       :(lesson.parts?"Você pode assistir a uma ou às duas aulas ou começar o desafio agora.":"Você pode assistir agora ou começar o desafio.");
     this.action.textContent=required?"Assista para continuar":(lesson.parts?"Começar desafio":"Pular vídeo e começar");
     this.action.disabled=required;
-    if(this.final){
+    if(this.bySubject){
       this.message=required?"Você errou duas questões desta matéria. Assista à aula para continuar.":"Escolha as aulas que quiser rever ou siga para as questões.";
       this.group.classList.add("final-list");
       if(!required)this.action.textContent="Continuar desafio";
@@ -142,7 +142,7 @@ class PlanetVideo {
     this.select(this.due?this.due-1:0);
     this.dialog.showModal();
     this.action.onclick=async()=>{
-      if(this.failedSave&&!this.busy){await this.saveFinal(this.players.indexOf(this.player));return;}
+      if(this.failedSave&&!this.busy){await this.saveLesson(this.players.indexOf(this.player));return;}
       if(this.locked||this.busy)return;
       this.busy=true;this.action.disabled=true;
       this.player.pause();

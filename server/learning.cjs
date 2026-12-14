@@ -99,11 +99,51 @@ function attachPractice(attempt,bank,planetId,pick,groups){
 const videoMinimumMs={soma:[84000],subtracao:[162000],multiplicacao:[178000,152000],divisao:[177000,138000],nucleo:[165000,172500]};
 videoMinimumMs.final=Object.values(videoMinimumMs).flat();
 
-function finishFinal(planet,a,now){
-  if(a.result||a.videoDue||a.responses.length!==a.questions.length)return;
+// Published banks group variants by skill. Older snapshots may only carry position.
+const topics={
+  multiplicacao:{split:9,
+    first:new Set(['fatos-basicos', 'equivalencia', 'reta-numerica', 'jogos-de-calculo', 'dinheiro-equivalente', 'somar-sem-troca', 'subtrair-sem-troca', 'estrategias-mentais', 'escolha-da-operacao']),
+    second:new Set(['uma-troca', 'duas-trocas', 'problema-duas-etapas', 'comparar-precos', 'medidas-e-pistas', 'metas-e-diferencas'])},
+  divisao:{split:7,
+    first:new Set(['leitura-do-relogio-digital', 'horas-e-meias-horas', 'minutos-e-segundos-no-mostrador', 'unidades-no-dia-a-dia', 'do-dia-ao-milenio', 'horarios-no-formato-de-24-horas', 'trocas-entre-unidades']),
+    second:new Set(['intervalos-em-minutos', 'a-hora-de-terminar', 'ordem-dos-compromissos', 'duracao-entre-duas-horas', 'a-hora-de-comecar', 'atividades-em-etapas', 'comparacao-de-trajetos', 'pausas-e-tempo-em-atividade'])},
+  nucleo:{split:7,
+    first:new Set(['leitura-de-valores-em-reais', 'contagem-de-moedas', 'soma-de-cedulas', 'trocas-por-valores-iguais', 'comparacao-de-quantias', 'reais-e-centavos-juntos', 'o-valor-que-falta-na-troca']),
+    second:new Set(['quanto-falta-para-comprar-', 'compras-na-feira', 'troco-no-caixa', 'pedidos-com-itens-repetidos', 'o-preco-escondido', 'economias-em-dupla', 'escolhas-na-cantina', 'planejamento-de-gastos'])},
+};
+function bySubject(id,a){
+  return id==='final'||(Object.hasOwn(topics,id)&&
+    !(id==='multiplicacao'&&a.title==='Multiplicação')&&
+    !(id==='divisao'&&a.title==='Divisão')&&
+    !(id==='nucleo'&&a.title==='Desafio final'));
+}
+function lessonPart(id,q){
+  if(id==='final')return q.part;
+  if(id==='nucleo'&&q.skill==='economias-em-dupla')return q.prompt.includes('empatar')?1:2;
+  const {first,second,split}=topics[id];
+  if(first.has(q.skill))return 1;
+  if(second.has(q.skill))return 2;
+  return q.position<=split?1:2;
+}
+function requiredPart(id,planet,a){
+  if(a.result)return 0;
+  const errors=new Set();
+  const questions=new Map([...a.questions,...(a.practicePool||[])].map(q=>[q.id,q]));
+  for(const r of answerHistory(a.responses||[],a.practiceResponses||[]).slice(a.videoCleared||0)){
+    if(r.correct)continue;
+    const part=lessonPart(id,questions.get(r.questionId));
+    if(planet.watched?.includes(part))continue;
+    if(errors.has(part))return part;
+    errors.add(part);
+  }
+  return 0;
+}
+function finishSubjectAttempt(planet,a,now){
+  if(a.pendingPractice)return;
+  if(a.result||a.videoDue||a.responses?.length!==a.questions.length)return;
   const correct=a.responses.filter(r=>r.correct).length,total=a.questions.length;
   const passed=correct>=Math.ceil(total*.7);
-  a.result={correct,total,passed,percent:correct*100/total,activeMs:a.responses.reduce((sum,r)=>sum+r.activeMs,0)};
+  a.result={correct,total,passed,percent:correct*100/total,activeMs:[...a.responses,...(a.practiceResponses||[])].reduce((sum,r)=>sum+r.activeMs,0)};
   a.finishedAt=now;planet.completed=passed;
 }
 
@@ -113,17 +153,18 @@ function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},
   const selected=part===undefined&&times.length===1?1:part;
   requireValue(Number.isInteger(selected)&&selected>=1&&selected<=times.length,400,'Escolha uma parte válida.');
   const planet=record?.planets?.[planetId],attempt=planet?.attempts?.[planet.currentId];
-  if(planetId==='final'){
-    requireValue(attempt&&attempt.id===attemptId,409,'Reabra o desafio final.');
+  if(attempt&&bySubject(planetId,attempt)){
+    requireValue(attempt.id===attemptId,409,'Reabra o desafio.');
     const watched=planet.watched||[];
-    if(watched.includes(selected))return record;
-    const due=attempt.videoDue||0;
+    const due=requiredPart(planetId,planet,attempt);
+    if(!due&&watched.includes(selected))return record;
     requireValue(!attempt.result&&checkpoint===due&&(!due||selected===due),409,'Confira a aula da matéria indicada.');
-    const since=due?attempt.videoDueAt:attempt.startedAt;
+    const since=due?(attempt.videoDueAt??answerHistory(attempt.responses,attempt.practiceResponses||[]).at(-1).answeredAt):attempt.startedAt;
     requireValue(now-since>=times[selected-1],409,'Conclua a videoaula para continuar.');
     planet.watched=[...watched,selected];
-    attempt.videoDue=0;
-    finishFinal(planet,attempt,now);
+    attempt.videoDue=requiredPart(planetId,planet,attempt);
+    if(attempt.videoDue)attempt.videoDueAt=now;
+    finishSubjectAttempt(planet,attempt,now);
     return record;
   }
   requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint)&&checkpoint>=3,409,'Tentativa inválida.');
@@ -136,14 +177,14 @@ function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},
 }
 
 // Existing checkpoints include follow-ups. Restore answer order before counting.
-function errorsSinceVideo(responses,practice,cleared){
+function answerHistory(responses,practice){
   const followUps=new Map(practice.map(r=>[r.parentQuestionId,r]));
   const history=[];
   for(const r of responses){
     history.push(r);
     if(followUps.has(r.questionId))history.push(followUps.get(r.questionId));
   }
-  return history.slice(cleared).filter(r=>!r.correct).length;
+  return history;
 }
 
 function submitAnswer(record,body,now=Date.now(),role=null){
@@ -157,7 +198,8 @@ function submitAnswer(record,body,now=Date.now(),role=null){
   const responses=attempt.responses||[], practice=attempt.practiceResponses||[];
   const existing=[...responses,...practice].find(r=>r.questionId===questionId);
   if(existing){requireValue(existing.choiceId===choiceId,409,'A resposta já foi registrada.');return record;}
-  requireValue(!attempt.videoDue,409,'Assista à videoaula antes de continuar.');
+  const targeted=!lunar&&bySubject(planetId,attempt);
+  requireValue(!(targeted?requiredPart(planetId,planet,attempt):attempt.videoDue),409,'Assista à videoaula antes de continuar.');
   const isPractice=Boolean(attempt.pendingPractice);
   const q=isPractice?attempt.practicePool[responses.length-1]:attempt.questions[responses.length];
   requireValue(!attempt.result&&q?.id===questionId&&q.choices.some(c=>c.id===choiceId),409,'Responda à questão atual.');
@@ -179,19 +221,17 @@ function submitAnswer(record,body,now=Date.now(),role=null){
     }
     return record;
   }
-  if(planetId==='final'){
-    const errors=responses.filter((r,i)=>!r.correct&&attempt.questions[i].part===q.part).length;
-    if(!response.correct&&errors>=2&&!planet.watched?.includes(q.part)){
-      attempt.videoDue=q.part;attempt.videoDueAt=now;
-    }
-    finishFinal(planet,attempt,now);
+  if(targeted){
+    attempt.videoDue=requiredPart(planetId,planet,attempt);
+    if(attempt.videoDue)attempt.videoDueAt=now;
+    finishSubjectAttempt(planet,attempt,now);
     return record;
   }
   if(responses.length===15&&!attempt.pendingPractice){const correct=responses.filter(r=>r.correct).length;attempt.result={correct,passed:correct>=11,percent:correct/15*100,total:15,activeMs:[...responses,...practice].reduce((sum,r)=>sum+r.activeMs,0)};attempt.finishedAt=now;planet.completed=attempt.result.passed;}
   if(!response.correct&&!attempt.result&&Object.hasOwn(videoMinimumMs,planetId)&&
      !(planetId==="multiplicacao"&&attempt.title==="Multiplicação")&&
      !(planetId==="divisao"&&attempt.title==="Divisão")&&
-     errorsSinceVideo(responses,practice,attempt.videoCleared||0)>=3){
+     answerHistory(responses,practice).slice(attempt.videoCleared||0).filter(r=>!r.correct).length>=3){
     attempt.videoDue=responses.length+practice.length;
     attempt.videoDueAt=now;
   }
@@ -232,7 +272,7 @@ function publicJourney(record,role=null){
   return {...extras,credits,outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
-      id:a.id,number:a.number,title:a.title,...(id==='final'?{watched:p.watched||[]}:{}),videoDue:a.videoDue||0,
+      id:a.id,number:a.number,title:a.title,...(bySubject(id,a)?{watched:p.watched||[],videoDue:requiredPart(id,p,a)}:{videoDue:a.videoDue||0}),
       practice:a.pendingPractice?publicQuestion(a.practicePool[a.responses.length-1]):null,
       lastPractice:(a.practiceResponses||[]).at(-1)||null,
       questions:a.questions.map(publicQuestion),

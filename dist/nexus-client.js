@@ -91,7 +91,7 @@ function applyNexusJourney(journey,worlds,content) {
         return {choiceIndex,correct:r.correct};
       });
       answered=responses.length;
-      if(answered===total&&!(final&&attempt.videoDue)&&!attempt.practice&&(!attempt.result||attempt.result.correct!==correct||attempt.result.passed!==(correct>=required)))throw new Error('Resultado indisponível.');
+      if(answered===total&&!attempt.videoDue&&!attempt.practice&&(!attempt.result||attempt.result.correct!==correct||attempt.result.passed!==(correct>=required)))throw new Error('Resultado indisponível.');
     }
     const result={total,answered,correct,required,percent:correct/total*100,finished:Boolean(attempt?.result),passed:Boolean(attempt?.result?.passed)};
     result.points=attempt?.result?.points??0;

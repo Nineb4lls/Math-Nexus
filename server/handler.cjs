@@ -147,7 +147,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }else if(route==='/api/math/lesson-video'){
         updated=await services.transaction(path,current=>{
           const record=completeLessonVideo(current,body,now());
-          return body.planetId==='final'?syncRewards(record):record;
+          return record.planets[body.planetId]?.completed?syncRewards(record):record;
         });
       }
       send(200,publicJourney(updated,student.role));

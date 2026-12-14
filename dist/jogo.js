@@ -539,15 +539,15 @@ function videoCheckpoint(){
   const cleared=Number(localStorage.getItem(videoStorageKey(quiz)))||0;
   return list.slice(cleared,count).filter(r=>r?.correct===false).length>=3?count:0;
 }
-function showFinalVideos(current,due){
-  const attempt=nexus.journey.planets.final.attempt;
+function showSubjectVideos(current,due,planetId){
+  const attempt=nexus.journey.planets[planetId].attempt;
   const resume=current.answered&&!due;
-  planetVideo.show("final",Boolean(due),async()=>{
+  planetVideo.show(planetId,Boolean(due),async()=>{
     if(quiz!==current||resume)return;
     if(due)current.step=solved[current.world];
     question();
   },{due,watched:attempt.watched,onWatched:async part=>{
-    nexus.journey=await nexus.request("/lesson-video",{planetId:"final",attemptId:attempt.id,checkpoint:due,part});
+    nexus.journey=await nexus.request("/lesson-video",{planetId,attemptId:attempt.id,checkpoint:due,part});
     mergeSavedProgress(nexus.refresh());
   }});
 }
@@ -558,7 +558,7 @@ function presentVideo(due){
   const current=quiz,planetId=WORLDS[current.world].id;
   current.videoOffered=current.attempt;
   nexus?.track(nexus.clockKey,false);
-  if(planetId==="final")return showFinalVideos(current,due);
+  if(!current.moon&&nexus&&Array.isArray(nexus.journey.planets[planetId].attempt.watched))return showSubjectVideos(current,due,planetId);
   planetVideo.show(planetId,Boolean(due),async part=>{
     if(due){
       if(nexus){
@@ -738,7 +738,7 @@ function closeQuiz(advance=false){
 byId("next").addEventListener("click",async()=>{
   if(nexusBusy)return;
   if(!quiz?.answered)return;
-  if(WORLDS[quiz.world].id==="final"&&videoCheckpoint()){presentVideo(videoCheckpoint());return;}
+  if(videoCheckpoint()){presentVideo(videoCheckpoint());return;}
   if(quiz.moon){
     if(quiz.screen==="result"){closeQuiz();return;}
     if(++quiz.step>=quiz.moon.perguntas.length)showLessonResult();else question();

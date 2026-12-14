@@ -285,11 +285,7 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
   const s=setup();s.users.alice.role='admin';
   const login=await s.login(),headers={cookie:login.cookie,'x-math-csrf':login.csrf};
   let time=1000000;
-  s.data.set('banks/multiplicacao',{...bank(),title:'Adição e subtração',version:'adsub-c3-v1',
-    questions:bank().questions.flatMap(q=>['a','b'].map(s=>({...q,id:q.id+s})))});
-  s.data.set('banks/divisao',{...s.data.get('banks/multiplicacao'),title:'Medidas de tempo',version:'tempo-c4-v1'});
-  s.data.set('banks/nucleo',{...s.data.get('banks/multiplicacao'),title:'Calcular para economizar',version:'real-v1'});
-  for(const [planetId,duration,second] of [['soma',84000],['subtracao',162000],['multiplicacao',178000,152000],['divisao',177000,138000],['nucleo',165000,172500]]){
+  for(const [planetId,duration] of [['soma',84000],['subtracao',162000]]){
     const open=async()=> (await s.request('/attempts',{planetId,retry:false},headers)).body.planets[planetId].attempt;
     let current=await open();
     const id=current.id;
@@ -312,11 +308,7 @@ test('a cada três erros acumulados, exige a aula do próprio planeta e retoma o
       await send(true,409);
       const payload={planetId,attemptId:id,checkpoint};
       const clear=(body=payload)=>s.request('/lesson-video',body,headers);
-      if(second){
-        for(const part of [undefined,0,3,'1'])assert.equal((await clear({...payload,part})).statusCode,400);
-        payload.part=checkpoint===5?1:2;
-      }
-      time+=(payload.part===2?second:duration)-1;s.setTime(time);
+      time+=duration-1;s.setTime(time);
       assert.equal((await clear()).statusCode,409);
       s.setTime(++time);
       assert.equal((await clear({...payload,part:undefined,planetId:planetId==='soma'?'subtracao':'soma'})).statusCode,409);
@@ -636,3 +628,50 @@ test('final: all eight gates can occur and completed lessons carry over after fa
     if(!score)startAttempt(record,planetId,null,{retry:true,previousAttemptId:a.id},now,undefined,'admin');
   }
 });
+
+for(const [planetId,split,first,second] of [['multiplicacao',9,178000,152000],['divisao',7,177000,138000],['nucleo',7,165000,172500]]){
+  test(planetId+' exige apenas a aula dos dois erros, inclusive em reforço e retomada',()=>{
+    const source=bank();
+    source.questions=source.questions.flatMap(q=>['a','b'].map(s=>({...q,id:q.id+s})));
+    let now=1000;
+    const record=startAttempt(null,planetId,source,{},now,undefined,'admin');
+    const p=record.planets[planetId],a=p.attempts[p.currentId],attemptId=a.id;
+    const state=()=>publicJourney(structuredClone(record),'admin').planets[planetId].attempt;
+    const answer=right=>{
+      const q=a.pendingPractice?a.practicePool[a.responses.length-1]:a.questions[a.responses.length];
+      submitAnswer(record,{planetId,attemptId,questionId:q.id,requestId:attemptId+':'+q.id,choiceId:right?'yes':'no',activeMs:12},now);
+    };
+    const watch=(part,checkpoint=state().videoDue)=>completeLessonVideo(record,{planetId,attemptId,checkpoint,part},now);
+    answer(false);answer(true);answer(true);answer(false);
+    assert.equal(state().videoDue,1);
+    assert.throws(()=>answer(true),{status:409});
+    now+=first-1;assert.throws(()=>watch(1),{status:409});
+    now++;assert.throws(()=>watch(2),{status:409});
+    watch(1);assert.ok(state().practice);
+    answer(false);assert.equal(state().videoDue,0);
+    while(a.responses.length<split)answer(true);
+    answer(false);assert.equal(state().videoDue,0);
+    answer(false);assert.equal(state().videoDue,2);
+    now+=second;assert.throws(()=>watch(1),{status:409});
+    watch(2);assert.deepEqual(state().watched,[1,2]);
+    while(a.responses.length<15||a.pendingPractice)answer(true);
+    assert.equal(state().result.correct,12);
+    assert.equal(state().result.activeMs,18*12);
+  });
+  test(planetId+' preserva aula opcional e aguarda a aula pendente no último reforço',()=>{
+    const source=bank();
+    source.questions=source.questions.flatMap(q=>['a','b'].map(s=>({...q,id:q.id+s})));
+    const record=startAttempt(null,planetId,source,{},0,undefined,'admin');
+    const p=record.planets[planetId],a=p.attempts[p.currentId],attemptId=a.id;
+    delete a.responses;
+    completeLessonVideo(record,{planetId,attemptId,part:1,checkpoint:0},first);
+    for(const [i,q] of a.questions.entries()){
+      const wrong=[0,14].includes(i);
+      for(const item of wrong?[q,a.practicePool[i]]:[q])
+        submitAnswer(record,{planetId,attemptId,questionId:item.id,requestId:attemptId+':'+item.id,choiceId:wrong?'no':'yes',activeMs:1},first);
+    }
+    assert.equal(a.videoDue,2);assert.equal(a.result,null);
+    completeLessonVideo(record,{planetId,attemptId,part:2,checkpoint:2},first+second);
+    assert.equal(a.result.correct,13);assert.ok(p.completed);
+  });
+}
