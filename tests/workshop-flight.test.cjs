@@ -153,7 +153,7 @@ for(const adjustments of [
   const {shuttleGeometry,shipOutfit,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,shipOutfit,VERTEX_SIZE})',ctx);
   const edges=[];
   // Each part uses its own profile. Include all three wings and all engines.
-  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central'],['sp764','sp604'],['sp717','sp602'],['sp760','sp622'],['sp749','sp559'],['sp775','sp604'],['sp778','sp602'],['sp727','sp622']]){
+  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central'],['sp764','sp604'],['sp717','sp602'],['sp760','sp622'],['sp749','sp559'],['sp775','eclipse2'],['sp778','vetor2'],['sp727','orbita2'],['delta','delta3'],['arco','arco3'],['flecha','prisma3']]){
     const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine,...adjustments})).hull;
     for(let i=0;i<vertices.length;i+=VERTEX_SIZE){
       const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
@@ -306,5 +306,24 @@ test('all nose profiles share the hull seam and close on axis at every size',()=
       assert.ok(length>last,nose);
       last=length;
     }
+  }
+});
+
+test('each drive has one aligned plume per outlet at both scales and detail levels',()=>{
+  const {DRIVES,driveMount,shipOutfit,shuttleGeometry,VERTEX_SIZE}=vm.runInContext(
+    '({DRIVES,driveMount,shipOutfit,shuttleGeometry,VERTEX_SIZE})',ctx);
+  for(const detailed of [true,false])for(const powerSize of [-100,100])for(const engine of Object.keys(DRIVES)){
+    const o=shipOutfit({engine,powerSize,motorX:powerSize,motorY:-powerSize});
+    const {x,y,size,layout}=driveMount(o),{hull,exhaust}=shuttleGeometry(detailed,o);
+    assert.ok(hull.vertices.length/VERTEX_SIZE<65536&&hull.vertices.every(Number.isFinite));
+    const cols=detailed?48:24,ring=(cols+1)*VERTEX_SIZE;
+    assert.equal(exhaust.vertices.length,layout.ports.length*11*ring);
+    layout.ports.forEach(([z0,y0,,,reach],i)=>{
+      const k=i*11*ring+10*ring,v=exhaust.vertices;
+      assert.ok(Math.abs(v[k]-(x-reach+.016-1.5))<.0001,engine);
+      assert.ok(Math.abs(v[k+1]-(y+size*y0))<.0001,engine);
+      assert.ok(Math.abs(v[k+2]-size*z0)<.0001,engine);
+      assert.equal(v[k+6],1);
+    });
   }
 });

@@ -707,6 +707,11 @@ test('new workshop parts persist and unknown options are rejected',async()=>{
     assert.equal((await s.request('/outfit',{...outfit,[part]:'invalid'},headers)).statusCode,400);
   }
   assert.deepEqual((await s.request('/journey',undefined,headers)).body.outfit,outfit);
+  for(const engine of ["central","sp559","sp602","sp604","sp622","duplo","eclipse2","vetor2","orbita2","triplo","delta3","arco3","prisma3"]){
+    const saved={...outfit,engine,powerSize:80};
+    assert.equal((await s.request('/outfit',saved,headers)).statusCode,200);
+    assert.deepEqual((await s.request('/journey',undefined,headers)).body.outfit,saved);
+  }
   for(const nose of ['original','sp7','sp39','manta','polar']){
     const saved={...outfit,nose,noseSize:100};
     assert.equal((await s.request('/outfit',saved,headers)).statusCode,200);
