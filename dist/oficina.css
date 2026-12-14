@@ -94,3 +94,12 @@
  .oficina-categorias{grid-template-columns:repeat(3,1fr)}
  #oficina-opcoes fieldset:not([data-part=paint])>div{max-height:17vh;grid-template-columns:repeat(4,1fr)}
 }
+
+#oficina .wing-tools{position:absolute;top:14%;right:var(--pad);z-index:4;display:flex;gap:clamp(8px,1.6vw,32px);pointer-events:auto;background:linear-gradient(90deg,transparent,#090c21b8 12% 88%,transparent);padding:0 1vw}
+#oficina .wing-tools[hidden],#oficina.bay-clean .wing-tools{display:none}
+#oficina .wing-tools button{color:white;background:none;border:0;padding:8px 2px;min-height:40px;touch-action:none;user-select:none;cursor:ew-resize;font-size:clamp(13px,1.16vw,19px);text-shadow:0 1px 4px black}
+#oficina .wing-tools button:is(:first-child,:last-child){cursor:pointer;color:var(--violet)}
+#oficina .wing-tools button[data-axis=wingBank]{cursor:ns-resize}
+#oficina .wing-tools button:is(:hover,:active,[aria-pressed=true]){color:var(--aqua)}
+@media(max-width:740px) and (orientation:portrait){#oficina .wing-tools{top:46%;left:2%;right:2%;justify-content:space-evenly;gap:0}}
+@media(max-height:610px) and (orientation:landscape){#oficina .wing-tools{top:15%;gap:6px}#oficina .wing-tools button{font-size:12px}}

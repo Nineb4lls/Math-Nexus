@@ -110,11 +110,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       if(route==='/api/math/outfit'){
         const catalog={
           paint:["solar","azul","menta","violeta","coral","grafite","eclipse","ouro","gelo","magma","jade","rosa","cosmos","abissal","cobre","limonada","rubi","perola"],
-          wings:["delta","flecha","arco","sp717","sp727","sp749","sp753","sp757","sp760","sp764","sp768","sp771","sp775","sp778","sp784"],
-          engine:["duplo","central","triplo","sp559","sp561","sp596","sp598","sp600","sp602","sp604","sp606","sp608","sp610","sp622"],
-          nose:["original","sp7","sp15","sp23","sp28","sp34","sp39","sp46","sp54"],
-          cockpit:["bolha","sp465","sp469","sp474","sp480","sp486","sp488","sp496","sp498"],
-          fin:["reta","sp717","sp727","sp749","sp753","sp760","sp764","sp771","sp775"]
+          wings:["delta","flecha","arco","sp717","sp727","sp749","sp760","sp764","sp775","sp778"],
+          engine:["duplo","central","triplo","sp559","sp602","sp604","sp622"],
+          nose:["original","sp7","sp39"],
+          cockpit:["bolha","sp469","sp480","sp486","sp496"],
+          fin:["reta","sp727","sp753","sp764"]
         };
         const outfit={};
         for(const [part,choices] of Object.entries(catalog)){
@@ -122,9 +122,9 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           requireValue(choices.includes(body[part]),400,'Personalização inválida.');
           outfit[part]=body[part];
         }
-        for(const key of ["wingX","wingY","span","motorX","motorY","powerSize","finX","finY","finSize","glassX","glassY","glassSize","noseSize"]){
+        for(const key of ["wingX","wingY","span","wingRoll","wingBank","wingSweep","wingFlip","motorX","motorY","powerSize","finX","finY","finSize","glassX","glassY","glassSize","noseSize"]){
           if(body[key]===undefined)continue;
-          requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100,400,'Ajuste da nave inválido.');
+          requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100&&(key!=='wingFlip'||body[key]===0||body[key]===1),400,'Ajuste da nave inválido.');
           outfit[key]=body[key];
         }
         await services.transaction(path,current=>({...current,outfit}));

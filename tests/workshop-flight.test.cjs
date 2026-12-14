@@ -144,14 +144,16 @@ test('the software renderer shades the hull under the lintel but leaves the nozz
 
 for(const adjustments of [
   {},
+  {wingFlip:1,wingRoll:-50,wingBank:-100,wingSweep:100,span:100},
+  {wingFlip:1,wingRoll:50,wingBank:100,wingSweep:-100,span:100},
   {wingX:-100,wingY:100,span:100,motorX:-100,motorY:-100,powerSize:100,finY:100,finX:-100},
   {wingX:100,wingY:-100,span:100,motorX:100,motorY:100,powerSize:100,finY:100,finX:100}
-])test('hangar clearance with wing offset '+(adjustments.wingX||0),()=>{
+])test('hangar clearance '+JSON.stringify(adjustments),()=>{
   const scene=setup(1440,800),pose=scene.stationPose();
   const {shuttleGeometry,shipOutfit,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,shipOutfit,VERTEX_SIZE})',ctx);
   const edges=[];
   // Each part uses its own profile. Include all three wings and all engines.
-  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central'],['sp757','sp604'],['sp717','sp596'],['sp771','sp610']]){
+  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central'],['sp764','sp604'],['sp717','sp602'],['sp760','sp622'],['sp749','sp559'],['sp775','sp604'],['sp778','sp602'],['sp727','sp622']]){
     const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine,...adjustments})).hull;
     for(let i=0;i<vertices.length;i+=VERTEX_SIZE){
       const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
@@ -198,6 +200,28 @@ test('new styles produce finite meshes and a solid aft cap on both detail levels
       assert.equal(v[k+3],-1);
       const edge=k+(arc+1)*VERTEX_SIZE,body=edge+(arc+1)*VERTEX_SIZE;
       assert.deepEqual(v.slice(edge,edge+3),v.slice(body,body+3));
+    }
+  }
+});
+
+test('retired meshes resolve to supported options without losing colour and size',()=>{
+  const {shipOutfit}=vm.runInContext('({shipOutfit})',ctx);
+  const o=shipOutfit({wings:'sp757',fin:'sp749',nose:'sp28',engine:'sp610',cockpit:'sp488',paint:'jade',span:63});
+  assert.deepEqual([o.wings,o.fin,o.nose,o.engine,o.cockpit,o.paint,o.span,o.wingFlip],
+    ['sp778','sp753','sp7','sp622','sp486','jade',63,0]);
+});
+test('every pair stays mirrored during flipping and three-axis rotation',()=>{
+  const {shipOutfit,shuttleGeometry,SHIP_OPTIONS,VERTEX_SIZE}=vm.runInContext('({shipOutfit,shuttleGeometry,SHIP_OPTIONS,VERTEX_SIZE})',ctx);
+  for(const {id:wings} of SHIP_OPTIONS.wings)for(const wingFlip of [0,1]){
+    const {hull,zones}=shuttleGeometry(false,shipOutfit({wings,wingFlip,wingSweep:61,wingBank:-53,wingRoll:40}));
+    const pairs=zones.flatMap(({part,start},i)=>part==='wings'?[hull.indices.slice(start,zones[i+1].start)]:[]);
+    assert.equal(pairs.length,2);
+    assert.equal(pairs[0].length,pairs[1].length);
+    const v=hull.vertices;
+    const offset=p=>Math.min(...p)*VERTEX_SIZE;
+    const a=offset(pairs[0]),b=offset(pairs[1]);
+    for(let j=0;j<=(Math.max(...pairs[0])-Math.min(...pairs[0]))*VERTEX_SIZE;j+=VERTEX_SIZE){
+      assert.ok(Math.abs(v[a+j]-v[b+j])<1e-6&&Math.abs(v[a+j+1]-v[b+j+1])<1e-6&&Math.abs(v[a+j+2]+v[b+j+2])<1e-6,wings);
     }
   }
 });

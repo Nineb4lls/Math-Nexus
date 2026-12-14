@@ -131,7 +131,7 @@ class ShipWorkshop {
   }
   makeControls(){
     const panel=this.panel=byId("oficina-opcoes"),menu=panel.querySelector(".oficina-categorias");
-    this.axes={wings:["wingX","wingY","span"],engine:["motorX","motorY","powerSize"],fin:["finX","finY","finSize"],cockpit:["glassX","glassY","glassSize"],nose:[null,null,"noseSize"]};
+    this.axes={wings:["wingX","wingY","span","wingSweep","wingBank","wingRoll","wingFlip"],engine:["motorX","motorY","powerSize"],fin:["finX","finY","finSize"],cockpit:["glassX","glassY","glassSize"],nose:[null,null,"noseSize"]};
     const categories={
       paint:["Pintura","M12 3a9 9 0 1 0 0 18c4 0-1-6 4-6h2c6 0 3-12-6-12Z M7 11h1m2-4h1m4 1h1"],
       wings:["Asas","M12 4 2 18l8-3 2-7 2 7 8 3Z M12 13v7"],
@@ -168,6 +168,52 @@ class ShipWorkshop {
       }
     }
     panel.insertAdjacentHTML("beforeend",'<button id="restore-fit" type="button">↺ Redefinir peça</button>');
+    const tools=this.wingTools=document.createElement("div");
+    tools.className="wing-tools";tools.hidden=true;
+    tools.innerHTML='<button type="button" data-axis="wingFlip">⇄ Inverter</button><button type="button" data-axis="wingSweep">↔ Direção</button><button type="button" data-axis="wingBank">↕ Inclinar</button><button type="button" data-axis="wingRoll">⟳ Girar</button><button type="button" data-axis="reset" title="Restaurar orientação" aria-label="Restaurar orientação">↺</button>';
+    this.dialog.querySelector(".oficina-painel").append(tools);
+    for(const button of tools.children){
+      const key=button.dataset.axis;
+      if(key==="wingFlip"||key==="reset"){
+        button.onclick=()=>{
+          if(this.saving)return;
+          this.remember();
+          if(key==="reset")Object.assign(this.draft,{wingFlip:0,wingSweep:0,wingBank:0,wingRoll:0});
+          else this.draft.wingFlip=1-this.draft.wingFlip;
+          this.refreshFit();
+        };
+        continue;
+      }
+      let start=null;
+      const update=value=>{
+        const n=Math.round(value);
+        this.draft[key]=key==="wingRoll"?((n+100)%200+200)%200-100:limit(n,-100,100);
+        this.queueFit();
+      };
+      button.title=key==="wingBank"?"Arraste para cima ou para baixo":"Arraste para a esquerda ou para a direita";
+      button.onpointerdown=e=>{
+        if(this.saving||e.button!==0||!e.isPrimary)return;
+        this.stopCamera();button.setPointerCapture(e.pointerId);
+        start={x:e.clientX,y:e.clientY,id:e.pointerId,value:this.draft[key]};
+      };
+      button.onpointermove=e=>{
+        if(!start||start.id!==e.pointerId||this.saving)return;
+        const dx=e.clientX-start.x,dy=start.y-e.clientY;
+        const change=key==="wingBank"?dy:dx;
+        if(!start.moved&&Math.abs(change)<3)return;
+        if(!start.moved){start.moved=true;this.remember()}
+        update(start.value+change*.85);
+      };
+      button.onpointerup=()=>{
+        if(start&&!start.moved&&!this.saving){this.remember();update(start.value>=100?0:start.value+20)}
+        start=null;
+      };
+      button.onlostpointercapture=()=>{start=null};
+      button.onkeydown=e=>{
+        if(this.saving||!["ArrowLeft","ArrowDown","ArrowUp","ArrowRight","Enter"," "].includes(e.key))return;
+        e.preventDefault();this.remember();update(this.draft[key]+(["ArrowLeft","ArrowDown"].includes(e.key)?-5:5));
+      };
+    }
     const actions=document.createElement("div");
     actions.className="bay-actions";
     actions.innerHTML='<button type="button" id="leave-bay">← Sair sem salvar</button><button type="button" id="undo-bay">↶ Desfazer</button><button type="button" id="bay-view">Ver nave</button>';
@@ -304,7 +350,7 @@ class ShipWorkshop {
   miniature(item,part){
     const canvas=document.createElement("canvas");canvas.width=136;canvas.height=80;
     const ctx=canvas.getContext("2d"),{vertices,indices}=partData(item.mesh);
-    const project=([a,b,c])=>part==="engine"?[a+.28*b,c+.28*b,b-.23*a]:part==="cockpit"||part==="nose"?[-b+.23*a,c+.32*a,-a]:[a+.17*b,-b+.35*c,-c];
+    const project=([a,b,c])=>part==="engine"?[a+.28*b,c+.28*b,b-.23*a]:part==="cockpit"||part==="nose"?[-b+.23*a,c+.32*a,-a]:[(part==="wings"?wingCuts[item.mesh][3]:item.mesh===764?-1:1)*a+.17*b,b+.35*c,-c];
     const points=vertices.map(project),faces=[];
     for(let i=0;i<indices.length;i+=3){
       const ids=indices.slice(i,i+3),pts=ids.map(j=>points[j]);
@@ -321,9 +367,10 @@ class ShipWorkshop {
   }
   choose(part){
     this.panel.dataset.category=part;
+    this.wingTools.hidden=part!=="wings";
     for(const b of this.tabs)b.setAttribute("aria-pressed",String(b.dataset.category===part));
     for(const field of this.panel.querySelectorAll("fieldset"))field.hidden=field.dataset.part!==part;
-    this.bench.querySelector(".bay-tip").textContent=this.axes[part]?
+    this.bench.querySelector(".bay-tip").textContent=part==="wings"?"Arraste os controles para orientar as asas. Role para mudar o tamanho.":this.axes[part]?
       "Role para mudar o tamanho ou arraste a seta ↗":
       "Arraste o cenário para girar a câmera";
     this.syncControls();
@@ -355,10 +402,12 @@ class ShipWorkshop {
       const [y,a,b]=tailProfile(o,fit)[4];
       point=[(a+b)/2,y,0];
     }
+    if(part==="wings")point=wingPose(o)(point,side);
     const [x,y,z]=this.camera.eye(point.map((n,i)=>BAY_SHIP.position[i]+n*BAY_SHIP.size));
     return {x:this.bench.clientWidth/2-x*this.camera.focal/z,y:this.bench.clientHeight/2+y*this.camera.focal/z};
   }
   syncControls(){
+    this.wingTools.firstElementChild.setAttribute("aria-pressed",String(!!this.draft.wingFlip));
     byId("undo-bay").disabled=!this.history.length;
     for(const input of this.dialog.querySelectorAll('input[type="radio"]')){
       input.checked=this.draft[input.name.slice(8)]===input.value;
