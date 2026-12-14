@@ -252,3 +252,61 @@
   #class-stats .stats-points span{font-size:14px;margin-top:4px}
   #class-stats [data-count]{font-size:12px}
 }
+
+/* Student view is part of the flight scene. */
+#universo.ranking-active > :not(#space){opacity:var(--rank-fade,1)!important;pointer-events:none}
+#universo.ranking-active #space{filter:blur(var(--rank-blur,0px))}
+#student-stats{
+  --reveal:0;--shade:0;inset:0;width:100%;height:100dvh;max-height:none;
+  padding:6vh 6vw 6vh 52vw;border:0;border-radius:0;backdrop-filter:none;
+  color:#f5f7ff;background:transparent;box-shadow:none;text-shadow:0 2px 8px #0009;
+}
+#student-stats::backdrop{background:none;backdrop-filter:none}
+#student-stats::before{content:"";position:absolute;inset:0;background:linear-gradient(106deg,#04071318,#060a1d88 53%,#04091ac9);opacity:var(--shade)}
+.ranking-craft,.ranking-craft canvas{position:absolute;top:0;left:0;pointer-events:none}
+.ranking-craft canvas{width:100%;height:100%}
+#student-stats :is(.stats-heading,.stats-scroll){position:relative;padding:0;border:0;opacity:var(--reveal);transform:translateX(calc((1 - var(--reveal))*34px))}
+#student-stats .stats-heading{margin-bottom:1.5vh}
+#student-stats h2{font-size:clamp(30px,3.4vw,60px);letter-spacing:-.052em;margin:0}
+#student-stats button{background:none;border:0;border-radius:0;cursor:pointer;color:#bfc7dc}
+#student-stats button:hover{color:white}
+#student-stats .stats-scroll{scrollbar-gutter:auto;scrollbar-width:thin;scrollbar-color:#aebdda66 transparent;padding-right:6px}
+#student-stats [hidden],#student-stats [data-general] h3{display:none}
+#student-stats .stats-journey{border:0;margin:0}
+#student-stats .board-switch{display:flex;gap:clamp(12px,2vw,36px);padding:0;border:0;background:none;align-items:center}
+#student-stats .board-switch button{font-size:clamp(14px,1.4vw,21px);padding:0}
+#student-stats [aria-pressed=true]{color:white;font-weight:750}
+#student-stats [aria-pressed=true]::before{content:"✦";color:#bc9bff;margin-right:6px}
+#student-stats .board-info{text-align:left;margin:1vh 0 2vh;font-size:clamp(13px,1.15vw,19px)}
+#student-stats table{font-size:clamp(15px,1.46vw,23px);border-spacing:0;font-weight:600}
+#student-stats th{font-size:clamp(10px,.92vw,15px);text-transform:uppercase;letter-spacing:.06em;padding:6px 3px}
+#student-stats td{height:clamp(46px,7.2vh,80px);padding:4px 3px;background:none;border:0;border-radius:0}
+#student-stats tr>:first-child{width:13%;padding-left:0}
+#student-stats tr>:last-child{font-weight:750;padding-right:0}
+#student-stats td:nth-child(3){font-weight:500;font-size:.83em}
+#student-stats td small{display:inline;margin-left:6px}
+#student-stats tr.mine td{color:#70f3db;font-weight:750}
+#student-stats tr:has(.podium) td:last-child{color:#ffd471}
+#student-stats .stats-grid>div{background:none;padding:6px 0 6px 40px;border-radius:0}
+#student-stats .stats-icon{left:0;width:30px;height:30px}
+#student-stats .stats-points{justify-content:flex-start;margin:2vh 0}
+#student-stats .stats-points strong{font-size:clamp(32px,3.2vw,54px)}
+#student-stats .stats-grid dd{font-size:clamp(17px,1.65vw,26px)}
+#student-stats [data-journey] h3{text-align:left;font-size:clamp(15px,1.4vw,22px);color:#c4b5ff}
+#student-stats li{border:0;padding:9px 0}
+#student-stats li::before{content:"✦";border:none;width:auto;height:auto;background:none;color:#8494a5}
+#student-stats li.completed::before{color:#73f4cd}
+@media(max-width:720px),(orientation:portrait){
+ #student-stats{padding:25dvh 5vw 3dvh}
+ #student-stats::before{background:linear-gradient(#0001,#060918bf 35%,#04091af5)}
+ #student-stats .board-switch{gap:0;justify-content:space-between}
+ #student-stats th{letter-spacing:0;font-size:9px}
+ #student-stats .stats-grid dt{font-size:12px}
+ #student-stats td small{display:block;margin:0}
+ #student-stats li{font-size:14px}
+}
+
+#student-stats tr:has([data-place="2"]) td:last-child{color:#dae6fc}
+#student-stats tr:has([data-place="3"]) td:last-child{color:#ffab71}
+#student-stats tr.mine td:last-child{color:#70f3db}
+#student-stats .stats-heading button{min-width:44px;min-height:44px}

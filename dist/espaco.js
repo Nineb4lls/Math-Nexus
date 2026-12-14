@@ -697,7 +697,14 @@ class StarJourney {
     // The foreground camera only picks up parallax between departure and arrival.
     const progress=this.flight?.percent||0;
     const sway=ease(progress/DEPART)*ease((1-progress)/(1-ARRIVE));
-    const cam=sway ? blendPose(this.camera,skyCamera,sway) : this.camera;
+    let cam=sway ? blendPose(this.camera,skyCamera,sway) : this.camera;
+    if(this.rankZoom){
+      const i=this.current,body=this.worlds[i],small=this.w<=720||this.w<this.h;
+      const radius=small?Math.min(this.w*.52,this.h*.32):Math.min(this.w*.224,this.h*.367);
+      const f=this.h*3.5,dz=body.r*Math.hypot(1,f/radius),offset=(dz*dz-body.r*body.r)/dz;
+      const close={x:body.x-this.w*(small?.1:.22)*offset/f,y:body.y-this.h*(small?.05:.03)*offset/f,z:body.z-dz,f,map:0};
+      cam=blendPose(cam,close,this.rankZoom);
+    }
     const points=this.worlds.map(world=>this.project(world,cam));
     const departure=this.departure;
     const sunAlpha=departure?.flyby?1-ease(departure.time/.42):1;
@@ -756,9 +763,12 @@ class StarJourney {
       const body=this.worlds[i],group=this.mapAttitude(this.planetRotation(i));
       const rotation=this.surfaceRotation(i,group);
       const ring=mul3(group,RING_ORIENTATION);
-      this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,this.lightAt(body),WORLDS[i],i===this.active&&!lunarBurst?lights?.planet:0);
+      const sunlight=this.lightAt(body);
+      const light=this.rankZoom&&i===this.current
+        ?unit(sunlight.map((v,j)=>mix(v,[-.46,.77,.62][j],this.rankZoom))):sunlight;
+      this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,light,WORLDS[i],i===this.active&&!lunarBurst?lights?.planet:0);
       if(this.isConquered?.(i)){
-        submitConquestFlag(this.planets,i,body,cam,rotation,this.lightAt(body),this.reduced.matches?0:this.clock,
+        submitConquestFlag(this.planets,i,body,cam,rotation,light,this.reduced.matches?0:this.clock,
           this.isPerfect?.(i),this.conquestSites[i]?.rotation);
         if(i===this.active&&this.conquestBurst&&!lunarBurst)submitConquestBurst(this.planets,this.conquestBurst,body,cam,rotation,r);
       }
@@ -770,7 +780,7 @@ class StarJourney {
     if(this.workshopShip){
       const s=this.workshopShip;
       this.planets.shuttle(s.center,s.size,s.rotation,s.thrust,s.light,false,s.heat,0,0,0,s.bayPlane);
-    }else if(!this.workshopPhase){
+    }else if(!this.workshopPhase&&!this.rankZoom){
       this.submitShip(cam,!!still,lights?.ship);
     }
     const frame=still?[this.w,this.h,this.displayDensity,orbit.toYaw,orbit.toPitch,this.reduced.matches].join("|"):null;

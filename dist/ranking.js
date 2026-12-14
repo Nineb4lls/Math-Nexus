@@ -51,19 +51,24 @@ function mountRanking(client) {
       position:position ? position+'º lugar' : ownStanding ? 'Sem posição' : '—',
       badge:medals[position-1] || (ownStanding ? 'Ainda sem brasão' : '—'),
       completed:planets.filter(([,p])=>p.completed).length+' de '+planets.length,
-      perfect:planets.filter(([,p])=>p.completed && p.attempt?.number===1 && p.attempt.result?.correct===(p.attempt.result?.total??15)).length
+      perfect:planets.filter(([,p])=>p.completed && p.attempt?.number===1 && p.attempt.result?.correct===(p.attempt.result?.total??p.attempt.questions?.length??15)).length
     };
     stats.dataset.medal = medals[position - 1] ? String(position) : '';
     for(const field of stats.querySelectorAll('[data-stat]')) field.textContent=values[field.dataset.stat];
-    const rows=planets.map(([id,p])=>{
+    const rows=Object.keys(labels).filter(id=>client.journey?.planets?.[id]).map(id=>[id,client.journey.planets[id]]).map(([id,p])=>{
       const row=document.createElement('li'), title=document.createElement('span'), progress=document.createElement('span');
       title.textContent=labels[id] || p.attempt?.title || id;
       row.classList.toggle('completed', Boolean(p.completed));
       progress.textContent=p.completed?'Concluído':p.attempt?.result?'Tentar novamente':p.attempt?'Em andamento':'A iniciar';
+      const a=p.attempt;
+      if(a?.result)progress.textContent+=' · '+a.result.correct+'/'+(a.result.total??a.questions.length)+' acertos';
+      else if(a?.questions?.length)progress.textContent+=' · '+a.responses.length+'/'+a.questions.length;
       row.append(title,progress);
       return row;
     });
     stats.querySelector('[data-stats-planets]').replaceChildren(...rows);
+    const moons=['moon','moonMedium','moonHard','moonSavings'].filter(key=>client.journey?.[key]?.result).length;
+    stats.querySelector('[data-journey] h3').textContent='Minha jornada · '+moons+' de 4 luas concluídas';
   }
   {
     const profile = panel.querySelector('.rank-profile');
@@ -83,12 +88,21 @@ function mountRanking(client) {
   }
   if(isStudent){
     const scroller=stats.querySelector('.stats-scroll');
+    const openOrbit=studentOrbit(stats);
+    const tab=document.createElement('button');
+    tab.type='button';tab.dataset.scope='progress';tab.textContent='Progresso';
+    stats.querySelector('.board-switch').append(tab);
+    const summary=stats.querySelector('[data-journey]');
+    summary.hidden=true;
+    stats.querySelector('[data-stat="perfect"]').previousElementSibling.title='Todos os acertos na primeira tentativa';
+    summary.prepend(stats.querySelector('.stats-points'),stats.querySelector('.stats-grid'));
     const loadBoard=mountGeneralBoard(client,stats.querySelector('[data-general]'),format);
     for(const trigger of document.querySelectorAll('.stats-trigger')){
+      trigger.setAttribute('aria-label','Abrir ranking e progresso');
       trigger.hidden=false;
       trigger.addEventListener('click',()=>{
         renderStats();
-        stats.showModal();
+        openOrbit();
         scroller.scrollTop=0;
         loadBoard('class');
       });
@@ -210,6 +224,12 @@ function mountGeneralBoard(client,section,format){
     scope=next;
     for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.scope===scope));
     retry.hidden=true;table.hidden=true;
+    const dialog=section.closest('dialog'),progress=next==='progress';
+    dialog.querySelector('h2').textContent=progress?'Meu progresso':'Ranking geral';
+    dialog.querySelector('[data-journey]').hidden=!progress;
+    dialog.querySelector('.stats-scroll').scrollTop=0;
+    status.hidden=progress;
+    if(progress)return;
     status.textContent='Carregando classificação…';
     try{
       const data=await client.request('/ranking?scope='+scope);
@@ -296,5 +316,73 @@ function mountClassBoard(dialog,number){
       overview.hidden=false;
       render();
     }
+  };
+}
+
+// The ranking borrows the current orbit without changing navigation or saves.
+function studentOrbit(dialog){
+  const root=document.querySelector('#universo'), title=dialog.querySelector('h2');
+  const ship=document.createElement('div');
+  ship.className='ranking-craft';
+  ship.innerHTML='<canvas></canvas><canvas hidden></canvas>';
+  ship.setAttribute('aria-hidden','true');
+  dialog.prepend(ship);
+  let lastPaint=0,renderer,goal=0,phase=0,frame=0,last=0,world,width,height,origin;
+  const reduced=matchMedia('(prefers-reduced-motion:reduce)');
+  const heading=dialog.querySelector('form');
+  heading.querySelector('button').setAttribute('aria-label','Fechar ranking');
+  function reset(){
+    cancelAnimationFrame(frame);
+    if(world)world.rankZoom=0;
+    root.classList.remove('ranking-active');
+    root.style.removeProperty('--rank-fade');
+    root.style.removeProperty('--rank-blur');
+    phase=goal=0;
+  }
+  function back(e){e.preventDefault();goal=0}
+  heading.addEventListener('submit',back);
+  dialog.addEventListener('cancel',back);
+  dialog.addEventListener('close',reset);
+  function paint(ms){
+    if(goal&&phase===1&&ms-lastPaint<(reduced.matches?250:32)){
+      frame=requestAnimationFrame(paint);return;
+    }
+    lastPaint=ms;
+    const dt=Math.min(.12,(ms-last)/1000);last=ms;
+    phase=reduced.matches?goal:limit(phase+(goal?1:-1)*dt/1.98,0,1);
+    if(!phase&&!goal){reset();dialog.close();return}
+    const w=dialog.clientWidth,h=dialog.clientHeight,small=w<=720||w<h;
+    world.rankZoom=ease(phase/.93);
+    root.style.setProperty('--rank-fade',1-ease(phase/.26));
+    const blur=ease((phase-.35)/.55);
+    root.style.setProperty('--rank-blur',blur*7+'px');
+    dialog.style.setProperty('--shade',blur);
+    dialog.style.setProperty('--reveal',ease((phase-.61)/.38));
+    const cw=small?Math.min(w*.93,h*.51):Math.min(w*.58,h*1.04),ch=cw*.86;
+    if(width!==cw||height!==ch){
+      width=cw;height=ch;
+      ship.style.width=cw+'px';ship.style.height=ch+'px';
+      renderer.resize(cw,ch,Math.min(devicePixelRatio,1.6));
+    }
+    const p=ease(phase),arc=Math.sin(Math.PI*p),t=reduced.matches?0:ms*.001;
+    const x=mix(origin.x,small?.5:.279,p)-.05*arc,y=mix(origin.y,small?.14:.535,p)-.095*arc;
+    ship.style.transform='translate3d('+(w*x-cw/2)+'px,'+(h*y-ch/2+Math.sin(t*1.35)*ch*.009*p)+'px,0)';
+    const yaw=mix(.38,-.96,p)+.032*Math.sin(t*.62),pitch=mix(.34,.32,p)+.13*arc+.025*Math.sin(t*.77),bank=mix(.10,-.08,p)-.23*arc+.027*Math.cos(t*.89);
+    const distance=mix(14,4.9,p),scale=mix(origin.size/cw,small?.59:.79,p);
+    renderer.begin(cw,ch,cw*distance*scale/2.1,0);
+    renderer.shuttle([0,0,-distance],1,mul3(rotZ(bank),mul3(rotX(pitch),rotY(yaw))),.04+.22*arc,unit([.18,.83,.57]),true,.23+.2*arc);
+    renderer.finish(true);
+    frame=requestAnimationFrame(paint);
+  }
+  return ()=>{
+    if(dialog.open)return;
+    world=scene;
+    const pt=world.project(world.lastShip?.pos||world.worlds[world.current],world.camera)||{x:world.w/2,y:world.h/2,k:1};
+    origin={x:pt.x/world.w,y:pt.y/world.h,size:Math.max(6,pt.k*SHIP_SCALE*2.1)};
+    renderer??=new OrbitRenderer(ship.children[0],ship.children[1],[],[],null,{modelsOnly:true});
+    renderer.setShuttle(equippedOutfit());
+    goal=1;last=performance.now();
+    root.classList.add('ranking-active');
+    dialog.showModal();title.focus({preventScroll:true});paint(last);
   };
 }
