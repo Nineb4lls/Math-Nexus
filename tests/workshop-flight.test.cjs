@@ -225,3 +225,62 @@ test('every pair stays mirrored during flipping and three-axis rotation',()=>{
     }
   }
 });
+
+test('contact rims stay inside the actual hull across the wardrobe and travel limits',()=>{
+  const {SHIP_OPTIONS,shipOutfit,shuttleGeometry,VERTEX_SIZE}=vm.runInContext(
+    '({SHIP_OPTIONS,shipOutfit,shuttleGeometry,VERTEX_SIZE})',ctx);
+  for(const detailed of [false,true])for(const sign of [-1,1]){
+    const step=detailed?3:1,stride=(detailed?57:33)*VERTEX_SIZE;
+    for(let i=0;i<SHIP_OPTIONS.wings.length;i++){
+      const choices=Object.fromEntries(Object.entries(SHIP_OPTIONS).map(([key,list])=>[key,list[i%list.length].id]));
+      const max=sign*100;
+      const outfit=shipOutfit({...choices,wingX:max,wingY:-max,wingSweep:max,wingBank:-max,
+        wingRoll:i*20-90,wingFlip:i%2,span:max,glassSize:max,glassX:max,glassY:max,
+        motorX:-max,motorY:max,powerSize:max,noseSize:max,finSize:max,finX:-max,finY:max});
+      const {hull,zones}=shuttleGeometry(detailed,outfit),v=hull.vertices;
+      assert.ok(v.length/VERTEX_SIZE<65536);
+      const skin=[];
+      for(let row=2;row<=2+8*step;row++){
+        const k=row*stride,opposite=k+(stride-VERTEX_SIZE)/2;
+        skin.push([v[k],(v[k+1]+v[opposite+1])/2,v[k+(stride-VERTEX_SIZE)/4+2],(v[k+1]-v[opposite+1])/2]);
+      }
+      function inside(index){
+        const k=index*VERTEX_SIZE,x=v[k],i=skin.findIndex(r=>r[0]>=x);
+        if(i<=0)return false;
+        const a=skin[i-1],b=skin[i],t=(x-a[0])/(b[0]-a[0]);
+        const at=j=>a[j]+(b[j]-a[j])*t;
+        return Math.hypot((v[k+1]-at(1))/at(3),v[k+2]/at(2))<.96;
+      }
+      for(const [j,{part,start}] of zones.entries()){
+        if(!part||(part==='nose'&&choices.nose==='original'))continue;
+        const end=zones[j+1]?.start??hull.indices.length;
+        const roots=new Set(hull.indices.slice(start,end).filter(inside));
+        assert.ok(roots.size>=3,part+' '+choices[part]+' needs an embedded rim');
+      }
+    }
+  }
+});
+
+test('every canopy rim crosses the skin around its entire perimeter at both detail levels',()=>{
+  const {SHIP_OPTIONS,shipOutfit,shuttleGeometry,VERTEX_SIZE}=vm.runInContext(
+    '({SHIP_OPTIONS,shipOutfit,shuttleGeometry,VERTEX_SIZE})',ctx);
+  for(const detailed of [false,true])for(const {id} of SHIP_OPTIONS.cockpit){
+    const arc=detailed?56:32,cols=detailed?72:40,steps=detailed?3:1;
+    for(const glassX of [-100,100])for(const glassY of [-100,100])for(const glassSize of [-100,100]){
+      const {hull,zones}=shuttleGeometry(detailed,shipOutfit({cockpit:id,glassX,glassY,glassSize}));
+      const v=hull.vertices,start=hull.indices[zones.find(z=>z.part==='cockpit').start];
+      const skin=[];
+      for(let r=2;r<=2+steps*8;r++){
+        const i=r*(arc+1)*VERTEX_SIZE,opposite=i+arc/2*VERTEX_SIZE;
+        skin.push([v[i],(v[i+1]+v[opposite+1])/2,v[i+arc/4*VERTEX_SIZE+2],(v[i+1]-v[opposite+1])/2]);
+      }
+      for(let c=0;c<=cols;c++)for(const row of [0,3]){
+        const i=(start+row*(cols+1)+c)*VERTEX_SIZE,x=v[i],j=skin.findIndex(section=>section[0]>=x);
+        assert.ok(j>0,id);
+        const a=skin[j-1],b=skin[j],t=(x-a[0])/(b[0]-a[0]),at=k=>a[k]+t*(b[k]-a[k]);
+        const radius=Math.hypot((v[i+1]-at(1))/at(3),v[i+2]/at(2));
+        assert.ok(row===0?radius<.98:radius>1,id+' rim at '+c);
+      }
+    }
+  }
+});

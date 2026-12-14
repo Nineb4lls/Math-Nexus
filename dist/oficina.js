@@ -157,7 +157,7 @@ class ShipWorkshop {
         label.title=item.name;
         if(part==="paint")option.style.setProperty("--tone",item.color);
         else{
-          if(item.mesh)option.append(this.miniature(item,part));
+          if(item.mesh||part==='cockpit')option.append(this.miniature(item,part));
           option.append(document.createTextNode(item.name));
         }
         input.onchange=()=>{
@@ -349,8 +349,29 @@ class ShipWorkshop {
   }
   miniature(item,part){
     const canvas=document.createElement("canvas");canvas.width=136;canvas.height=80;
-    const ctx=canvas.getContext("2d"),{vertices,indices}=partData(item.mesh);
-    const project=([a,b,c])=>part==="engine"?[a+.28*b,c+.28*b,b-.23*a]:part==="cockpit"||part==="nose"?[-b+.23*a,c+.32*a,-a]:[(part==="wings"?wingCuts[item.mesh][3]:item.mesh===764?-1:1)*a+.17*b,b+.35*c,-c];
+    const ctx=canvas.getContext("2d");
+    if(part==="cockpit"){
+      const model=shuttleGeometry(false,shipOutfit({cockpit:item.id,paint:"azul"}));
+      const j=model.zones.findIndex(z=>z.part===part),v=model.hull.vertices,f=model.hull.indices;
+      const tris=[];
+      for(let i=model.zones[j].start;i<model.zones[j+1].start;i+=3){
+        const pts=[f[i],f[i+1],f[i+2]].map(k=>{
+          const n=k*VERTEX_SIZE;
+          return [65+v[n]*91-v[n+2]*29,88-v[n+1]*91+v[n+2]*25,v[n+2]+v[n]*.32+v[n+1]*.25];
+        });
+        const n=f[i]*VERTEX_SIZE;
+        const light=.7+.42*v[n+4]+.2*v[n+5]-.16*v[n+3];
+        const color=Array.from(v.slice(n+8,n+11),q=>Math.round(255*Math.sqrt(q)*light));
+        tris.push([pts.reduce((s,a)=>s+a[2],0),pts,"rgb("+color.join(",")+")"]);
+      }
+      for(const [,pts,fill] of tris.sort((a,b)=>a[0]-b[0])){
+        ctx.beginPath();for(const [x,y] of pts)ctx.lineTo(x,y);
+        ctx.closePath();ctx.strokeStyle=ctx.fillStyle=fill;ctx.lineWidth=.7;ctx.fill();ctx.stroke();
+      }
+      return canvas;
+    }
+    const {vertices,indices}=partData(item.mesh);
+    const project=([a,b,c])=>part==="engine"?[a+.28*b,c+.28*b,b-.23*a]:part==="nose"?[-b+.23*a,c+.32*a,-a]:[(part==="wings"?wingCuts[item.mesh][3]:item.mesh===764?-1:1)*a+.17*b,b+.35*c,-c];
     const points=vertices.map(project),faces=[];
     for(let i=0;i<indices.length;i+=3){
       const ids=indices.slice(i,i+3),pts=ids.map(j=>points[j]);
@@ -395,7 +416,10 @@ class ShipWorkshop {
     else if(part==="wings"){
       const [z,a,b,y]=fit.wing(WING_PROFILES[o.wings][4]);
       point=[(a+b)/2,y,side*z];
-    }else if(part==="cockpit")point=[.04+o.glassX*.0012,.55+o.glassY*.00055,0];
+    }else if(part==="cockpit"){
+      const {x,length,lean,rise}=canopyFit(o);
+      point=[x+length*lean*.65,.405+rise*.55,0];
+    }
     else if(part==="nose")point=[.99+o.noseSize*.001,-.03,0];
     else if(part==="engine")point=[-1.21+fit.x,fit.y,0];
     else{
