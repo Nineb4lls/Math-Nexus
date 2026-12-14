@@ -330,33 +330,60 @@ function studentOrbit(dialog){
   const root=document.querySelector('#universo'), title=dialog.querySelector('h2');
   const ship=document.createElement('div');
   ship.className='ranking-craft';
+  ship.hidden=true;
   ship.innerHTML='<canvas></canvas><canvas hidden></canvas>';
   ship.setAttribute('aria-hidden','true');
   dialog.prepend(ship);
   let lastPaint=0,renderer,goal=0,phase=0,frame=0,last=0,world,width,height;
+  let inGalaxy=false,exterior=null;
   const reduced=matchMedia('(prefers-reduced-motion:reduce)');
   const heading=dialog.querySelector('form');
   heading.querySelector('button').setAttribute('aria-label','Fechar ranking');
   function reset(){
     cancelAnimationFrame(frame);
+    frame=0;
+    exterior?.setRanking(0);
+    exterior=null;
     if(world){world.rankZoom=0;world.rankShip=false;}
+    world=null;
+    ship.hidden=true;
     root.classList.remove('ranking-active');
     root.style.removeProperty('--rank-fade');
     root.style.removeProperty('--rank-blur');
     phase=goal=0;
   }
-  function back(e){e.preventDefault();goal=0}
+  function back(e){
+    e.preventDefault();
+    goal=0;
+    if(!frame){last=performance.now();frame=requestAnimationFrame(paint);}
+  }
   heading.addEventListener('submit',back);
   dialog.addEventListener('cancel',back);
-  dialog.addEventListener('close',reset);
+  dialog.addEventListener('close',()=>{if(!dialog.open)reset();});
   function paint(ms){
+    frame=0;
+    if(!dialog.open){reset();return;}
     if(goal&&phase===1&&ms-lastPaint<(reduced.matches?250:32)){
       frame=requestAnimationFrame(paint);return;
     }
     lastPaint=ms;
-    const dt=Math.min(.12,(ms-last)/1000);last=ms;
-    phase=reduced.matches?goal:limit(phase+(goal?1:-1)*dt/2.18,0,1);
+    const dt=limit((ms-last)/1000,0,.12);last=ms;
+    const duration=inGalaxy?(goal?1.45:1.1):2.18;
+    phase=reduced.matches?goal:limit(phase+(goal?1:-1)*dt/duration,0,1);
     if(!phase&&!goal){reset();dialog.close();return}
+    root.style.setProperty('--rank-fade',1-ease(phase/.26));
+    const blur=inGalaxy?ease((phase-.06)/.67):ease((phase-.52)/.36);
+    root.style.setProperty('--rank-blur',blur*7+'px');
+    dialog.style.setProperty('--shade',blur);
+    dialog.style.setProperty('--reveal',inGalaxy?ease((phase-.53)/.47):ease((phase-.78)/.22));
+    // The galaxy is available before the first visit to a solar system. It
+    // owns its own animated ship, even if a previous system still has a scene.
+    if(inGalaxy){
+      if(!exterior&&typeof galaxy!=='undefined')exterior=galaxy.exterior;
+      exterior?.setRanking(ease(phase));
+      if(phase<1||!exterior)frame=requestAnimationFrame(paint);
+      return;
+    }
     const w=dialog.clientWidth,h=dialog.clientHeight,small=w<=720||w<h;
     // Reverse along the same timeline, even if closed mid-flight.
     const p=ease((phase-.52)/.48);
@@ -366,11 +393,6 @@ function studentOrbit(dialog){
       world.render();
     }
     ship.hidden=!world.rankShip;
-    root.style.setProperty('--rank-fade',1-ease(phase/.26));
-    const blur=ease((phase-.52)/.36);
-    root.style.setProperty('--rank-blur',blur*7+'px');
-    dialog.style.setProperty('--shade',blur);
-    dialog.style.setProperty('--reveal',ease((phase-.78)/.22));
     if(!world.rankShip){frame=requestAnimationFrame(paint);return}
     const pt=world.rankAnchor||{x:world.w/2,y:world.h/2,k:1};
     const origin={x:pt.x/world.w,y:pt.y/world.h,size:pt.k*SHIP_SCALE*2.1};
@@ -395,10 +417,13 @@ function studentOrbit(dialog){
   }
   return ()=>{
     if(dialog.open)return;
-    world=scene;
-    renderer??=new OrbitRenderer(ship.children[0],ship.children[1],[],[],null,{modelsOnly:true});
-    renderer.setShuttle(equippedOutfit());
-    goal=1;last=performance.now();
+    inGalaxy=root.dataset.view==='galaxy';
+    if(!inGalaxy){
+      world=scene;
+      renderer??=new OrbitRenderer(ship.children[0],ship.children[1],[],[],null,{modelsOnly:true});
+      renderer.setShuttle(equippedOutfit());
+    }
+    goal=1;lastPaint=0;last=performance.now();
     root.classList.add('ranking-active');
     dialog.showModal();title.focus({preventScroll:true});paint(last);
   };

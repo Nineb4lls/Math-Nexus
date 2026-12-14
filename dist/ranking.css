@@ -231,10 +231,16 @@
 }
 
 /* Student view is part of the flight scene. */
-#universo.ranking-active > :not(#space){opacity:var(--rank-fade,1)!important;pointer-events:none}
-#universo.ranking-active #space{filter:blur(var(--rank-blur,0px))}
+#universo.ranking-active > :not(#space,#galaxia),
+#universo.ranking-active #galaxia :is(#sistemas-galacticos,.leitura-galactica){
+  opacity:var(--rank-fade,1)!important;pointer-events:none
+}
+#universo.ranking-active :is(#space,#estrelas-galacticas,.galaxia-espiral){filter:blur(var(--rank-blur,0px))}
 #student-stats{--reveal:0;--shade:0;padding:6vh 6vw 6vh 52vw}
 #student-stats::before{content:"";position:absolute;inset:0;background:linear-gradient(106deg,#04071318,#060a1d88 53%,#04091ac9);opacity:var(--shade)}
+#universo[data-view="galaxy"] ~ #student-stats::before{
+  background:linear-gradient(100deg,transparent 30%,#06091bb3 54%,#04091ade)
+}
 .ranking-craft,.ranking-craft canvas{position:absolute;top:0;left:0;pointer-events:none}
 .ranking-craft canvas{width:100%;height:100%}
 #student-stats :is(.stats-heading,.stats-scroll){position:relative;padding:0;border:0;opacity:var(--reveal);transform:translateX(calc((1 - var(--reveal))*34px))}
@@ -268,7 +274,7 @@
 #student-stats li.completed::before{color:#73f4cd}
 @media(max-width:720px),(orientation:portrait){
  #student-stats{padding:25dvh 5vw 3dvh}
- #student-stats::before{background:linear-gradient(#0001,#060918bf 35%,#04091af5)}
+ #student-stats::before,#universo[data-view="galaxy"] ~ #student-stats::before{background:linear-gradient(transparent 12%,#060918bf 30%,#04091af5)}
  #student-stats .board-switch{gap:0;justify-content:space-between}
  #student-stats th{letter-spacing:0;font-size:9px}
  #student-stats .stats-grid dt{font-size:12px}

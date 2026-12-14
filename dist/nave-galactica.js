@@ -25,6 +25,7 @@ class GalaxyExterior {
     this.berth = root.querySelector(".nave-galactica");
     this.track = root.querySelector(".trajeto-nave");
     this.parkingTime = null;
+    this.ranking = null;
     this.warp = new HyperspaceStars(root.querySelector("#salto-estrelas"));
     const canvas = this.berth.querySelector("canvas");
     this.renderer = new OrbitRenderer(canvas, this.berth.querySelector("canvas[hidden]"), [], [], null, {modelsOnly:true});
@@ -53,6 +54,7 @@ class GalaxyExterior {
     if (visible) this.setOutfit(outfit ?? equippedOutfit());
     else {
       this.stop();
+      this.ranking = null;
       this.parkingTime = null;
       this.onParkingProgress = null;
       this.track.style.transform = "";
@@ -97,6 +99,19 @@ class GalaxyExterior {
 
   setSystemStates(states) {
     this.volume.states = states;
+    this.requestDraw();
+  }
+
+  // The ranking moves the live shuttle. Its canvas and equipped parts stay in place.
+  setRanking(amount) {
+    if ((this.ranking?.amount ?? 0) === amount) return;
+    if (amount) {
+      this.ranking ??= {};
+      this.ranking.amount = amount;
+    } else {
+      this.ranking = null;
+      if (this.parkingTime === null && !this.jump) this.track.style.transform = "";
+    }
     this.requestDraw();
   }
 
@@ -161,13 +176,16 @@ class GalaxyExterior {
   }
 
   fitShip(mesh, rotation, width, height) {
-    // Fit the equipped wings and engines together, using the perspective of the rear camera.
+    // Fit the equipped wings and engines together in perspective. Avoid allocating
+    // per vertex when the ranking turns the shuttle through intermediate angles.
     const distance = JUMP_CAMERA_DISTANCE, vertices = mesh.vertices;
     const bounds = (cx, cy) => {
       let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
       for (let i = 0; i < vertices.length; i += VERTEX_SIZE) {
-        const [x, y, z] = apply3(rotation, vertices.subarray(i, i + 3));
-        const px = (x + cx) / (distance - z), py = (y + cy) / (distance - z);
+        const x = vertices[i], y = vertices[i+1], z = vertices[i+2];
+        const depth = distance - (rotation[2]*x + rotation[5]*y + rotation[8]*z);
+        const px = (rotation[0]*x + rotation[3]*y + rotation[6]*z + cx) / depth;
+        const py = (rotation[1]*x + rotation[4]*y + rotation[7]*z + cy) / depth;
         left = Math.min(left, px); right = Math.max(right, px);
         bottom = Math.min(bottom, py); top = Math.max(top, py);
       }
@@ -197,8 +215,8 @@ class GalaxyExterior {
     const mesh = renderer.ship.hull;
     const resized = width !== this.width || height !== this.height || density !== this.density;
     const reframe = resized || this.mesh !== mesh || this.portrait !== portrait;
-    const jump = this.jump, parking = this.parkingTime !== null, moving = !this.reduced.matches;
-    const interval = (jump || parking) && renderer.ready ? 14 : 32;
+    const jump = this.jump, ranking = this.ranking, parking = this.parkingTime !== null, moving = !this.reduced.matches;
+    const interval = (jump || parking || (ranking && ranking.amount < 1)) && renderer.ready ? 14 : 32;
     if (moving && !this.dirty && !reframe && this.lastDraw && now - this.lastDraw < interval) {
       this.queueFrame();
       return;
@@ -265,7 +283,32 @@ class GalaxyExterior {
           thrust = mix(thrust, maneuver.thrust, align); heat = mix(heat, maneuver.heat, align);
         }
       }
-      if (parking || jump) {
+      if (ranking && !jump) {
+        const u = ranking.amount, arc = Math.sin(Math.PI * u);
+        const stacked = rootWidth <= 720 || rootWidth <= rootHeight;
+        if (reframe || ranking.width !== rootWidth || ranking.height !== rootHeight) {
+          const box = this.berth.getBoundingClientRect(), track = this.track.getBoundingClientRect();
+          ranking.width = rootWidth;
+          ranking.height = rootHeight;
+          ranking.dx = rootWidth * (stacked ? .5 : .265) - (box.left - track.left + box.width / 2);
+          ranking.dy = rootHeight * (stacked ? .13 : .51) - (box.top - track.top + box.height / 2);
+          ranking.camera = this.fitShip(mesh, this.orientation(.34, -.91, -.08),
+            width, stacked ? Math.min(height, rootHeight * .225) : height);
+        }
+        offsetX = mix(offsetX, ranking.dx, u) + rootWidth * .022 * arc;
+        offsetY = mix(offsetY, ranking.dy, u) - rootHeight * .048 * arc;
+        p = mix(p, .34 + .021 * Math.sin(t * .78), u) + .10 * arc;
+        y = mix(y, -.91 + .028 * Math.sin(t * .58), u);
+        b = mix(b, -.08 + .022 * Math.cos(t * .85), u) - .18 * arc;
+        // The widest silhouette can occur halfway through the turn.
+        const fit = u === 1 ? ranking.camera : this.fitShip(mesh, this.orientation(p, y, b), width, height);
+        const follow = ease(u / .18), settle = ease((u - .80) / .20);
+        center = center.map((v,i) => mix(mix(v, fit.center[i], follow), ranking.camera.center[i], settle));
+        focal = Math.min(mix(focal, ranking.camera.focal * .94, u), mix(focal, fit.focal, follow));
+        thrust = mix(thrust, .065, u) + .17 * arc;
+        heat = mix(heat, .16, u) + .18 * arc;
+      }
+      if (parking || jump || ranking) {
         this.track.style.transform = offsetX || offsetY ? "translate3d(" + offsetX + "px," + offsetY + "px,0)" : "";
       }
       renderer.begin(width, height, focal, 0);
