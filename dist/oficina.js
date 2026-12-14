@@ -222,9 +222,9 @@ class ShipWorkshop {
           option.append(this.miniature(item,part));
           option.append(document.createTextNode(item.name));
         }
-        input.onchange=()=>{
+        if(part==="paint")input.onclick=()=>this.applyColor(item.color);
+        else input.onchange=()=>{
           if(this.phase!=="edit"||this.saving||!input.checked)return;
-          if(part==="paint")return this.applyColor(item.color);
           this.remember();this.draft[part]=item.id;this.refreshFit();
         };
         label.append(input,option);choices.append(label);
@@ -290,7 +290,7 @@ class ShipWorkshop {
     };
     byId("undo-bay").onclick=()=>{
       if(!this.history.length||this.saving)return;
-      this.pendingColor=null;
+      if(this.paintTarget!=="all")this.paintTarget=null;
       this.draft=this.history.pop();this.refreshFit();
     };
     actions.insertAdjacentHTML("afterend",'<details class="part-credit"><summary>Créditos 3D</summary><div><a href="https://sketchfab.com/3d-models/spore-spaceship-creator-parts-998ce6899c954de1814dfc0ed73b412d" target="_blank" rel="noopener">Spore Spaceship Creator parts</a> · <a href="https://sketchfab.com/OgYrEchNaA_PoPkA" target="_blank" rel="noopener">OgYrEchNaA_PoPkA</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modelos separados, compactados e adaptados para o Zenith.</div></details>');
@@ -477,31 +477,24 @@ class ShipWorkshop {
   }
   choosePaintTool(tool){
     if(this.phase!=="edit"||this.saving)return;
-    const color=this.paintColor();
-    this.pendingColor=null;
     this.paintTarget=tool==="bucket"?"all":null;
-    if(this.paintTarget==="all"&&color)this.applyColor(color);
-    else this.syncControls();
+    this.paintSelection();
   }
   choosePaintPart(part){
     if(!this.isBrushing()||this.phase!=="edit"||this.saving||!SHIP_TINTS[part+"Color"])return;
     this.paintTarget=part+"Color";
-    const color=this.pendingColor;
-    this.pendingColor=null;
-    if(color)this.applyColor(color);
-    else this.syncControls();
-  }
-  paintColor(){
-    if(!this.paintTarget)return this.pendingColor;
-    if(this.paintTarget!=="all")return this.draft[this.paintTarget];
-    const color=this.draft.bodyColor;
-    return Object.keys(SHIP_TINTS).every(key=>this.draft[key]===color)?color:null;
+    this.paintSelection();
   }
   applyColor(hex){
     if(this.phase!=="edit"||this.saving)return;
-    const target=this.paintTarget;
-    // The brush also accepts a color first, without touching any part until a tap.
-    if(!target){this.pendingColor=hex;this.syncControls();return;}
+    // A first color can fill a waiting part. Later colors start a new stroke.
+    if(this.paintTarget!=="all"&&this.activeColor)this.paintTarget=null;
+    this.activeColor=hex;
+    this.paintSelection();
+  }
+  paintSelection(){
+    const target=this.paintTarget,hex=this.activeColor;
+    if(!target||!hex){this.syncControls();return;}
     const keys=target==="all"?Object.keys(SHIP_TINTS):[target];
     if(keys.every(k=>this.draft[k]===hex)){this.syncControls();return;}
     this.remember();
@@ -525,12 +518,12 @@ class ShipWorkshop {
     byId("undo-bay").disabled=!this.history.length;
     const colors=Object.keys(SHIP_TINTS).map(k=>this.draft[k]);
     const uniform=colors.every(c=>c===colors[0]);
-    const hex=this.paintColor(),brush=this.isBrushing();
+    const hex=this.activeColor,brush=this.isBrushing();
     this.bench.classList.toggle("brushing",brush);
     for(const button of this.paintTools)button.setAttribute("aria-pressed",String(button.dataset.tool===(brush?"brush":"bucket")));
     const hint=!brush?"Escolha uma cor para a nave inteira.":
-      this.paintTarget?SHIP_TINTS[this.paintTarget]+" · Escolha uma cor.":
-      this.pendingColor?"Toque na peça para aplicar a cor.":"Toque na peça que quer pintar.";
+      this.paintTarget?SHIP_TINTS[this.paintTarget]+(hex?" · Toque em outra peça.":" · Escolha uma cor."):
+      hex?"Toque nas peças que quer pintar.":"Escolha uma cor e toque nas peças.";
     if(this.paintHint.textContent!==hint)this.paintHint.textContent=hint;
     for(const {pin,part} of this.pins){
       if(part==="body")pin.hidden=!brush;
@@ -569,7 +562,8 @@ class ShipWorkshop {
     }else{
       scene.orbit.toYaw=scene.orbit.yaw;scene.orbit.toPitch=scene.orbit.pitch;
     }
-    this.paintTarget="all";this.pendingColor=null;this.draft={...this.equipped};this.saved=false;
+    this.paintTarget="all";this.draft={...this.equipped};this.saved=false;
+    this.activeColor=Object.keys(SHIP_TINTS).every(key=>this.draft[key]===this.draft.bodyColor)?this.draft.bodyColor:null;
     if(!this.renderer){
       const surface=imageAsset("oficina-materiais.png");
       this.renderer=new OrbitRenderer(byId("oficina-gl"),byId("oficina-2d"),[surface],[],scene.planets.starTexture);

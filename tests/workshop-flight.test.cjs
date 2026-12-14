@@ -415,9 +415,10 @@ function paintBench(){
   return {shop,point};
 }
 
-test('brush selects the visible mesh, including the body, without changing category or adjacent colors',()=>{
+test('one brush color paints successive mesh hits, including the body, without touching adjacent parts',()=>{
   const {shop,point}=paintBench();
   shop.choosePaintTool('brush');
+  shop.applyColor('#3b86ce');
   assert.equal(shop.pickPart({clientX:30,clientY:30}),null);
   for(const part of ['body','wings','engine','cockpit','nose','fin']){
     const before={...shop.draft};
@@ -425,8 +426,7 @@ test('brush selects the visible mesh, including the body, without changing categ
     assert.equal(picked,part);
     shop.choosePaintPart(picked);
     assert.equal(shop.paintTarget,part+'Color');
-    assert.deepEqual({...shop.draft},before);
-    shop.applyColor('#3b86ce');
+    assert.equal(shop.activeColor,'#3b86ce');
     assert.deepEqual({...shop.draft},{...before,[part+'Color']:'#3b86ce'});
     assert.equal(shop.panel.dataset.category,'paint');
   }
@@ -443,13 +443,53 @@ test('choosing a brush color first waits for a hit and the bucket fills all part
   assert.ok(keys.every(k=>shop.draft[k]===undefined));
   shop.choosePaintPart('nose');
   assert.equal(shop.draft.noseColor,'#194afa');
-  assert.equal(shop.pendingColor,null);
+  assert.equal(shop.activeColor,'#194afa');
   const mixed={...shop.draft};
   shop.choosePaintTool('bucket');
   assert.ok(keys.every(k=>shop.draft[k]==='#194afa'));
   shop.applyColor('#194afa');
   assert.equal(shop.history.length,2);
   assert.deepEqual({...shop.history.pop()},mixed);
+});
+
+test('changing brush colors leaves the previous stroke intact and keeps each new hit undoable',()=>{
+  const {shop}=paintBench();
+  shop.choosePaintTool('brush');
+  shop.choosePaintPart('wings');
+  assert.equal(shop.history.length,0);
+  shop.applyColor('#50d6b6');
+  shop.choosePaintPart('fin');
+  shop.applyColor('#ad12cf');
+  assert.equal(shop.draft.wingsColor,'#50d6b6');
+  assert.equal(shop.draft.finColor,'#50d6b6');
+  assert.equal(shop.history.length,2);
+  shop.choosePaintPart('body');
+  shop.choosePaintPart('body');
+  shop.choosePaintPart(null);
+  shop.choosePaintPart('engine');
+  assert.equal(shop.draft.bodyColor,'#ad12cf');
+  assert.equal(shop.draft.engineColor,'#ad12cf');
+  assert.equal(shop.history.length,4);
+  shop.draft=shop.history.pop();
+  assert.equal(shop.draft.engineColor,undefined);
+  assert.equal(shop.draft.bodyColor,'#ad12cf');
+  shop.choosePaintPart('nose');
+  assert.equal(shop.draft.noseColor,'#ad12cf');
+});
+
+test('switching from bucket to brush retains the selected color without filling the ship again',()=>{
+  const {shop}=paintBench();
+  shop.applyColor('#5aaaff');
+  shop.choosePaintTool('brush');
+  assert.equal(shop.activeColor,'#5aaaff');
+  shop.applyColor('#ffbc40');
+  shop.choosePaintPart('cockpit');
+  shop.choosePaintTool('brush');
+  shop.choosePaintPart('nose');
+  assert.equal(shop.draft.cockpitColor,'#ffbc40');
+  assert.equal(shop.draft.noseColor,'#ffbc40');
+  assert.equal(shop.draft.wingsColor,'#5aaaff');
+  assert.equal(shop.history.length,3);
 });
 
 test('brush ignores camera drags, cancellations and preview mode, but accepts a tap with slight movement',()=>{
@@ -474,4 +514,8 @@ test('brush ignores camera drags, cancellations and preview mode, but accepts a 
   send('pointerdown');send('pointermove',2);send('pointerup',2);
   assert.equal(shop.history.length,1);
   assert.equal(shop.draft.wingsColor,'#fe6200');
+  Object.assign(start,point('fin'));
+  send('pointerdown');send('pointerup');
+  assert.equal(shop.draft.finColor,'#fe6200');
+  assert.equal(shop.history.length,2);
 });
