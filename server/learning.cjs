@@ -50,10 +50,39 @@ function mixedMoon(record,bank,pick,parent){
   questions.forEach((q,i)=>{q.position=i+1;});
   return questions;
 }
+// Keep scored snapshots intact. Never reuse a replaced ID for a stale tab's submission.
+function refreshNumbers(attempt,bank,pick,lunar=false){
+  if(!attempt||attempt.result||bank?.version!=='numeros-contexto-v3'||attempt.bankVersion===bank.version)return;
+  const answered=attempt.responses?.length||0;
+  const groups=validateBank(bank);
+  const used=new Set([...attempt.questions,...(attempt.practicePool||[])].map(q=>q.id));
+  const draw=(group,i)=>{
+    const pool=group.filter(q=>!used.has(q.id));
+    const q=structuredClone(pool[pick(pool.length)]);
+    used.add(q.id);
+    q.position=i+1;
+    return q;
+  };
+  const moonSlots=[groups.slice(5,10),groups.slice(10)];
+  for(let i=0;i<attempt.questions.length;i++){
+    if(i>=answered){
+      let group=groups[i];
+      if(lunar){
+        const slots=moonSlots[i<3?0:1];
+        group=slots.splice(pick(slots.length),1)[0];
+      }
+      attempt.questions[i]=draw(group,i);
+    }
+    if(!lunar&&attempt.practicePool&&(i>=answered||(attempt.pendingPractice&&i===answered-1)))
+      attempt.practicePool[i]=draw(groups[i],i);
+  }
+  attempt.bankVersion=bank.version;
+}
 function startMoon(record,spec,bank,retry,now,pick,role){
   requireValue(!retry,409,'O desafio lunar tem uma única tentativa.');
   record??={planets:{}};
   requireValue(canPlayMoon(record,spec,role),403,'Conclua o desafio principal deste planeta primeiro.');
+  if(spec.parent==='soma')refreshNumbers(record[spec.field],bank,pick,true);
   if(record[spec.field])return record;
   if(spec.parent==='nucleo')requireValue(bank?.questions?.every(q=>q.art?.type==='real'),503,'Banco de Calcular para economizar indisponível.');
   const questions=spec.difficulty?lunarOperations(spec.difficulty,pick):mixedMoon(record,bank,pick,spec.parent);
@@ -71,6 +100,7 @@ function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}=
   const planet=record.planets[planetId]||{completed:false,attempts:{},currentId:null};
   const current=planet.attempts?.[planet.currentId];
   if(current&&!retry){
+    if(planetId==='soma')refreshNumbers(current,bank,pick);
     if(planetId!=='final'&&!current.result&&!current.practicePool)attachPractice(current,bank,planetId,pick);
     return record;
   }

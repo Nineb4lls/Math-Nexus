@@ -3,7 +3,11 @@
   const byId=id=>document.getElementById(id);
   const button=byId('read-question'),status=byId('voice-status'),quiz=byId('quiz');
   const synth=window.speechSynthesis;
-  let active=null;
+  let active=null,timer;
+  function priority(v){
+    const natural=/natural|neural|premium|enhanced|aprimorada/i.test(v.name);
+    return (/^pt[-_]BR/i.test(v.lang)?100:0)+(natural?40:/google/i.test(v.name)?30:!v.localService?20:0);
+  }
   synth?.getVoices();
   function toggle(reading){
     button.classList.toggle('reading',reading);
@@ -14,6 +18,7 @@
     status.textContent='';
     if(!active)return;
     active=null;
+    clearTimeout(timer);
     toggle(false);
     synth.cancel();
   }
@@ -33,23 +38,46 @@
     if(active){stop();return;}
     if(!synth||!window.SpeechSynthesisUtterance){unavailable();return;}
     status.textContent='';
-    const lines=[byId('activity-story').textContent,byId('question').textContent];
+    const story=byId('activity-story').textContent.trim();
+    const prompt=byId('question').textContent.trim();
+    const lines=[story+(story&&!/[.!?]$/.test(story)?'. ':' ')+prompt];
     for(const option of byId('answers').querySelectorAll('.answer')){
-      lines.push('Alternativa '+option.querySelector('.answer-letter').textContent+', '+option.querySelector('.answer-value').textContent);
+      const letter=option.querySelector('.answer-letter').textContent;
+      const value=option.querySelector('.answer-value').textContent;
+      lines.push('Letra '+letter+'. '+value+(/[.!?]$/.test(value)?'':'.'));
     }
-    const chunks=lines.map(spoken).filter(Boolean).flatMap(t=>t.split(/(?<=[.!?;])\s+(?!\d{3}\b)/));
-    const voices=synth.getVoices();
-    const voice=voices.find(v=>v.localService&&/^pt[-_]BR$/i.test(v.lang))||voices.find(v=>/^pt[-_]BR$/i.test(v.lang))||voices.find(v=>/^pt\b/i.test(v.lang));
+    // Keep each sentence together for prosody, with a short pause between choices.
+    const chunks=lines.map(spoken).filter(Boolean).flatMap(t=>t.length<=200?[t]:t.split(/(?<=[.!?;])\s+/));
+    const voices=synth.getVoices().filter(v=>/^pt(?:[-_]|$)/i.test(v.lang)).sort((a,b)=>priority(b)-priority(a));
+    let voice=voices[0];
     function next(){
       if(!chunks.length){active=null;toggle(false);return;}
       try{
-        const utterance=new SpeechSynthesisUtterance(chunks.shift());
+        const utterance=new SpeechSynthesisUtterance(chunks[0]);
         active=utterance;
-        utterance.lang='pt-BR';
+        utterance.lang=voice?.lang||'pt-BR';
         if(voice)utterance.voice=voice;
-        utterance.rate=0.92;
-        utterance.onend=()=>{if(active===utterance)next();};
-        utterance.onerror=()=>{if(active===utterance)unavailable();};
+        utterance.rate=voice&&priority(voice)>=120?0.98:0.94;
+        utterance.onend=()=>{
+          if(active!==utterance)return;
+          clearTimeout(timer);
+          chunks.shift();
+          if(chunks.length)timer=setTimeout(next,270);
+          else next();
+        };
+        function retry(){
+          if(active!==utterance)return;
+          clearTimeout(timer);
+          const local=voices.find(v=>v.localService&&v!==voice&&/^pt[-_]BR/i.test(v.lang));
+          if(!voice||voice.localService||!local){unavailable();return;}
+          active=null;
+          synth.cancel();
+          voice=local;
+          next();
+        }
+        utterance.onerror=retry;
+        utterance.onstart=()=>{if(active===utterance)clearTimeout(timer);};
+        timer=setTimeout(retry,5500);
         synth.speak(utterance);
       }catch{unavailable();}
     }
