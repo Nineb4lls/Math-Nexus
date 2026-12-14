@@ -109,3 +109,14 @@
 #oficina .drive-tabs button:is(:hover,[aria-pressed=true]){color:var(--aqua);text-shadow:0 0 10px #6dcaff6b}
 #oficina .drive-tabs button[aria-pressed=true]{font-weight:750}
 #oficina-opcoes [data-part=engine] label[hidden]{display:none}
+
+#oficina-opcoes [data-part=wings] label[hidden],#oficina .wing-tools button[hidden]{display:none}
+#oficina .wing-tools button[data-axis=wingCurve]{cursor:ns-resize}
+#oficina .wing-tools:has([data-shape]:not([hidden])){gap:clamp(5px,1vw,18px)}
+@media(max-width:900px){
+ #oficina .wing-tools:has([data-shape]:not([hidden])){display:grid;grid-template-columns:repeat(4,auto);gap:0 10px;justify-content:center}
+ #oficina .wing-tools button{min-height:30px;padding:4px 1px;font-size:12px}
+}
+@media(max-width:740px) and (orientation:portrait){
+ #oficina .wing-tools:has([data-shape]:not([hidden])){top:auto;bottom:47%;gap:0 3vw}
+}

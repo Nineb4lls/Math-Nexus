@@ -110,7 +110,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       if(route==='/api/math/outfit'){
         const catalog={
           paint:["solar","azul","menta","violeta","coral","grafite","eclipse","ouro","gelo","magma","jade","rosa","cosmos","abissal","cobre","limonada","rubi","perola"],
-          wings:["delta","flecha","arco","sp717","sp727","sp749","sp760","sp764","sp775","sp778"],
+          wings:["delta","flecha","arco","flechaRaio","flechaFalcao","flechaJato","flechaEco","arcoLua","arcoOnda","arcoConcha","arcoSatelite","sp717","sp727","sp749","sp760","sp764","sp775","sp778"],
           engine:["central","sp559","sp602","sp604","sp622","duplo","eclipse2","vetor2","orbita2","triplo","delta3","arco3","prisma3"],
           nose:["original","sp7","sp39","manta","polar"],
           cockpit:["bolha","sp469","sp480","sp486","sp496"],
@@ -122,7 +122,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           requireValue(choices.includes(body[part]),400,'Personalização inválida.');
           outfit[part]=body[part];
         }
-        for(const key of ["wingX","wingY","span","wingRoll","wingBank","wingSweep","wingFlip","motorX","motorY","powerSize","finX","finY","finSize","glassX","glassY","glassSize","noseSize"]){
+        for(const key of ["wingX","wingY","span","wingRoll","wingBank","wingSweep","wingFlip","wingCurve","wingWidth","motorX","motorY","powerSize","finX","finY","finSize","glassX","glassY","glassSize","noseSize"]){
           if(body[key]===undefined)continue;
           requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100&&(key!=='wingFlip'||body[key]===0||body[key]===1),400,'Ajuste da nave inválido.');
           outfit[key]=body[key];

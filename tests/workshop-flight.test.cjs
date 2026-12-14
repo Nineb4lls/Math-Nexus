@@ -146,14 +146,14 @@ for(const adjustments of [
   {},
   {wingFlip:1,wingRoll:-50,wingBank:-100,wingSweep:100,span:100},
   {wingFlip:1,wingRoll:50,wingBank:100,wingSweep:-100,span:100},
-  {wingX:-100,wingY:100,span:100,motorX:-100,motorY:-100,powerSize:100,finY:100,finX:-100},
-  {wingX:100,wingY:-100,span:100,motorX:100,motorY:100,powerSize:100,finY:100,finX:100}
+  {wingX:-100,wingY:100,wingCurve:100,wingWidth:100,span:100,motorX:-100,motorY:-100,powerSize:100,finY:100,finX:-100},
+  {wingX:100,wingY:-100,wingCurve:-100,wingWidth:-100,span:100,motorX:100,motorY:100,powerSize:100,finY:100,finX:100}
 ])test('hangar clearance '+JSON.stringify(adjustments),()=>{
   const scene=setup(1440,800),pose=scene.stationPose();
   const {shuttleGeometry,shipOutfit,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,shipOutfit,VERTEX_SIZE})',ctx);
   const edges=[];
   // Each part uses its own profile. Include all three wings and all engines.
-  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central'],['sp764','sp604'],['sp717','sp602'],['sp760','sp622'],['sp749','sp559'],['sp775','eclipse2'],['sp778','vetor2'],['sp727','orbita2'],['delta','delta3'],['arco','arco3'],['flecha','prisma3']]){
+  for(const [wings,engine] of [['delta','duplo'],['flecha','triplo'],['arco','central'],['sp764','sp604'],['sp717','sp602'],['sp760','sp622'],['sp749','sp559'],['sp775','eclipse2'],['sp778','vetor2'],['sp727','orbita2'],['delta','delta3'],['arco','arco3'],['flecha','prisma3'],['flechaRaio','duplo'],['flechaFalcao','duplo'],['flechaJato','duplo'],['flechaEco','duplo'],['arcoLua','duplo'],['arcoOnda','duplo'],['arcoConcha','duplo'],['arcoSatelite','duplo']]){
     const {vertices}=shuttleGeometry(true,shipOutfit({wings,engine,...adjustments})).hull;
     for(let i=0;i<vertices.length;i+=VERTEX_SIZE){
       const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
@@ -213,7 +213,7 @@ test('retired meshes resolve to supported options without losing colour and size
 test('every pair stays mirrored during flipping and three-axis rotation',()=>{
   const {shipOutfit,shuttleGeometry,SHIP_OPTIONS,VERTEX_SIZE}=vm.runInContext('({shipOutfit,shuttleGeometry,SHIP_OPTIONS,VERTEX_SIZE})',ctx);
   for(const {id:wings} of SHIP_OPTIONS.wings)for(const wingFlip of [0,1]){
-    const {hull,zones}=shuttleGeometry(false,shipOutfit({wings,wingFlip,wingSweep:61,wingBank:-53,wingRoll:40}));
+    const {hull,zones}=shuttleGeometry(false,shipOutfit({wings,wingFlip,wingWidth:70,wingCurve:65,wingSweep:61,wingBank:-53,wingRoll:40}));
     const pairs=zones.flatMap(({part,start},i)=>part==='wings'?[hull.indices.slice(start,zones[i+1].start)]:[]);
     assert.equal(pairs.length,2);
     assert.equal(pairs[0].length,pairs[1].length);
@@ -325,5 +325,19 @@ test('each drive has one aligned plume per outlet at both scales and detail leve
       assert.ok(Math.abs(v[k+2]-size*z0)<.0001,engine);
       assert.equal(v[k+6],1);
     });
+  }
+});
+
+test('width and bend preserve the root and adjust separate coordinates on both families',()=>{
+  const {shipFit,shipOutfit,WING_PROFILES,wingFamily}=vm.runInContext('({shipFit,shipOutfit,WING_PROFILES,wingFamily})',ctx);
+  for(const [wings,profile] of Object.entries(WING_PROFILES)){
+    if(wingFamily(wings)==='outras')continue;
+    const sample=(wingWidth,wingCurve)=>profile.map(shipFit(shipOutfit({wings,wingWidth,wingCurve})).wing);
+    const a=sample(0,0),b=sample(100,0),c=sample(0,-100);
+    assert.deepEqual(a[0],b[0]);assert.deepEqual(a[0],c[0]);
+    assert.ok(b[4][2]-b[4][1]>a[4][2]-a[4][1]);
+    assert.equal(b[4][3],a[4][3]);
+    assert.ok(c.at(-1)[3]<a.at(-1)[3]-.3);
+    assert.equal(c[4][2],a[4][2]);
   }
 });

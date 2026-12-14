@@ -102,7 +102,15 @@ const SHIP_OPTIONS={
     {id:"coral",name:"Coral",color:"#fa6d7c",finish:{ivory:[.95,.71,.67,.33],orange:[.83,.14,.24,.40],tip:[1,.56,.52,.35]}},
     {id:"grafite",name:"Grafite",color:"#758494",finish:{ivory:[.28,.34,.40,.52],orange:[.11,.17,.23,.58],tip:[.99,.74,.24,.34]}}
   ],
-  wings:[{id:"delta",name:"Delta"},{id:"flecha",name:"Flecha"},{id:"arco",name:"Arco"}],
+  wings:[{id:"delta",name:"Delta"},{id:"flecha",name:"Flecha"},{id:"arco",name:"Arco"},
+    {id:"flechaRaio",name:"Raio"},
+    {id:"flechaFalcao",name:"Falcão"},
+    {id:"flechaJato",name:"Jato"},
+    {id:"flechaEco",name:"Eco"},
+    {id:"arcoLua",name:"Lua"},
+    {id:"arcoOnda",name:"Onda"},
+    {id:"arcoConcha",name:"Concha"},
+    {id:"arcoSatelite",name:"Satélite"}],
   engine:[{"id":"central","name":"Central"},{"id":"sp559","name":"Pulso"},{"id":"sp602","name":"Fluxo"},{"id":"sp604","name":"Rotor"},{"id":"sp622","name":"Halo"},{"id":"duplo","name":"Duplo"},{"id":"eclipse2","name":"Eclipse"},{"id":"vetor2","name":"Vetor"},{"id":"orbita2","name":"Órbita"},{"id":"triplo","name":"Triplo"},{"id":"delta3","name":"Tríade"},{"id":"arco3","name":"Arco"},{"id":"prisma3","name":"Prisma"}]
 };
 SHIP_OPTIONS.paint.push(
@@ -130,7 +138,7 @@ SHIP_OPTIONS.fin=[{id:"reta",name:"Clássica"}];
 for(const [part,[ids,names]] of Object.entries(importedParts)){
   ids.forEach((mesh,i)=>SHIP_OPTIONS[part].push({id:"sp"+mesh,name:names.split(" ")[i],mesh}));
 }
-const SHIP_AXES=["wingX","wingY","span","wingRoll","wingBank","wingSweep","wingFlip","motorX","motorY","powerSize","finX","finY","finSize","glassX","glassY","glassSize","noseSize"];
+const SHIP_AXES=["wingX","wingY","span","wingRoll","wingBank","wingSweep","wingFlip","wingCurve","wingWidth","motorX","motorY","powerSize","finX","finY","finSize","glassX","glassY","glassSize","noseSize"];
 const decodedParts=new Map();
 function partData(id){
   if(decodedParts.has(id))return decodedParts.get(id);
@@ -222,7 +230,18 @@ function shipOutfit(input){
   outfit.wingFlip=Number(outfit.wingFlip===1);
   return outfit;
 }
+function wingFamily(id){
+  return id.startsWith("flecha")?"flecha":id.startsWith("arco")?"arco":"outras";
+}
 const WING_PROFILES={
+  flechaRaio:[[0.29,-0.67,0.55,-0.04,0.09],[0.4715,-0.67,0.3,-0.03,0.082],[0.7136,-0.78,-0.03,0,0.06],[0.7741,-0.79,-0.12,0.01,0.057],[0.8,-0.56,-0.17,0.018,0.05],[0.9643,-0.84,-0.49,0.03,0.04],[1.1286,-1.11,-0.91,0.08,0.027],[1.215,-1.25,-1.22,0.13,0.006]],
+  flechaFalcao:[[.29,-.6,.52,-.04,.09],[.48,-.72,.35,-.025,.084],[.64,-.96,.24,.006,.072],[.81,-1.05,.08,.025,.062],[.98,-1.03,-.19,.04,.052],[1.08,-1.04,-.46,.055,.045],[1.11,-1.09,-.69,.2,.03],[1.12,-1.21,-1.12,.36,.009]],
+  flechaJato:[[0.29,-0.69,0.5,-0.045,0.097],[0.4468,-0.74,0.17,-0.027,0.081],[0.5487,-0.71,-0.05,0.004,0.06],[0.6819,-0.68,-0.27,0.015,0.046],[0.8387,-0.77,-0.49,0.014,0.035],[0.9877,-0.93,-0.71,0.006,0.027],[1.1288,-1.07,-0.92,-0.04,0.019],[1.215,-1.17,-1.14,-0.115,0.006]],
+  flechaEco:[[.29,-.69,.46,-.04,.094],[.46,-.8,.35,-.03,.088],[.65,-1.12,.19,-.02,.068],[.72,-.75,.12,.005,.06],[.8,-.71,-.025,.02,.056],[.96,-.88,-.36,.054,.046],[1.13,-1.16,-.83,.09,.024],[1.2,-1.26,-1.22,.105,.006]],
+  arcoLua:[[0.29,-0.67,0.42,-0.04,0.1],[0.4679,-0.78,0.34,-0.04,0.087],[0.6458,-0.77,0.01,-0.02,0.074],[0.877,-0.66,-0.17,0.025,0.058],[1.0371,-0.47,-0.115,0.056,0.046],[1.1527,-0.23,0.055,0.082,0.035],[1.2061,0.02,0.27,0.105,0.023],[1.215,0.38,0.435,0.123,0.006]],
+  arcoOnda:[[0.29,-0.7,0.39,-0.045,0.098],[0.431,-0.81,0.41,-0.018,0.093],[0.6336,-0.84,0.31,0.1,0.079],[0.7833,-0.81,0.19,0.128,0.063],[0.9419,-0.73,0.09,0.026,0.052],[1.0564,-0.57,-0.015,-0.052,0.039],[1.1621,-0.43,-0.092,-0.018,0.03],[1.215,-0.31,-0.23,0.11,0.01]],
+  arcoConcha:[[.29,-.69,.38,-.04,.105],[.47,-.77,.5,-.03,.1],[.72,-.77,.54,.008,.095],[.91,-.67,.51,.046,.081],[1,-.54,.43,.124,.065],[1.045,-.39,.32,.244,.054],[1.066,-.23,.19,.385,.032],[1.07,-.09,.035,.464,.009]],
+  arcoSatelite:[[.29,-.68,.43,-.04,.094],[.48,-.66,.4,-.04,.09],[.62,-.48,.29,-.018,.07],[.78,-.38,.18,.026,.061],[.92,-.46,.12,.075,.056],[1.05,-.68,.036,.109,.048],[1.14,-.88,-.19,.13,.03],[1.17,-.98,-.83,.15,.009]],
   delta:[[.29,-.68,.48,-.040,.093],[.45,-.76,.37,-.040,.092],[.63,-.80,.12,-.040,.077],[.83,-.84,-.13,-.029,.057],[.99,-.87,-.37,-.005,.043],[1.04,-.86,-.47,.009,.032],[1.075,-.82,-.59,.022,.020],[1.09,-.75,-.67,.026,.008]],
   flecha:[[.29,-.67,.55,-.04,.094],[.47,-.76,.34,-.035,.09],[.72,-.88,.02,-.027,.066],[.96,-1.06,-.36,-.018,.055],[1.12,-1.21,-.69,-.006,.041],[1.21,-1.29,-.91,.035,.029],[1.28,-1.34,-1.10,.09,.019],[1.33,-1.33,-1.27,.15,.007]],
   arco:[[.29,-.70,.39,-.045,.106],[.49,-.80,.45,-.04,.10],[.76,-.81,.38,-.018,.083],[.96,-.74,.24,.014,.068],[1.08,-.59,.11,.065,.057],[1.15,-.44,.035,.17,.042],[1.19,-.31,-.015,.29,.029],[1.20,-.18,-.09,.36,.010]]
@@ -254,6 +273,14 @@ function shipFit(o){
   const wing=([z,a,b,h,r])=>{
     const t=Math.min(1,(z-.29)/.55);
     const offset=(o.wingX||0)*.0032;
+    // Adjust the chord around its centre and bend progressively from the socket.
+    if(wingFamily(o.wings||"delta")!=="outras"){
+      const profile=WING_PROFILES[o.wings];
+      const u=(z-.29)/(profile[profile.length-1][0]-.29);
+      const widen=(b-a)*u*(o.wingWidth||0)*.0029;
+      a-=widen;b+=widen;
+      h+=.0031*(o.wingCurve||0)*u*u;
+    }
     return [.29+(z-.29)*(1+(o.span||0)*.004),a+offset+(a+.22)*o.span*.0025,b+offset+(b+.22)*o.span*.0025,h+(o.wingY||0)*(.00085+.0018*t),r];
   };
   const fin=([h,a,b,r])=>{
@@ -552,7 +579,14 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
       const point=[(tail+nose)/2+(nose-tail)*Math.cos(a)/2,y+thick*Math.sin(a),side*z];
       if(r===wingSkin.length-1)point.normal=[0,0,side];
       return point;
-    },r=>wingPaint[r],{wrap:true,flip:side<0});
+    },(r,c)=>{
+      const id=outfit.wings,edge=Math.cos(TAU*c/ribs);
+      if((id==="flechaRaio"||id==="arcoOnda")&&r>=4*steps&&r<5*steps)return p.ivory;
+      if((id==="flechaFalcao"||id==="arcoConcha")&&r>=5*steps&&r<6*steps)return p.stripe;
+      if((id==="flechaJato"||id==="arcoLua")&&edge>.87&&r<6*steps)return p.tip;
+      if((id==="flechaEco"||id==="arcoSatelite")&&edge<-.75&&r<5*steps)return p.ivory;
+      return wingPaint[r];
+    },{wrap:true,flip:side<0});
     const transform=wingPose(outfit),v=hull.vertices;
     const imported=partMount(outfit,"wings",side);
     const inner=stations[0][0],reach=tipSpan-inner;
