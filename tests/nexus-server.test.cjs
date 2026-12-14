@@ -779,6 +779,26 @@ test('purchases are atomic, permanent per account and independent of ranking and
   assert.deepEqual(state.workshop.purchases,purchase);
 });
 
+test('a purchase alone unlocks the part while the saved ship stays unchanged until explicit save',async()=>{
+  const s=await workshopAccount('student',earnedFirstPlanet());
+  const saved={paint:'solar',wings:'delta',engine:'central'};
+  const draft={paint:'menta',wings:'arco',engine:'eclipse2',span:30};
+  await s.save(saved);
+  const order={...draft,purchaseOnly:true,purchase:{'engine:eclipse2':16}};
+  for(let retry=0;retry<2;retry++){
+    const result=await s.save(order);
+    assert.equal(result.statusCode,200);assert.equal(result.body.credits,44);
+    assert.deepEqual(result.body.outfit,saved);
+    assert.deepEqual(result.body.workshop.purchases,order.purchase);
+  }
+  const before=await s.journey();
+  assert.deepEqual(before.outfit,saved);assert.equal(before.credits,44);
+  assert.deepEqual(before.workshop.purchases,order.purchase);
+  assert.equal((await s.save(draft)).statusCode,200);
+  const after=await s.journey();
+  assert.deepEqual(after.outfit,draft);assert.equal(after.credits,44);
+});
+
 test('concurrent orders cannot overspend and equal mesh IDs belong to separate categories',async()=>{
   const s=await workshopAccount('student',earnedFirstPlanet());
   const first={paint:'solar',wings:'sp764',engine:'prisma3'};

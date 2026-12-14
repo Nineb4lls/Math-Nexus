@@ -478,9 +478,36 @@ class ShipWorkshop {
     byId("compra-erro").textContent="";
     const confirm=byId("compra-confirmar");
     confirm.hidden=remaining<0;
-    confirm.onclick=()=>this.depart(true,items);
+    confirm.onclick=()=>this.buyParts(items);
     byId("compra-retirar").hidden=remaining>=0;
     if(!this.checkout.open)this.checkout.showModal();
+  }
+  async buyParts(purchase){
+    if(this.phase!=="edit"||this.saving||!this.checkout.open)return;
+    const connection=globalThis.MathNexusConnection;
+    const confirm=byId("compra-confirmar"),back=byId("compra-voltar");
+    this.saving=true;confirm.disabled=true;back.disabled=true;
+    confirm.textContent="Comprando…";byId("compra-erro").textContent="";
+    let failure;
+    try{
+      const result=await connection.request('/outfit',{...this.draft,purchase,purchaseOnly:true});
+      Object.assign(connection.journey,result);
+    }catch(error){
+      // A second tab may have spent credits, or the original response was lost.
+      failure=error;
+      try{connection.journey=await connection.request('/journey');}catch{}
+    }finally{
+      this.saving=false;confirm.disabled=false;back.disabled=false;confirm.textContent="Comprar";
+    }
+    this.showPrices();
+    const pending=shipOrder(this.draft,this.workshop);
+    if(failure&&orderTotal(pending)){
+      this.reviewOrder(pending);
+      byId("compra-erro").textContent=failure.message;
+      return;
+    }
+    byId("oficina-erro").textContent="";
+    this.checkout.close();
   }
   removeOrder(){
     if(this.saving)return;
@@ -717,39 +744,22 @@ class ShipWorkshop {
       this.announce(this.saved?"Nave personalizada. Você está na órbita da oficina.":"Você está na órbita da oficina.");
     }
   }
-  async depart(save,purchase){
+  async depart(save){
     if(this.phase!=="edit"||this.saving)return;
     const connection=globalThis.MathNexusConnection;
     if(save&&connection){
       const items=shipOrder(this.draft,this.workshop);
-      if(!purchase&&orderTotal(items))return this.reviewOrder(items);
+      if(orderTotal(items))return this.reviewOrder(items);
       const button=byId("oficina-salvar");
-      const confirm=byId("compra-confirmar");
       this.saving=true;this.panel.inert=true;button.disabled=true;button.textContent="Salvando…";
-      if(purchase){
-        confirm.disabled=true;byId("compra-voltar").disabled=true;
-        confirm.textContent="Comprando…";byId("compra-erro").textContent="";
-      }
       try{
-        const result=await connection.request('/outfit',{...this.draft,purchase});
+        const result=await connection.request('/outfit',{...this.draft});
         Object.assign(connection.journey,result);
-        if(purchase)this.checkout.close();
       }catch(error){
-        if(purchase){
-          // A second tab may have spent credits, or the original response was lost.
-          try{
-            connection.journey=await connection.request('/journey');
-            this.showPrices();
-            const pending=shipOrder(this.draft,this.workshop);
-            if(orderTotal(pending))this.reviewOrder(pending);
-            else this.checkout.close();
-          }catch{}
-        }
-        byId(this.checkout.open?"compra-erro":"oficina-erro").textContent=error.message;
+        byId("oficina-erro").textContent=error.message;
         return;
       }finally{
         this.saving=false;this.panel.inert=false;button.disabled=false;
-        confirm.disabled=false;byId("compra-voltar").disabled=false;confirm.textContent="Comprar e decolar";
         delete button.dataset.total;this.updateOrder();
       }
     }

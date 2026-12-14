@@ -11,18 +11,20 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const challenge=value=>createHash('sha256').update(value).digest('base64url');
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const opaque=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
-function saveOutfit(current,role,outfit,confirmation){
+function saveOutfit(current,role,outfit,{purchase,purchaseOnly}){
   // Rebuild both the balance and order on each database transaction retry.
   const record=syncRewards(current);
   const workshop=workshopFor(current,role);
   const items=shipOrder(outfit,workshop);
   for(const [key,price] of Object.entries(items)){
-    requireValue(confirmation?.[key]===price,409,'Confira as peças e confirme a compra antes de decolar.');
+    requireValue(purchase?.[key]===price,409,'Confira as peças e confirme a compra.');
   }
   const total=Object.values(items).reduce((sum,price)=>sum+price,0);
   requireValue(record.credits>=total,409,'Saldo insuficiente. Revise as peças selecionadas.');
   const purchases={...workshop.purchases,...items};
-  return {...record,outfit,credits:record.credits-total,workshop:{starter:workshop.starter,purchases}};
+  // A purchase unlocks parts immediately. Keep the current ship until the pilot saves.
+  if(purchaseOnly!==true)record.outfit=outfit;
+  return {...record,credits:record.credits-total,workshop:{starter:workshop.starter,purchases}};
 }
 function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',now=Date.now}){
   return async function handler(req,res){
@@ -138,7 +140,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100&&(key!=='wingFlip'||body[key]===0||body[key]===1),400,'Ajuste da nave inválido.');
           outfit[key]=body[key];
         }
-        const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body.purchase));
+        const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body));
         send(200,{outfit:updated.outfit,credits:updated.credits,workshop:workshopFor(updated,student.role)});return;
       }
       if(route==='/api/math/journey'){

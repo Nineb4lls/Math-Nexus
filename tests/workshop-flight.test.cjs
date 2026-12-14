@@ -410,9 +410,10 @@ function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
   const calls=[],workshop={unlimited,purchases,starter:model.SHIP_BONUS};
   const client={journey:{credits,workshop,planets:{soma:{completed:true}}},async request(route,body){
     calls.push({route,body});
-    const {purchase,...outfit}=body;
-    return {outfit,credits:credits-Object.values(purchase||{}).reduce((sum,n)=>sum+n,0),
-      workshop:{...workshop,purchases:{...purchases,...purchase}}};
+    const {purchase,purchaseOnly,...outfit}=body;
+    return {outfit:purchaseOnly?this.journey.outfit:outfit,
+      credits:this.journey.credits-Object.values(purchase||{}).reduce((sum,n)=>sum+n,0),
+      workshop:{...workshop,purchases:{...this.journey.workshop.purchases,...purchase}}};
   }};
   const sandbox=vm.createContext({...model,byId,document:{createElement:node},MathNexusConnection:client,cancelAnimationFrame(){}});
   const Bench=vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/oficina.js'),'utf8')+'\nShipWorkshop',sandbox);
@@ -441,11 +442,55 @@ test('previewing, cancelling and switching parts only charge the final confirmed
   const confirm=byId('compra-confirmar');
   await Promise.all([confirm.onclick(),confirm.onclick()]);
   assert.equal(calls.length,1);assert.equal(calls[0].route,'/outfit');
+  assert.equal(calls[0].body.purchaseOnly,true);
   assert.deepEqual({...calls[0].body.purchase},{'wings:sp764':20,'nose:manta':12});
   assert.equal(client.journey.credits,28);assert.equal(client.journey.planets.soma.completed,true);
-  assert.equal(shop.equipped.wings,'sp764');assert.equal(shop.phase,'out');assert.equal(shop.checkout.open,false);
-  shop.showPrices();
+  assert.equal(shop.draft.wings,'sp764');assert.equal(shop.phase,'edit');assert.equal(shop.checkout.open,false);
+  assert.equal(confirm.textContent,'Comprar');assert.match(byId('oficina-saldo').innerHTML,/28 créditos/);
   assert.match(label('sp764'),/Adquirida/);assert.equal(byId('oficina-salvar').dataset.total,0);
+  assert.equal(byId('oficina-salvar').innerHTML,'Salvar e decolar');
+  shop.draft.engine='eclipse2';
+  await shop.depart(true);
+  await confirm.onclick();
+  assert.deepEqual({...calls[1].body.purchase},{'engine:eclipse2':16});
+  assert.equal(shop.phase,'edit');assert.equal(shop.balance,12);
+  shop.draft.bodyColor='#fe6200';
+  await shop.depart(true);
+  assert.equal(calls[2].body.purchase,undefined);
+  assert.equal(shop.equipped.wings,'sp764');assert.equal(shop.equipped.engine,'eclipse2');
+  assert.equal(shop.equipped.bodyColor,'#fe6200');assert.equal(shop.phase,'out');
+  assert.equal(client.journey.credits,12);
+});
+test('leaving without saving after buying keeps the unlock and discards only the draft',async()=>{
+  const {shop,byId,client,calls}=checkoutBench();
+  Object.assign(shop.draft,{engine:'eclipse2',wings:'arco',bodyColor:'#aabbcc'});
+  await shop.depart(true);
+  await byId('compra-confirmar').onclick();
+  assert.equal(shop.phase,'edit');assert.equal(shop.draft.engine,'eclipse2');
+  assert.equal(shop.draft.bodyColor,'#aabbcc');
+  await shop.depart(false);
+  assert.equal(shop.equipped.engine,'central');assert.equal(shop.equipped.wings,'delta');
+  assert.equal(calls.length,1);
+  assert.equal(client.journey.workshop.purchases['engine:eclipse2'],16);
+  assert.equal(client.journey.credits,44);
+});
+test('after a lost purchase response the workshop stays open and checks ownership before retrying',async()=>{
+  const {shop,byId,client,label}=checkoutBench();
+  shop.draft.wings='sp778';
+  await shop.depart(true);
+  let paid=false;
+  client.request=async route=>{
+    if(route==='/outfit')throw new Error('Falha na conexão');
+    return paid?{credits:32,workshop:{purchases:{'wings:sp778':28}}}:client.journey;
+  };
+  const confirm=byId('compra-confirmar');
+  await confirm.onclick();
+  assert.equal(shop.checkout.open,true);assert.equal(confirm.disabled,false);
+  assert.equal(confirm.textContent,'Comprar');assert.equal(byId('compra-erro').textContent,'Falha na conexão');
+  paid=true;
+  await confirm.onclick();
+  assert.equal(shop.checkout.open,false);assert.equal(shop.phase,'edit');
+  assert.equal(shop.balance,32);assert.match(label('sp778'),/Adquirida/);
 });
 test('insufficient credits show the shortfall and removing unowned parts keeps free changes and paint',async()=>{
   const {shop,byId,calls}=checkoutBench({credits:7});
