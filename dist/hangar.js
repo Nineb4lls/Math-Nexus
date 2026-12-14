@@ -130,11 +130,6 @@ function bayGeometry(){
     box(x,.437,z,.11,.064,.11,p.edge);
     box(x,.501,z,.23,.078,.20,p.black);
   }
-  for(const side of [-1,1]){
-    beam([.83,.30,side*.45],[.53,.62,side*.15],.069,p.iron);
-    box(.83,.275,side*.45,.30,.07,.21,p.ochre);
-    box(.55,.59,side*.12,.22,.073,.20,p.black);
-  }
   function stone(x0,x1,y0,y1,cols,rows){
     const points=[];
     for(let j=0;j<=rows;j++){

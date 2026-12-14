@@ -204,7 +204,7 @@ class ShipWorkshop {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 13 18.7 2.9a1.8 1.8 0 0 1 2.5 2.5L13 16l-4-3Z M9 13c-5 0-2.5 6-7 7 6 3 11 .4 11-4 M12 10l3.5 3"/></svg>
             <span>Pincel</span>
           </button>
-          <label>Outra cor <input type="color" aria-label="Outra cor"></label>`;
+          <label><input type="color" aria-label="Outra cor"></label>`;
         this.paintTools=bar.querySelectorAll("button");
         for(const button of this.paintTools)button.onclick=()=>this.choosePaintTool(button.dataset.tool);
         this.colorPicker=bar.querySelector("input");
