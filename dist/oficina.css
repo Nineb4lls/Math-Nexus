@@ -134,9 +134,25 @@
  .drive-tabs{margin-bottom:3px}
 }
 
-.paint-bar{display:flex;gap:12px;align-items:center;margin-bottom:12px;font-size:clamp(13px,1vw,19px)}
-.paint-bar select{flex:1;min-width:0;color:inherit;background:#101629;border:1px solid #a9b9e650;border-radius:0;font:inherit;padding:6px;color-scheme:dark}
-.paint-bar label{display:flex;align-items:center;gap:7px;white-space:nowrap}
-.paint-bar input[type=color]{position:static;opacity:1;width:32px;height:31px;background:none;border:none;padding:0;cursor:pointer}
+.paint-bar{display:flex;gap:6px;align-items:center;font-size:clamp(13px,1vw,19px);container-type:inline-size}
+#oficina .paint-bar button{display:flex;align-items:center;justify-content:center;gap:.35em;flex:1;min-height:clamp(40px,4.6vh,54px);border:1px solid #a9b9e650;border-radius:7px;background:#101629b3;color:#d0d5e4}
+#oficina .paint-bar button:hover{color:white;border-color:#a9b9e6bb}
+#oficina .paint-bar button[aria-pressed=true]{background:#19354b;color:var(--aqua);border-color:var(--aqua)}
+.paint-bar svg{width:1.5em;height:1.5em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.paint-bar label{display:flex;align-items:center;gap:6px;white-space:nowrap;margin-left:3px}
+.paint-bar input[type=color]{position:static;opacity:1;width:2.45em;height:2.45em;background:none;border:1px solid #a9b9e680;padding:2px;border-radius:7px;cursor:pointer;font:inherit}
+.paint-bar input::-webkit-color-swatch-wrapper{padding:0}
+.paint-bar input::-webkit-color-swatch{border:0;border-radius:4px}
+.paint-bar input::-moz-color-swatch{border:0;border-radius:4px}
 .paint-bar :focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
-@media(max-height:460px){.paint-bar{margin-bottom:6px;font-size:12px;gap:6px}}
+.paint-hint{display:block;color:#c6d3ea;margin:8px 0 13px;font-size:clamp(13px,1vw,18px);line-height:1.3}
+#bancada.brushing #oficina-giro:not(:active){cursor:crosshair}
+/* The mesh receives the tap. Keep the markers as keyboard targets. */
+#bancada.brushing .bay-pin{pointer-events:none;opacity:0}
+#bancada.brushing .bay-pin:is(.selected,:focus-visible){opacity:1}
+@container(max-width:252px){.paint-bar button span{display:none}}
+@media(max-height:460px) and (orientation:landscape){
+ .paint-bar,.paint-hint{font-size:12px}
+ #oficina .paint-bar button{min-height:32px}
+ .paint-hint{margin:4px 0 8px}
+}

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 
 const ctx=vm.createContext({byId:()=>({focus(){}}),requestAnimationFrame:()=>1});
-for(const file of ['questoes-planeta1','planetas','modelos','asteroide','raster','superficies','sistema','espaco','oficina']){
+for(const file of ['questoes-planeta1','planetas','modelos','asteroide','raster','superficies','sistema','espaco','hangar','oficina']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist',file+'.js'),'utf8'),ctx);
 }
 const {StarJourney,ShipWorkshop,SolarChart,WORKSHOP_INDEX:station,IDENTITY3,
@@ -396,4 +396,82 @@ test('painting each part only changes its own materials at both detail levels',(
       assert.ok(changed,part);
     }
   }
+});
+
+function paintBench(){
+  const {workshopCamera,shuttleGeometry,shipOutfit}=vm.runInContext('({workshopCamera,shuttleGeometry,shipOutfit})',ctx);
+  const width=1100,height=690,left=14,top=22;
+  const shop=Object.assign(Object.create(ShipWorkshop.prototype),{
+    phase:'edit',paintTarget:'all',draft:shipOutfit(),history:[],yaw:-.46,pitch:.42,
+    panel:{dataset:{category:'paint'}},dialog:{classList:{contains:()=>false}},
+    renderer:{ship:shuttleGeometry()},camera:workshopCamera(-.46,.42,width,height),
+    bench:{clientWidth:width,clientHeight:height,getBoundingClientRect:()=>({left,top,width,height})},
+    syncControls(){},refreshFit(){}
+  });
+  const point=part=>{
+    const {x,y}=shop.projectGrip(part,1,shop.draft);
+    return {clientX:left+x,clientY:top+y};
+  };
+  return {shop,point};
+}
+
+test('brush selects the visible mesh, including the body, without changing category or adjacent colors',()=>{
+  const {shop,point}=paintBench();
+  shop.choosePaintTool('brush');
+  assert.equal(shop.pickPart({clientX:30,clientY:30}),null);
+  for(const part of ['body','wings','engine','cockpit','nose','fin']){
+    const before={...shop.draft};
+    const picked=shop.pickPart(point(part));
+    assert.equal(picked,part);
+    shop.choosePaintPart(picked);
+    assert.equal(shop.paintTarget,part+'Color');
+    assert.deepEqual({...shop.draft},before);
+    shop.applyColor('#3b86ce');
+    assert.deepEqual({...shop.draft},{...before,[part+'Color']:'#3b86ce'});
+    assert.equal(shop.panel.dataset.category,'paint');
+  }
+  assert.equal(shop.history.length,6);
+});
+
+test('choosing a brush color first waits for a hit and the bucket fills all parts in one undo step',()=>{
+  const {shop}=paintBench();
+  const keys=Object.keys(vm.runInContext('SHIP_TINTS',ctx));
+  shop.choosePaintTool('brush');
+  shop.applyColor('#194afa');
+  shop.choosePaintPart(null);
+  assert.equal(shop.history.length,0);
+  assert.ok(keys.every(k=>shop.draft[k]===undefined));
+  shop.choosePaintPart('nose');
+  assert.equal(shop.draft.noseColor,'#194afa');
+  assert.equal(shop.pendingColor,null);
+  const mixed={...shop.draft};
+  shop.choosePaintTool('bucket');
+  assert.ok(keys.every(k=>shop.draft[k]==='#194afa'));
+  shop.applyColor('#194afa');
+  assert.equal(shop.history.length,2);
+  assert.deepEqual({...shop.history.pop()},mixed);
+});
+
+test('brush ignores camera drags, cancellations and preview mode, but accepts a tap with slight movement',()=>{
+  const {shop,point}=paintBench(),listeners={};
+  const original=ctx.byId;
+  ctx.byId=()=>({addEventListener(type,fn){listeners[type]=fn},setPointerCapture(){}});
+  try{shop.enableRotation()}finally{ctx.byId=original}
+  shop.choosePaintTool('brush');
+  shop.applyColor('#fe6200');
+  const start=point('wings');
+  const send=(type,dx=0)=>listeners[type]({type,pointerId:1,isPrimary:true,button:0,...start,clientX:start.clientX+dx});
+  const yaw=shop.yaw;
+  send('pointerdown');send('pointermove',42);
+  assert.notEqual(shop.yaw,yaw);
+  send('pointermove');send('pointerup');
+  send('pointerdown');send('pointercancel');send('pointerup');
+  send('pointerdown');send('lostpointercapture');send('pointerup');
+  shop.dialog.classList.contains=()=>true;
+  send('pointerdown');send('pointerup');
+  assert.equal(shop.history.length,0);
+  shop.dialog.classList.contains=()=>false;
+  send('pointerdown');send('pointermove',2);send('pointerup',2);
+  assert.equal(shop.history.length,1);
+  assert.equal(shop.draft.wingsColor,'#fe6200');
 });

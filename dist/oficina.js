@@ -194,14 +194,24 @@ class ShipWorkshop {
       if(part==="paint"){
         const bar=document.createElement("section");
         bar.className="paint-bar";
-        bar.innerHTML='<select aria-label="Onde pintar"></select><label>Outra cor <input type="color" aria-label="Outra cor"></label>';
-        this.paintTarget=bar.querySelector("select");
+        bar.setAttribute("aria-label","Ferramentas de pintura");
+        bar.innerHTML=`
+          <button type="button" data-tool="bucket" title="Pintar a nave inteira" aria-label="Balde">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 12 8-8 9 9-8 8a2 2 0 0 1-3 0l-6-6a2 2 0 0 1 0-3Z M3 13h17 M5 2l7 7"/><path fill="currentColor" stroke="none" d="M20 15c-.6 1.1-2.4 3.3-2.4 4.6a2.4 2.4 0 0 0 4.8 0C22.4 18.3 20.6 16.1 20 15Z"/></svg>
+            <span>Balde</span>
+          </button>
+          <button type="button" data-tool="brush" title="Escolher uma peça na nave" aria-label="Pincel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 13 18.7 2.9a1.8 1.8 0 0 1 2.5 2.5L13 16l-4-3Z M9 13c-5 0-2.5 6-7 7 6 3 11 .4 11-4 M12 10l3.5 3"/></svg>
+            <span>Pincel</span>
+          </button>
+          <label>Outra cor <input type="color" aria-label="Outra cor"></label>`;
+        this.paintTools=bar.querySelectorAll("button");
+        for(const button of this.paintTools)button.onclick=()=>this.choosePaintTool(button.dataset.tool);
         this.colorPicker=bar.querySelector("input");
-        for(const [key,title] of Object.entries({all:"Nave inteira",...SHIP_TINTS}))
-          this.paintTarget.add(new Option(title,key));
-        this.paintTarget.onchange=()=>this.syncControls();
         this.colorPicker.onchange=()=>this.applyColor(this.colorPicker.value);
-        field.prepend(bar);
+        this.paintHint=document.createElement("output");
+        this.paintHint.className="paint-hint";
+        field.prepend(bar,this.paintHint);
       }
       for(const item of SHIP_OPTIONS[part]){
         const label=document.createElement("label"),input=document.createElement("input"),option=document.createElement("span");
@@ -280,29 +290,30 @@ class ShipWorkshop {
     };
     byId("undo-bay").onclick=()=>{
       if(!this.history.length||this.saving)return;
+      this.pendingColor=null;
       this.draft=this.history.pop();this.refreshFit();
     };
     actions.insertAdjacentHTML("afterend",'<details class="part-credit"><summary>Créditos 3D</summary><div><a href="https://sketchfab.com/3d-models/spore-spaceship-creator-parts-998ce6899c954de1814dfc0ed73b412d" target="_blank" rel="noopener">Spore Spaceship Creator parts</a> · <a href="https://sketchfab.com/OgYrEchNaA_PoPkA" target="_blank" rel="noopener">OgYrEchNaA_PoPkA</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modelos separados, compactados e adaptados para o Zenith.</div></details>');
     this.setupScale();
     this.pins=[];
-    for(const [part,side,name] of [["wings",1,"Asa direita"],["wings",-1,"Asa esquerda"],["engine",1,"Propulsores"],["fin",1,"Cauda"],["cockpit",1,"Cabine"],["nose",1,"Ponta"]]){
+    for(const [part,side,name] of [["wings",1,"Asa direita"],["wings",-1,"Asa esquerda"],["engine",1,"Propulsores"],["fin",1,"Cauda"],["cockpit",1,"Cabine"],["nose",1,"Ponta"],["body",1,"Corpo"]]){
       const pin=document.createElement("button");
       pin.className="bay-pin";pin.type="button";pin.title=name;
       pin.setAttribute("aria-label","Ajustar "+name.toLowerCase());
       this.bench.append(pin);this.pins.push({pin,part,side});
-      pin.onclick=()=>this.choose(part);
+      pin.onclick=()=>this.isBrushing()?this.choosePaintPart(part):this.choose(part);
       if(!this.axes[part])continue;
       const sizeKey=this.axes[part][2];
 
       pin.onkeydown=e=>{
         const [x,y]=this.axes[part],delta={ArrowLeft:[x,-5],ArrowRight:[x,5],ArrowUp:[y,5],ArrowDown:[y,-5],"+":[sizeKey,5],"-":[sizeKey,-5]}[e.key];
-        if(!delta?.[0]||this.saving)return;
+        if(!delta?.[0]||this.saving||this.isBrushing())return;
         e.preventDefault();this.choose(part);this.remember();
         this.draft[delta[0]]=limit(this.draft[delta[0]]+delta[1],-100,100);this.queueFit();
       };
       let drag;
       pin.onpointerdown=e=>{
-        if(!e.isPrimary||e.button!==0||this.saving)return;
+        if(!e.isPrimary||e.button!==0||this.saving||this.isBrushing())return;
         this.stopCamera();this.choose(part);
         pin.setPointerCapture(e.pointerId);
         drag={began:e.timeStamp,id:e.pointerId,x:e.clientX,y:e.clientY,base:{...this.draft},moved:false};
@@ -353,7 +364,7 @@ class ShipWorkshop {
   // Select the closest visible triangle, including the fuselage as an occluder.
   pickPart(event){
     const model=this.renderer.ship,rect=this.bench.getBoundingClientRect();
-    const x=event.clientX-rect.left-rect.width/2,y=rect.height/2-event.clientY;
+    const x=event.clientX-rect.left-rect.width/2,y=rect.top+rect.height/2-event.clientY;
     const {vertices:v,indices:idx}=model.hull,cam=this.camera,points=[];
     for(let j=0;j<v.length;j+=VERTEX_SIZE){
       const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+v[j+k]*BAY_SHIP.size));
@@ -368,7 +379,8 @@ class ShipWorkshop {
       const u=((x-a[0])*cy-(y-a[1])*cx)/det,w=(bx*(y-a[1])-by*(x-a[0]))/det;
       if(u<0||w<0||u+w>1)continue;
       const d=(1-u-w)*a[2]+u*b[2]+w*c[2];
-      if(d>depth){depth=d;part=model.zones[zone]?.part}
+      // The fuselage is built before the first named zone. Empty space stays null.
+      if(d>depth){depth=d;part=model.zones[zone]?.part??"body"}
     }
     return part;
   }
@@ -424,7 +436,6 @@ class ShipWorkshop {
       (touch?"Segure o ponto e arraste para ajustar o tamanho.":part==="wings"?"Arraste os botões para ajustar as asas. Role para redimensionar.":"Role o mouse para ajustar o tamanho da peça.") :
       "Arraste o cenário para girar a câmera";
     this.syncControls();
-    for(const {pin,part:key} of this.pins)pin.classList.toggle("selected",part===key);
     if(this.phase==="edit")this.preview();
   }
   remember(){
@@ -442,6 +453,7 @@ class ShipWorkshop {
     let point;
     const mount=partMount(o,part,side);
     if(mount)point=mount.center.slice();
+    else if(part==="body")point=[-.08,.17,.40*Math.sign(Math.cos(this.yaw))];
     else if(part==="wings"){
       const [z,a,b,y]=fit.wing(WING_PROFILES[o.wings][4]);
       point=[(a+b)/2,y,side*z];
@@ -460,11 +472,38 @@ class ShipWorkshop {
     const [x,y,z]=this.camera.eye(point.map((n,i)=>BAY_SHIP.position[i]+n*BAY_SHIP.size));
     return {x:this.bench.clientWidth/2-x*this.camera.focal/z,y:this.bench.clientHeight/2+y*this.camera.focal/z};
   }
+  isBrushing(){
+    return this.panel.dataset.category==="paint"&&this.paintTarget!=="all";
+  }
+  choosePaintTool(tool){
+    if(this.phase!=="edit"||this.saving)return;
+    const color=this.paintColor();
+    this.pendingColor=null;
+    this.paintTarget=tool==="bucket"?"all":null;
+    if(this.paintTarget==="all"&&color)this.applyColor(color);
+    else this.syncControls();
+  }
+  choosePaintPart(part){
+    if(!this.isBrushing()||this.phase!=="edit"||this.saving||!SHIP_TINTS[part+"Color"])return;
+    this.paintTarget=part+"Color";
+    const color=this.pendingColor;
+    this.pendingColor=null;
+    if(color)this.applyColor(color);
+    else this.syncControls();
+  }
+  paintColor(){
+    if(!this.paintTarget)return this.pendingColor;
+    if(this.paintTarget!=="all")return this.draft[this.paintTarget];
+    const color=this.draft.bodyColor;
+    return Object.keys(SHIP_TINTS).every(key=>this.draft[key]===color)?color:null;
+  }
   applyColor(hex){
     if(this.phase!=="edit"||this.saving)return;
-    const target=this.paintTarget.value;
+    const target=this.paintTarget;
+    // The brush also accepts a color first, without touching any part until a tap.
+    if(!target){this.pendingColor=hex;this.syncControls();return;}
     const keys=target==="all"?Object.keys(SHIP_TINTS):[target];
-    if(keys.every(k=>this.draft[k]===hex))return;
+    if(keys.every(k=>this.draft[k]===hex)){this.syncControls();return;}
     this.remember();
     for(const key of keys)this.draft[key]=hex;
     this.refreshFit();
@@ -486,7 +525,18 @@ class ShipWorkshop {
     byId("undo-bay").disabled=!this.history.length;
     const colors=Object.keys(SHIP_TINTS).map(k=>this.draft[k]);
     const uniform=colors.every(c=>c===colors[0]);
-    const hex=this.paintTarget.value==="all"?(uniform?colors[0]:null):this.draft[this.paintTarget.value];
+    const hex=this.paintColor(),brush=this.isBrushing();
+    this.bench.classList.toggle("brushing",brush);
+    for(const button of this.paintTools)button.setAttribute("aria-pressed",String(button.dataset.tool===(brush?"brush":"bucket")));
+    const hint=!brush?"Escolha uma cor para a nave inteira.":
+      this.paintTarget?SHIP_TINTS[this.paintTarget]+" · Escolha uma cor.":
+      this.pendingColor?"Toque na peça para aplicar a cor.":"Toque na peça que quer pintar.";
+    if(this.paintHint.textContent!==hint)this.paintHint.textContent=hint;
+    for(const {pin,part} of this.pins){
+      if(part==="body")pin.hidden=!brush;
+      pin.classList.toggle("selected",brush?this.paintTarget===part+"Color":this.panel.dataset.category===part);
+      pin.setAttribute("aria-label",(brush?"Pintar ":"Ajustar ")+pin.title.toLowerCase());
+    }
     const swatch=SHIP_OPTIONS.paint.find(item=>item.color===hex);
     this.colorPicker.value=hex||SHIP_OPTIONS.paint.find(item=>item.id===this.draft.paint).color;
     for(const input of this.dialog.querySelectorAll('input[type="radio"]')){
@@ -519,7 +569,7 @@ class ShipWorkshop {
     }else{
       scene.orbit.toYaw=scene.orbit.yaw;scene.orbit.toPitch=scene.orbit.pitch;
     }
-    this.paintTarget.value="all";this.draft={...this.equipped};this.saved=false;
+    this.paintTarget="all";this.pendingColor=null;this.draft={...this.equipped};this.saved=false;
     if(!this.renderer){
       const surface=imageAsset("oficina-materiais.png");
       this.renderer=new OrbitRenderer(byId("oficina-gl"),byId("oficina-2d"),[surface],[],scene.planets.starTexture);
@@ -676,17 +726,28 @@ class ShipWorkshop {
     };
     zone.addEventListener("pointerdown",e=>{
       if(this.phase!=="edit"||e.button!==0||!e.isPrimary)return;
-      const hit=!this.dialog.classList.contains("bay-clean")&&this.pickPart(e);
-      if(hit)this.choose(hit);
-      move=null;grip={id:e.pointerId,x:e.clientX,y:e.clientY};zone.setPointerCapture(e.pointerId);
+      const editing=!this.dialog.classList.contains("bay-clean")&&!this.saving;
+      const brushTap=editing&&this.isBrushing();
+      const hit=editing&&!brushTap&&this.pickPart(e);
+      if(hit&&hit!=="body")this.choose(hit);
+      move=null;grip={id:e.pointerId,x:e.clientX,y:e.clientY,brushTap};zone.setPointerCapture(e.pointerId);
     });
+    const nearStart=e=>Math.hypot(e.clientX-grip.x,e.clientY-grip.y)<6;
     zone.addEventListener("pointermove",e=>{
       if(grip?.id!==e.pointerId)return;
+      if(grip.brushTap&&nearStart(e))return;
+      grip.brushTap=false;
       const dx=e.clientX-grip.x,dy=e.clientY-grip.y;grip.x=e.clientX;grip.y=e.clientY;
       const gain=TAU/Math.max(540,this.bench.clientWidth*.88);
       this.yaw-=dx*gain;this.pitch=limit(this.pitch+dy*.0055,.28,.83);schedule();
     });
-    const release=e=>{if(grip?.id===e.pointerId){grip=null;schedule();}};
+    const release=e=>{
+      if(grip?.id!==e.pointerId)return;
+      const tap=grip.brushTap&&e.type==="pointerup"&&nearStart(e)&&!this.dialog.classList.contains("bay-clean");
+      grip=null;
+      if(tap)this.choosePaintPart(this.pickPart(e));
+      schedule();
+    };
     for(const name of ["pointerup","pointercancel","lostpointercapture"])zone.addEventListener(name,release);
     zone.addEventListener("keydown",e=>{
       const delta={ArrowLeft:[-.23,0],ArrowRight:[.23,0],ArrowUp:[0,.16],ArrowDown:[0,-.16]}[e.key];
@@ -728,7 +789,7 @@ class ShipWorkshop {
       const facing=Math.sin(this.yaw);
       const occluded=(part==="nose"&&facing<-.62)||(part==="engine"&&facing>.56)||
         (part==="wings"&&side*Math.cos(this.yaw)<0&&(compact||Math.abs(Math.cos(this.yaw))>.9));
-      pin.hidden=occluded&&!pin.matches(":active");
+      pin.hidden=part==="body"?!this.isBrushing():occluded&&!pin.matches(":active");
       pin.style.transform="translate("+x+"px,"+y+"px) translate(-50%,-50%)";
     }
     renderer.begin(w,h,camera.focal,-1);
