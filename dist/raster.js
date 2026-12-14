@@ -134,9 +134,10 @@ class OrbitRaster {
           const sky=smooth(-.20,.76,ry+.26*rz),fresnel=Math.pow(1-nv,3.4);
           const horizon=(ry+.19*rx+.12*rz-.48)/.14;
           const ribbon=Math.exp(-horizon*horizon)*smooth(-.55,.38,rz);
-          r=.016+.056*sky+.30*fresnel+.16*ribbon+shine;
-          g=.073+.387*sky+.52*fresnel+.31*ribbon+shine*.94;
-          bl=.122+.408*sky+.57*fresnel+.34*ribbon+shine*.81;
+          const tint=gloss>1.05?.18+.92*sky:0;
+          r=(tint?inData[p+8]*tint:.016+.056*sky)+.30*fresnel+.16*ribbon+shine;
+          g=(tint?inData[p+9]*tint:.073+.387*sky)+.52*fresnel+.31*ribbon+shine*.94;
+          bl=(tint?inData[p+10]*tint:.122+.408*sky)+.57*fresnel+.34*ribbon+shine*.81;
         }else if(gloss>1.4){
           const heat=.80*limit(cmd.thrust,0,1);
           r=mix(inData[p+8],.94,heat);g=mix(inData[p+9],.99,heat);bl=mix(inData[p+10],1,heat);

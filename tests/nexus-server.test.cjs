@@ -723,6 +723,11 @@ test('new workshop parts persist and unknown options are rejected',async()=>{
     assert.equal((await s.request('/outfit',saved,headers)).statusCode,200);
     assert.deepEqual((await s.request('/journey',undefined,headers)).body.outfit,saved);
   }
+  const tinted={...outfit,bodyColor:'#112233',wingsColor:'#aa4411',noseColor:'#fff444',engineColor:'#000000',cockpitColor:'#909090',finColor:'#ffffff'};
+  assert.equal((await s.request('/outfit',tinted,headers)).statusCode,200);
+  for(const wingsColor of ['red','#fff','#7777777',123,null,['#aaaaaa']])
+    assert.equal((await s.request('/outfit',{...tinted,wingsColor},headers)).statusCode,400);
+  assert.deepEqual((await s.request('/journey',undefined,headers)).body.outfit,tinted);
   for(const nose of ['original','sp7','sp39','manta','polar']){
     const saved={...outfit,nose,noseSize:100};
     assert.equal((await s.request('/outfit',saved,headers)).statusCode,200);

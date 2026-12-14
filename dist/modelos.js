@@ -216,6 +216,7 @@ const replacementPart={
   cockpit:{sp465:"sp469",sp474:"sp480",sp488:"sp486",sp498:"sp496"},
   nose:{sp15:"sp7",sp23:"sp39",sp28:"sp7",sp34:"sp39",sp46:"sp7",sp54:"sp39"}
 };
+const SHIP_TINTS={bodyColor:"Corpo",wingsColor:"Asas",engineColor:"Propulsores",cockpitColor:"Cabine",noseColor:"Ponta",finColor:"Cauda"};
 function shipOutfit(input){
   const outfit={};
   for(const [part,options] of Object.entries(SHIP_OPTIONS)){
@@ -223,6 +224,10 @@ function shipOutfit(input){
     outfit[part]=(options.find(item=>item.id===choice)||options[0]).id;
   }
   for(const key of SHIP_AXES)outfit[key]=Number.isInteger(input?.[key])?Math.max(-100,Math.min(100,input[key])):0;
+  for(const key of Object.keys(SHIP_TINTS)){
+    const hex=input?.[key];
+    outfit[key]=typeof hex==="string"&&/^#[0-9a-f]{6}$/i.test(hex)?hex.toLowerCase():undefined;
+  }
   outfit.wingFlip=Number(outfit.wingFlip===1);
   return outfit;
 }
@@ -420,7 +425,7 @@ function buildCanopy(hull,skin,o,p,polished){
   const power=(v,k)=>Math.sign(v)*Math.pow(Math.abs(v),k);
   const lower=[[.965,-.056],[1,-.012],[1,.009],[.979,.028],[.929,.044],[.914,.046],[.902,.062],[.89,.063]];
   const paint=[p.ivory,p.ivory,p.trim,p.orange,p.orange,p.graphite,p.graphite];
-  const color={bolha:p.glass,sp469:[.022,.21,.38,.98],sp480:[.063,.19,.315,.99],
+  const color=p.tintedGlass||{bolha:p.glass,sp469:[.022,.21,.38,.98],sp480:[.063,.19,.315,.99],
     sp486:[.028,.36,.37,.98],sp496:[.065,.135,.32,.99]}[o.cockpit];
   // Drape every perimeter over the same piecewise elliptical skin used by the ship.
   function seat(u,z){
@@ -577,10 +582,20 @@ function buildDrive(hull,jet,skin,o,p,polished){
     },p.glow,{wrap:true,flip:true});
   }
 }
+// Keep the original finish on untouched parts. Preserve metallic highlights and jet light.
+function tintedFinish(base,hex){
+  if(!hex)return base;
+  const rgb=hex.slice(1).match(/../g).map(v=>Math.pow(parseInt(v,16)/255,1.7));
+  const mix=(scale,white,shine)=>[...rgb.map(c=>c*scale+white),shine];
+  return {...base,orange:mix(.98,.012,.38),ivory:mix(.91,.08,.34),tip:mix(.68,.31,.42),
+    stripe:mix(.48,.015,.44),trim:mix(.62,.26,.55),alloy:mix(.46,.27,.68),
+    graphite:mix(.28,.04,.58),tintedGlass:mix(.52,.022,1.1)};
+}
 function shuttleGeometry(polished=true,outfit=shipOutfit()){
   outfit=shipOutfit(outfit);
   const paint=SHIP_OPTIONS.paint.find(item=>item.id===outfit.paint);
-  const hull=new MeshBuilder(),jet=new MeshBuilder(),p={...SHUTTLE_PAINT,...paint.finish};
+  const hull=new MeshBuilder(),jet=new MeshBuilder(),base={...SHUTTLE_PAINT,...paint.finish};
+  const bodyPaint=tintedFinish(base,outfit.bodyColor),p=tintedFinish(base,outfit.wingsColor);
   const steps=polished?3:1,arc=polished?56:32,ribs=polished?34:20;
   function loft(sections,paint,z0=0,y0=0,cols=arc){
     hull.grid(sections.length-1,cols,(i,c)=>{
@@ -596,15 +611,15 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
     const theta=TAU*col/arc;
     const pt=[rear,cy+row*rh*Math.cos(theta),row*ry*Math.sin(theta)];
     pt.normal=[-1,0,0];return pt;
-  },p.ivory,{wrap:true});
-  loft(skin,p.ivory);
+  },bodyPaint.ivory,{wrap:true});
+  loft(skin,bodyPaint.ivory);
   const zones=[];
   const mark=part=>zones.push({part,start:hull.indices.length});
   mark("nose");
   const socket=(part,start,count,side=1)=>fitSocket(hull,skin,part,start,count,partMount(outfit,part,side));
-  buildNose(hull,skin,outfit,p,arc,steps);
+  buildNose(hull,skin,outfit,tintedFinish(base,outfit.noseColor),arc,steps);
   mark("cockpit");
-  buildCanopy(hull,skin,outfit,p,polished);
+  buildCanopy(hull,skin,outfit,tintedFinish(base,outfit.cockpitColor),polished);
   const fit=shipFit(outfit),stations=(WING_PROFILES[outfit.wings]||WING_PROFILES.delta).map(fit.wing);
   const wingSkin=roundedProfile(stations,steps).slice();
   const [tipSpan,tail,nose,tipY,tipThickness]=stations[stations.length-1];
@@ -631,7 +646,7 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
       const angle=1.20+(c/2-.5)*.125*taper;
       const q=[x,y+(height+.004)*Math.cos(angle),side*(width+.004)*Math.sin(angle)];
       q.normal=[0,Math.cos(angle),side*Math.sin(angle)];return q;
-    },p.stripe);
+    },bodyPaint.stripe);
     mark("wings");
     const start=hull.vertices.length;
     if(!addPart(hull,outfit,"wings",p,side))
@@ -676,9 +691,9 @@ function shuttleGeometry(polished=true,outfit=shipOutfit()){
     if(imported)socket("wings",start,ribs,side);
   }
   mark("engine");
-  buildDrive(hull,jet,skin,outfit,p,polished);
+  buildDrive(hull,jet,skin,outfit,tintedFinish(base,outfit.engineColor),polished);
   mark("fin");
-  buildTail(hull,skin,outfit,p,steps,ribs);
+  buildTail(hull,skin,outfit,tintedFinish(base,outfit.finColor),steps,ribs);
   return {hull:hull.finish(),exhaust:jet.finish(),zones};
 }
 

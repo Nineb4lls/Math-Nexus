@@ -122,6 +122,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           requireValue(choices.includes(body[part]),400,'Personalização inválida.');
           outfit[part]=body[part];
         }
+        for(const key of ["bodyColor","wingsColor","engineColor","cockpitColor","noseColor","finColor"]){
+          if(body[key]===undefined)continue;
+          requireValue(typeof body[key]==="string"&&/^#[0-9a-f]{6}$/i.test(body[key]),400,'Cor inválida.');
+          outfit[key]=body[key].toLowerCase();
+        }
         for(const key of ["wingX","wingY","span","wingRoll","wingBank","wingSweep","wingFlip","wingCurve","wingWidth","motorX","motorY","powerSize","finX","finY","finSize","glassX","glassY","glassSize","noseSize"]){
           if(body[key]===undefined)continue;
           requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100&&(key!=='wingFlip'||body[key]===0||body[key]===1),400,'Ajuste da nave inválido.');

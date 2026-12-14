@@ -191,6 +191,18 @@ class ShipWorkshop {
           button.onclick=()=>showGroup(i+1);tabs.append(button);
         });
       }
+      if(part==="paint"){
+        const bar=document.createElement("section");
+        bar.className="paint-bar";
+        bar.innerHTML='<select aria-label="Onde pintar"></select><label>Outra cor <input type="color" aria-label="Outra cor"></label>';
+        this.paintTarget=bar.querySelector("select");
+        this.colorPicker=bar.querySelector("input");
+        for(const [key,title] of Object.entries({all:"Nave inteira",...SHIP_TINTS}))
+          this.paintTarget.add(new Option(title,key));
+        this.paintTarget.onchange=()=>this.syncControls();
+        this.colorPicker.onchange=()=>this.applyColor(this.colorPicker.value);
+        field.prepend(bar);
+      }
       for(const item of SHIP_OPTIONS[part]){
         const label=document.createElement("label"),input=document.createElement("input"),option=document.createElement("span");
         input.type="radio";input.name="oficina-"+part;input.value=item.id;input.setAttribute("aria-label",item.name);
@@ -202,12 +214,12 @@ class ShipWorkshop {
         }
         input.onchange=()=>{
           if(this.phase!=="edit"||this.saving||!input.checked)return;
+          if(part==="paint")return this.applyColor(item.color);
           this.remember();this.draft[part]=item.id;this.refreshFit();
         };
         label.append(input,option);choices.append(label);
       }
     }
-    panel.insertAdjacentHTML("beforeend",'<button id="restore-fit" type="button">↺ Redefinir peça</button>');
     const tools=this.wingTools=document.createElement("div");
     tools.className="wing-tools";tools.hidden=true;
     tools.innerHTML='<button type="button" data-axis="wingFlip">⇄ Inverter</button><button type="button" data-axis="wingSweep">↔ Direção</button><button type="button" data-axis="wingBank">↕ Inclinar</button><button type="button" data-axis="wingRoll">⟳ Girar</button><button type="button" data-axis="wingWidth" data-shape>↔ Largura</button><button type="button" data-axis="wingCurve" data-shape>↕ Curvar</button><button type="button" data-axis="reset" title="Restaurar orientação" aria-label="Restaurar orientação">↺</button>';
@@ -269,14 +281,6 @@ class ShipWorkshop {
     byId("undo-bay").onclick=()=>{
       if(!this.history.length||this.saving)return;
       this.draft=this.history.pop();this.refreshFit();
-    };
-    byId("restore-fit").onclick=()=>{
-      if(this.saving)return;
-      this.remember();
-      const part=panel.dataset.category;
-      this.draft[part]=this.equipped[part];
-      for(const key of this.axes[part]||[])if(key)this.draft[key]=0;
-      this.refreshFit();
     };
     actions.insertAdjacentHTML("afterend",'<details class="part-credit"><summary>Créditos 3D</summary><div><a href="https://sketchfab.com/3d-models/spore-spaceship-creator-parts-998ce6899c954de1814dfc0ed73b412d" target="_blank" rel="noopener">Spore Spaceship Creator parts</a> · <a href="https://sketchfab.com/OgYrEchNaA_PoPkA" target="_blank" rel="noopener">OgYrEchNaA_PoPkA</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modelos separados, compactados e adaptados para o Zenith.</div></details>');
     this.setupScale();
@@ -456,6 +460,15 @@ class ShipWorkshop {
     const [x,y,z]=this.camera.eye(point.map((n,i)=>BAY_SHIP.position[i]+n*BAY_SHIP.size));
     return {x:this.bench.clientWidth/2-x*this.camera.focal/z,y:this.bench.clientHeight/2+y*this.camera.focal/z};
   }
+  applyColor(hex){
+    if(this.phase!=="edit"||this.saving)return;
+    const target=this.paintTarget.value;
+    const keys=target==="all"?Object.keys(SHIP_TINTS):[target];
+    if(keys.every(k=>this.draft[k]===hex))return;
+    this.remember();
+    for(const key of keys)this.draft[key]=hex;
+    this.refreshFit();
+  }
   syncControls(){
     if(this.lastTail!==this.draft.fin){
       this.lastTail=this.draft.fin;this.showTails(tailCount(this.lastTail));
@@ -471,11 +484,20 @@ class ShipWorkshop {
     }
     this.wingTools.firstElementChild.setAttribute("aria-pressed",String(!!this.draft.wingFlip));
     byId("undo-bay").disabled=!this.history.length;
+    const colors=Object.keys(SHIP_TINTS).map(k=>this.draft[k]);
+    const uniform=colors.every(c=>c===colors[0]);
+    const hex=this.paintTarget.value==="all"?(uniform?colors[0]:null):this.draft[this.paintTarget.value];
+    const swatch=SHIP_OPTIONS.paint.find(item=>item.color===hex);
+    this.colorPicker.value=hex||SHIP_OPTIONS.paint.find(item=>item.id===this.draft.paint).color;
     for(const input of this.dialog.querySelectorAll('input[type="radio"]')){
-      input.checked=this.draft[input.name.slice(8)]===input.value;
+      input.checked=input.name==="oficina-paint"?swatch?.id===input.value:this.draft[input.name.slice(8)]===input.value;
     }
     for(const b of this.tabs){
       const key=b.dataset.category;
+      if(key==="paint"&&colors.some(Boolean)){
+        b.querySelector("small").textContent=uniform?(SHIP_OPTIONS.paint.find(item=>item.color===colors[0])?.name||"Personalizada"):"Multicor";
+        continue;
+      }
       b.querySelector("small").textContent=SHIP_OPTIONS[key].find(item=>item.id===this.draft[key]).name;
     }
   }
@@ -497,7 +519,7 @@ class ShipWorkshop {
     }else{
       scene.orbit.toYaw=scene.orbit.yaw;scene.orbit.toPitch=scene.orbit.pitch;
     }
-    this.draft={...this.equipped};this.saved=false;
+    this.paintTarget.value="all";this.draft={...this.equipped};this.saved=false;
     if(!this.renderer){
       const surface=imageAsset("oficina-materiais.png");
       this.renderer=new OrbitRenderer(byId("oficina-gl"),byId("oficina-2d"),[surface],[],scene.planets.starTexture);

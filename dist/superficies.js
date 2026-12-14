@@ -115,7 +115,8 @@ void main(){
     col*=1.-.26*seat;
     if(gloss>.85&&gloss<1.3){
       float sky=smoothstep(-.20,.76,ref.y+.26*ref.z);
-      col=mix(vec3(.016,.073,.122),vec3(.072,.46,.53),sky);
+      // Custom glass uses gloss 1.1. Keep the sky tint on older ships.
+      col=gloss>1.05?coating.rgb*(.18+.92*sky):mix(vec3(.016,.073,.122),vec3(.072,.46,.53),sky);
       float horizon=ref.y+.19*ref.x+.12*ref.z;
       float offset=(horizon-.48)/.14;
       float ribbon=exp(-offset*offset)*smoothstep(-.55,.38,ref.z);

@@ -376,3 +376,24 @@ test('tail sets stay symmetric with separate seated roots and closed tips',()=>{
     assert.equal(k*VERTEX_SIZE,v.length);
   }
 });
+
+test('painting each part only changes its own materials at both detail levels',()=>{
+  const {shuttleGeometry,VERTEX_SIZE}=vm.runInContext('({shuttleGeometry,VERTEX_SIZE})',ctx);
+  for(const detail of [false,true]){
+    const {hull,zones}=shuttleGeometry(detail);
+    for(const part of ['body','wings','engine','cockpit','nose','fin']){
+      const painted=shuttleGeometry(detail,{[part+'Color']:'#ff0080'}).hull;
+      let changed=false,zone=-1;
+      for(let i=0;i<hull.indices.length;i++){
+        while(zones[zone+1]?.start<=i)zone++;
+        const j=hull.indices[i]*VERTEX_SIZE;
+        for(let c=0;c<11;c++)if(hull.vertices[j+c]!==painted.vertices[j+c]){
+          assert.ok(c>=8);
+          assert.equal(zones[zone]?.part||'body',part);
+          changed=true;
+        }
+      }
+      assert.ok(changed,part);
+    }
+  }
+});
