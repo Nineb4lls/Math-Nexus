@@ -162,3 +162,12 @@
 @media(max-width:365px){
   #quiz:has(.lesson-result:not([hidden])) #quiz-progress{display:none}
 }
+
+#question-audio{display:flex;align-items:center;gap:12px;flex:none;padding:12px clamp(20px,3vw,56px) 0;margin-bottom:-12px}
+#question-audio:has(+ [hidden]),#read-question .voice-stop,#read-question.reading .voice-waves{display:none}
+#read-question{display:grid;place-items:center;flex:none;width:52px;height:52px;padding:0;border:0;border-radius:14px;color:white;background:#51458f;box-shadow:0 2px 5px #24145424;cursor:pointer}
+#read-question svg{width:34px;height:34px}
+#read-question:hover,#read-question.reading{background:#156681}
+#read-question.reading .voice-stop{display:block}
+#voice-status{font-size:1rem;line-height:1.35;color:var(--activity-ink)}
+@media(max-width:680px),(max-height:650px){#read-question{width:46px;height:46px}#question-audio{padding-top:9px;margin-bottom:-8px}}
