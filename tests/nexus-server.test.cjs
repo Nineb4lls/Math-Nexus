@@ -989,3 +989,55 @@ test('new workshop parts persist and unknown options are rejected even with staf
     assert.deepEqual((await s.request('/journey',undefined,headers)).body.outfit,saved);
   }
 });
+
+test('OVNI requires all of system one, including the final challenge but not extra moons',async()=>{
+  for(const progress of [null,earnedPlanets(5),{planets:{final:{completed:true}}}]){
+    const s=await workshopAccount('student',progress);
+    const before=await s.journey();
+    assert.equal(before.workshop.ovniUnlocked,false);
+    const result=await s.save({model:'ovni',role:'dev',workshop:{ovniUnlocked:true},ovniUnlocked:true});
+    assert.equal(result.statusCode,403);
+    assert.deepEqual(await s.journey(),before);
+  }
+  const s=await workshopAccount('student',earnedPlanets(6)),before=await s.journey();
+  assert.equal(before.workshop.ovniUnlocked,true);
+  assert.equal((await s.save({model:'ovni',ovniPaint:'azul'})).statusCode,200);
+  const after=await s.journey();
+  assert.equal(after.outfit.model,'ovni');
+  assert.equal(after.outfit.ovniPaint,'azul');
+  assert.equal(after.credits,before.credits);
+  assert.deepEqual(after.workshop.purchases,before.workshop.purchases);
+  assert.deepEqual(after.planets,before.planets);
+});
+
+test('Dev and admin may select an OVNI from the first visit without unlocking student progress',async()=>{
+  for(const role of ['dev','admin']){
+    const s=await workshopAccount(role),journey=await s.journey();
+    assert.equal(journey.workshop.ovniUnlocked,true);
+    assert.equal((await s.save({model:'ovni'})).statusCode,200);
+    assert.equal((await s.journey()).outfit.model,'ovni');
+    assert.equal((await s.journey()).credits,0);
+    assert.equal((await s.journey()).planets.final.completed,false);
+    assert.equal((await s.save({model:'invalid'})).statusCode,400);
+    assert.equal((await s.save({model:'ovni',ovniPaint:'invalid'})).statusCode,400);
+    if(role==='dev'){
+      assert.equal((await s.request('/reset-challenge',{planetId:'soma',attemptId:'test'},s.headers)).statusCode,403);
+      assert.equal(journey.workshop.unlimited,false);
+    }
+  }
+});
+
+test('selecting an OVNI preserves the saved classic ship and cannot smuggle in a paid part',async()=>{
+  const s=await workshopAccount('student',earnedPlanets(6));
+  const base={paint:'ouro',wings:'arco',engine:'triplo',span:36,bodyColor:'#104578'};
+  assert.equal((await s.save(base)).statusCode,200);
+  const initial=await s.journey();
+  const selected=await s.save({model:'ovni',wings:'sp778',span:-88,decals:[dragon]});
+  assert.equal(selected.statusCode,200);
+  assert.deepEqual(selected.body.outfit,{...base,model:'ovni',ovniPaint:'solar'});
+  assert.equal(selected.body.credits,initial.credits);
+  assert.deepEqual(selected.body.workshop.purchases,{});
+  assert.equal((await s.save({...base,wings:'sp778'})).statusCode,409);
+  assert.equal((await s.save({...base,ovniPaint:'solar'})).statusCode,200);
+  assert.deepEqual((await s.journey()).outfit,{...base,ovniPaint:'solar'});
+});

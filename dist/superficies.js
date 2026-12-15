@@ -1,5 +1,5 @@
 "use strict";
-const MATERIAL={planet:0,ship:1,ring:2,air:3,jet:4,star:5,bay:6,glow:7};
+const MATERIAL={planet:0,ship:1,ring:2,air:3,jet:4,star:5,bay:6,glow:7,beam:8};
 const SUN=unit([-.76,.55,.36]);
 const ORBIT_VERTEX=`
 precision highp float;
@@ -31,6 +31,7 @@ uniform bool decal;
 uniform vec3 center,tint,ringAxis,sun;
 uniform mat3 orientation;
 uniform float size,alpha,thrust,chartFill,modelShade,whiteGlow;
+uniform bool ovni;
 uniform vec4 bayPlane;
 uniform int kind;
 uniform vec3 surfaceFx;
@@ -141,6 +142,45 @@ void main(){
     col+=vec3(.22,.38,.49)*pow(1.-nv,4.)*(.30+gloss*.4);
     if(gloss>1.4)col=mix(coating.rgb*1.09,vec3(.94,.99,1.),.80*clamp(thrust,0.,1.));
     if(chartFill<0.)col*=gloss>1.4?.72:.93;
+    if(ovni){
+      // Balance the two soft lights on the white ceramic in every viewing direction.
+      vec3 normal=dot(n,v)<0.?-n:n;
+      vec3 r=reflect(-v,normal);
+      vec3 key=normalize(vec3(-.855,.545,.245)),rim=normalize(vec3(.74,.37,-.43));
+      float f=pow(1.-clamp(dot(normal,v),0.,1.),3.);
+      float sunAmount=clamp(.81*dot(normal,key)+.14,0.,1.);
+      float side=pow(max(0.,dot(normal,rim)),3.);
+      float sky=smoothstep(-.10,.82,r.y);
+      float window=(r.y-.38+.12*r.x)/.115;
+      float line=exp(-window*window)*smoothstep(-.45,.4,r.z);
+      float highlight=max(0.,dot(r,key)),spec=pow(highlight,39.),tight=pow(highlight,126.);
+      float reflected=pow(max(0.,dot(r,normalize(vec3(-.68,.31,.75)))),24.);
+      float blue=pow(max(0.,dot(r,normalize(vec3(.44,.56,-.66)))),14.);
+      if(gloss>1.4){
+        col=mix(pigment,vec3(1.),.29*thrust);
+      }else if(gloss>.86){
+        col=mix(vec3(.009,.045,.11),vec3(.026,.5,.56),sky);
+        col+=vec3(.24,.82,1.)*(.58*f+.12*line+.17*blue+.24*pow(max(0.,-normal.y),3.));
+        col+=vec3(.88,1.,1.)*(.43*tight+.26*spec+.14*reflected);
+      }else{
+        float top=.5+.5*normal.y;
+        vec3 warm=vec3(1.,.944,.84);
+        vec3 bounce=mix(vec3(.20,.23,.395),vec3(.435,.473,.623),top);
+        col=pigment*(bounce+sunAmount*warm*.752+vec3(.207,.271,.493)*side);
+        col+=warm*gloss*(.33*spec+.62*tight+.29*reflected)+vec3(.46,.6,1.)*blue*gloss;
+        col+=gloss*(.14*line+.048*sky*sky)*vec3(.76,.85,1.);
+        col+=mix(vec3(.34,.62,1.),vec3(.83,.82,1.),top)*f*(.22+.33*gloss);
+        col+=vec3(.23,.33,.66)*side*gloss;
+        float rad=length(localPosition.xz);
+        float contact=1.-smoothstep(.594,.746,rad);
+        float shadow=1.-smoothstep(.27,.63,length(localPosition.xz-vec2(.24,-.048)));
+        float mask=smoothstep(.069,.16,localPosition.y)*(1.-smoothstep(.273,.279,localPosition.y));
+        col*=1.-vec3(.43,.37,.286)*max(shadow,contact)*mask;
+        col+=vec3(.0,.36,.4)*(1.-smoothstep(.3,.665,rad))*(1.-smoothstep(-.294,-.178,localPosition.y))*(.75+.5*thrust);
+        vec3 excess=max(col-.90,vec3(0.));
+        col=min(col,vec3(.90))+.1*(1.-exp(-excess*8.));
+      }
+    }
     col*=modelShade;
     // The lintel casts a moving shadow across the hull, leaving the jets lit.
     float depth=dot(bayPlane,vec4(eyePosition,1.));
@@ -184,6 +224,9 @@ void main(){
         col*=1.-.71*texture2D(terrain,localPosition.xz/5.6+.5).r;
       }
     }
+  }else if(kind==8){
+    col=tint;
+    opacity*=smoothstep(.15,.43,uv.y)*(.28+.72*(1.-uv.y))*(.45+.55*pow(1.-min(1.,abs(dot(n,v))),3.));
   }else if(kind==7){
     col=tint;
     opacity*=pow(max(-dot(n,v),0.),6.);
@@ -234,16 +277,18 @@ class OrbitRenderer {
   setShuttle(input){
     if(this.decalPreview)this.setDecalPreview(null);
     const outfit=shipOutfit(input);
-    const rebuild=!this.outfit||Object.keys(outfit).some(part=>part!=="decals"&&this.outfit[part]!==outfit[part]);
-    const decals=outfit.decals||[],key=JSON.stringify(decals);
+    const disc=outfit.model==="ovni";
+    const rebuild=!this.outfit||this.outfit.model!==outfit.model||this.outfit.ovniPaint!==outfit.ovniPaint||Object.keys(outfit).some(part=>part!=="decals"&&this.outfit[part]!==outfit[part]);
+    const decals=disc?[]:(outfit.decals||[]),key=JSON.stringify(decals);
     if(!rebuild&&this.decalKey===key)return;
     if(rebuild){
       for(const model of [this.ship,this.distantShip]){
         if(!model)continue;
-        this.releaseMesh(model.hull);this.releaseMesh(model.exhaust);
+        for(const mesh of [model.hull,model.exhaust,model.belt,model.foot])if(mesh)this.releaseMesh(mesh);
         for(const patch of model.decals||[])if(patch)this.releaseMesh(patch.mesh);
       }
-      this.ship=shuttleGeometry(true,outfit);this.distantShip=shuttleGeometry(false,outfit);
+      const build=polished=>disc?ovniGeometry(polished,outfit.ovniPaint):shuttleGeometry(polished,outfit);
+      this.ship=build(true);this.distantShip=build(false);
     }
     for(const model of [this.ship,this.distantShip]){
       const prev=model.decals||[];
@@ -275,7 +320,7 @@ class OrbitRenderer {
       if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
       gl.useProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
       this.u={};this.attributes={};
-      for(const k of ["center","orientation","projection","size","alpha","kind","surfaceFx","tint","ringAxis","sun","albedo","terrain","thrust","chartFill","modelShade","whiteGlow","bayPlane","decal"])this.u[k]=gl.getUniformLocation(program,k);
+      for(const k of ["center","orientation","projection","size","alpha","kind","surfaceFx","tint","ringAxis","sun","albedo","terrain","thrust","chartFill","modelShade","whiteGlow","bayPlane","decal","ovni"])this.u[k]=gl.getUniformLocation(program,k);
       for(const k of ["position","normal","texcoord","paint"]){const loc=gl.getAttribLocation(program,k);this.attributes[k]=loc;gl.enableVertexAttribArray(loc);}
       gl.uniform1i(this.u.albedo,0);gl.uniform1i(this.u.terrain,1);gl.uniform3fv(this.u.sun,SUN);
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -366,6 +411,7 @@ class OrbitRenderer {
   shuttle(center,size,orientation,thrust,light,still=false,heat=0,gear=0,suspension=0,whiteGlow=0,bayPlane=null){
     const cmd={center,size,orientation,thrust,shuttle:true,i:0,alpha:1,tint:[.4,.8,1],ringAxis:[0,1,0],light};
     const model=(this.ready||still)&&size*this.focal/Math.max(.11,-center[2])>32?this.ship:this.distantShip;
+    if(model.belt)return submitOvni(this,model,cmd,heat,gear,suspension,whiteGlow,bayPlane);
     // The hull draw uses this channel for the emissive nozzle faces, the jet draw for exhaust length.
     this.solid.push({...cmd,thrust:heat,kind:MATERIAL.ship,mesh:model.hull,whiteGlow,bayPlane});
     for(const patch of model.decals||[]){
@@ -387,7 +433,7 @@ class OrbitRenderer {
       orientation:IDENTITY3,light:[0,0,1],ringAxis:[0,1,0],thrust:0});
   }
   workshop(mesh,camera){
-    const shadowKey=[this.outfit.wings,this.outfit.engine,this.outfit.fin,this.outfit.nose,this.outfit.cockpit,...SHIP_AXES.map(key=>this.outfit[key])].join("/");
+    const shadowKey=[this.outfit.model,this.outfit.wings,this.outfit.engine,this.outfit.fin,this.outfit.nose,this.outfit.cockpit,...SHIP_AXES.map(key=>this.outfit[key])].join("/");
     if(this.shadowKey!==shadowKey){this.floorShadow=workshopShadow(this.distantShip.hull);this.shadowKey=shadowKey;}
     this.solid.push({kind:MATERIAL.bay,mesh,center:camera.eye([0,0,0]),size:1,orientation:camera.orientation,
       i:0,alpha:1,tint:[0,0,0],ringAxis:[0,1,0],thrust:0,light:camera.light,shadow:this.floorShadow});
@@ -413,7 +459,7 @@ class OrbitRenderer {
     gl.uniform3fv(u.tint,cmd.tint);gl.uniform3fv(u.ringAxis,cmd.ringAxis);gl.uniform1f(u.thrust,cmd.thrust);
     gl.uniform3fv(u.sun,cmd.light);gl.uniform1f(u.modelShade,cmd.shade??1);gl.uniform1f(u.whiteGlow,cmd.whiteGlow??0);
     if(k===MATERIAL.ship){
-      gl.uniform1i(u.decal,cmd.decal?1:0);
+      gl.uniform1i(u.ovni,cmd.ovni?1:0);gl.uniform1i(u.decal,cmd.decal?1:0);
       if(cmd.decal){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture(cmd.decal,true));}
       if(cmd.bayPlane)gl.uniform4fv(u.bayPlane,cmd.bayPlane);
       else gl.uniform4f(u.bayPlane,0,0,0,0);
@@ -436,7 +482,7 @@ class OrbitRenderer {
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.texture(this.textures[cmd.i]));
       gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.texture(this.materials[cmd.i]));
     }
-    if(k===MATERIAL.ring||k===MATERIAL.ship||k===MATERIAL.bay)gl.disable(gl.CULL_FACE);
+    if(k===MATERIAL.ring||k===MATERIAL.ship||k===MATERIAL.bay||k===MATERIAL.beam)gl.disable(gl.CULL_FACE);
     else{gl.enable(gl.CULL_FACE);gl.cullFace(k===MATERIAL.air||k===MATERIAL.glow?gl.FRONT:gl.BACK);}
     gl.drawElements(gl.TRIANGLES,cmd.mesh.indices.length,gl.UNSIGNED_SHORT,0);
   }

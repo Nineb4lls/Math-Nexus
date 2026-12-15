@@ -1,5 +1,6 @@
 'use strict';
 function mountRanking(client) {
+  if(client.session.student.role==='dev')return;
   const panel = document.querySelector('#ranking');
   const name = panel.querySelector('[data-name]'), personal = panel.querySelector('[data-personal]');
   const isStudent = client.session.student.role === 'student';

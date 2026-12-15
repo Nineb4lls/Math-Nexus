@@ -680,7 +680,9 @@ function showLessonResult(){
   byId("lesson-result-score").textContent=Math.floor(result.correct*100/result.total)+"%";
   byId("lesson-result-count").textContent=result.correct+" de "+result.total+" acertos";
   byId("lesson-result-credits").textContent=gain(earned.credits);
-  byId("feedback").textContent=result.passed?"":"Acerte pelo menos "+result.required+" de "+result.total+" para passar.";
+  const earnedOvni=w.id==="final"&&result.passed&&allComplete()&&nexus?.session?.student?.role==="student";
+  showOvniReward(earnedOvni);
+  byId("feedback").textContent=result.passed?(earnedOvni?"OVNI desbloqueado! Escolha a nave na Oficina.":""):"Acerte pelo menos "+result.required+" de "+result.total+" para passar.";
   byId("feedback").dataset.kind="";
   byId("confirm-answer").hidden=true;byId("confirm-answer").disabled=true;
   byId("review-lesson").hidden=false;

@@ -63,6 +63,7 @@ class GalaxyExterior {
 
   setOutfit(outfit) {
     this.renderer.setShuttle(outfit);
+    this.berth.classList.toggle("usa-ovni",!!this.renderer.ship.belt);
     this.requestDraw();
   }
 
@@ -211,7 +212,8 @@ class GalaxyExterior {
     if (!width || !height) return;
     const renderer = this.renderer;
     const portrait = rootWidth / rootHeight < .9 || (rootWidth <= 600 && rootWidth / rootHeight <= 1.25);
-    const pitch = portrait ? .51 : .44, yaw = portrait ? .60 : .55, bank = portrait ? .17 : .18;
+    const disc = !!renderer.ship.belt;
+    const pitch = disc ? .20 : portrait ? .51 : .44, yaw = portrait ? .60 : .55, bank = portrait ? .17 : .18;
     const mesh = renderer.ship.hull;
     const resized = width !== this.width || height !== this.height || density !== this.density;
     const reframe = resized || this.mesh !== mesh || this.portrait !== portrait;
@@ -233,13 +235,14 @@ class GalaxyExterior {
     if (!jump || jump.time < JUMP_FIRE + .21) this.volume.draw(rootWidth, rootHeight, density, delta, moving);
     if (reframe) {
       this.camera = this.fitShip(mesh, this.orientation(pitch, yaw, bank), width, height);
+      if (disc) this.camera.focal *= .76;
       this.mesh = mesh;
       this.portrait = portrait;
       this.rearCamera = null;
     }
-    if (jump || parking || this.dirty || reframe || (renderer.ready && moving)) {
+    if (jump || parking || this.dirty || reframe || ((renderer.ready || disc) && moving)) {
       const t = renderer.ready && moving ? this.volume.elapsed : 0;
-      let p = pitch + .016 * Math.sin(t * .68), y = yaw + .025 * Math.sin(t * .45), b = bank + .018 * Math.sin(t * .53);
+      let p = pitch + (disc ? .079 : .016) * Math.sin(t * .68), y = yaw + .025 * Math.sin(t * .45), b = bank + .018 * Math.sin(t * .53);
       let thrust = .28 + .025 * Math.sin(t * 1.2), heat = 0, {center, focal} = this.camera;
       let offsetX = 0, offsetY = 0;
       if (parking) {

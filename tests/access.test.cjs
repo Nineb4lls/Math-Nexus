@@ -17,3 +17,8 @@ test('administrators and verified class memberships',async()=>{
     await assert.rejects(check(profile),{status:403});
   }
 });
+
+test('Dev uses the account role, without administrative access or a class',async()=>{
+  for(const role of ['dev','Dev'])assert.deepEqual(await check({role}),{uid:'uid',role:'dev',classId:null});
+  await assert.rejects(check({role:'student',name:'Dev'}),{status:403});
+});

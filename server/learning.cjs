@@ -311,7 +311,9 @@ function workshopFor(record,role){
   if(!unlimited&&record?.outfit?.decals){
     for(const {id} of readDecals(record.outfit.decals)||[])purchases['decals:'+id]??=0;
   }
-  return {unlimited,starter,purchases};
+  // The first system includes the final challenge. Its optional moons never gate the reward.
+  const ovniUnlocked=role==='admin'||role==='dev'||PLANETS.every(id=>record?.planets?.[id]?.completed===true);
+  return {unlimited,starter,purchases,ovniUnlocked};
 }
 function publicJourney(record,role=null){
   const {credits,byAttempt}=journeyRewards(record);
@@ -322,7 +324,12 @@ function publicJourney(record,role=null){
   for(const spec of Object.values(MOONS)){
     if(record?.[spec.field]&&canPlayMoon(record,spec,role))extras[spec.field]=publicMoon(record[spec.field],spec.title);
   }
-  return {...extras,credits,workshop:workshopFor(record,role),outfit:record?.outfit??null,planets:Object.fromEntries(PLANETS.map(id=>{
+  const workshop=workshopFor(record,role);
+  let outfit=record?.outfit??null;
+  if(outfit?.model==='ovni'&&!workshop.ovniUnlocked){
+    outfit={...outfit};delete outfit.model;
+  }
+  return {...extras,credits,workshop,outfit,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
       id:a.id,number:a.number,title:a.title,...(bySubject(id,a)?{watched:p.watched||[],videoDue:requiredPart(id,p,a)}:{videoDue:a.videoDue||0}),

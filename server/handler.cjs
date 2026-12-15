@@ -15,6 +15,12 @@ function saveOutfit(current,role,outfit,{purchase,purchaseOnly}){
   // Rebuild both the balance and order on each database transaction retry.
   const record=syncRewards(current);
   const workshop=workshopFor(current,role);
+  if(outfit.model==='ovni'){
+    requireValue(workshop.ovniUnlocked,403,'Conclua o primeiro sistema solar para usar o OVNI.');
+    requireValue(!purchaseOnly&&!purchase,400,'O OVNI não precisa de compra.');
+    // Only update the model and its paint. Never equip unpaid classic parts through this path.
+    return {...record,outfit:{...record.outfit,model:'ovni',ovniPaint:outfit.ovniPaint||'solar'}};
+  }
   const items=shipOrder(outfit,workshop);
   for(const [key,price] of Object.entries(items)){
     requireValue(purchase?.[key]===price,409,'Confira os itens e confirme a compra.');
@@ -124,9 +130,15 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         send(200,publicJourney(updated,student.role));return;
       }
       if(route==='/api/math/outfit'){
+        requireValue(body.model===undefined||body.model==='classic'||body.model==='ovni',400,'Modelo de nave inválido.');
         const outfit={};
+        if(body.model==='ovni')outfit.model='ovni';
+        if(body.ovniPaint!==undefined){
+          requireValue(SHIP_OPTIONS.paint.some(p=>p.id===body.ovniPaint),400,'Pintura do OVNI inválida.');
+          outfit.ovniPaint=body.ovniPaint;
+        }
         for(const part of ['paint',...Object.keys(SHIP_PRICES)]){
-          if(body[part]===undefined&&!['paint','wings','engine'].includes(part))continue;
+          if(body[part]===undefined&&(outfit.model==='ovni'||!['paint','wings','engine'].includes(part)))continue;
           requireValue(SHIP_OPTIONS[part].some(item=>item.id===body[part]),400,'Personalização inválida.');
           outfit[part]=body[part];
         }

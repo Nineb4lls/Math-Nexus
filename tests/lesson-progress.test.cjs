@@ -19,10 +19,11 @@ function setup(storage=new Map(),options={}){
   const ctx=vm.createContext({MathNexusConnection:options.nexus||null,updateNexusClock(){},WORLDS:options.worlds||worlds,WORKSHOP_INDEX:worlds.length,total:worlds.length,ACTIVITY_CONTENT:{},
     localStorage:{getItem:k=>storage.get(k)??null,setItem(k,v){if(options.failWrite)throw Error('full');storage.set(k,v);}},
     byId:id=>nodes[id],activityText:String,document:{getElementById:id=>nodes[id],createElement:()=>new Element(),querySelector:()=>nodes.scroll},
-    ActivityPresentation:class{show(){return {unit:''};}hide(){}},soundButton:{},sound:{setView(){}},
+    cancelAnimationFrame(){},ActivityPresentation:class{show(){return {unit:''};}hide(){}},soundButton:{},sound:{setView(){}},
     answerResult:{reset(){},show:k=>shown.push(k)},home(){},launch:(a,b)=>travel.push([a,b]),showGalaxy(){},announce(){}});
   nodes['planet-video'].querySelector=selector=>nodes[selector];
   nodes.video.pause=nodes[".video-second"].pause=()=>{};
+  vm.runInContext(fs.readFileSync(path.join(root,'ovni.js'),'utf8'),ctx);
   vm.runInContext(fs.readFileSync(path.join(root,'videoaula.js'),'utf8'),ctx);
   vm.runInContext('const planetVideo=new PlanetVideo();',ctx);
   vm.runInContext(progress,ctx);

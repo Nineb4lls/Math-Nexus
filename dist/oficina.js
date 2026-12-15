@@ -6,7 +6,12 @@ const orderTotal=items=>Object.values(items).reduce((sum,price)=>sum+price,0);
 const creditLabel=n=>n+(n===1?" crédito":" créditos");
 
 function equippedOutfit(){
-  if(globalThis.MathNexusConnection)return shipOutfit(globalThis.MathNexusConnection.journey?.outfit);
+  if(globalThis.MathNexusConnection){
+    const journey=globalThis.MathNexusConnection.journey;
+    const outfit=shipOutfit(journey?.outfit);
+    if(!journey?.workshop?.ovniUnlocked)delete outfit.model;
+    return outfit;
+  }
   try{
     const saved=JSON.parse(localStorage.getItem(OUTFIT_KEY));
     return shipOutfit(saved?.v===1?saved.outfit:null);
@@ -115,7 +120,7 @@ class ShipWorkshop {
     this.dialog=byId("oficina");this.door=byId("porta-oficina");
     this.bench=byId("bancada");
     this.equipped=equippedOutfit();scene.planets.setShuttle(this.equipped);
-    this.makeControls();this.enableRotation();
+    this.makeControls();this.setupFleet();this.enableRotation();
     this.door.addEventListener("click",()=>this.enter());
     byId("oficina-salvar").addEventListener("click",()=>this.depart(true));
     this.checkout=byId("oficina-compra");
@@ -145,6 +150,72 @@ class ShipWorkshop {
       if(event.key!==OUTFIT_KEY&&event.key!==null)return;
       this.equipped=equippedOutfit();scene.planets.setShuttle(this.equipped);
     });
+  }
+  setupFleet(){
+    byId("nave-classica").onclick=()=>this.selectModel("classic");
+    byId("nave-ovni").onclick=()=>this.selectModel("ovni");
+    const colors=byId("ovni-pintura").querySelector('[role="group"]');
+    this.ovniColors=SHIP_OPTIONS.paint.map(paint=>{
+      const b=document.createElement("button");
+      b.type="button";b.title=paint.name;b.setAttribute("aria-label",paint.name);
+      b.style.setProperty("--paint",paint.color);
+      b.onclick=()=>{
+        if(this.saving||this.draft.model!=="ovni"||(this.draft.ovniPaint||"solar")===paint.id)return;
+        this.remember();this.draft.ovniPaint=paint.id;this.refreshFit();
+      };
+      colors.append(b);
+      return {b,paint};
+    });
+  }
+  selectModel(model){
+    if(this.saving||this.phase!=="edit")return;
+    if(model==="ovni"&&!this.ovniAllowed){
+      const tip=this.bench.querySelector(".bay-tip");
+      tip.setAttribute("role","status");tip.dataset.locked="true";
+      tip.textContent="Conclua o primeiro sistema solar para liberar o OVNI.";
+      return;
+    }
+    byId("oficina-erro").textContent="";
+    if(model===(this.draft.model||"classic")){this.choose(this.panel.dataset.category);return}
+    this.stopCamera();this.remember();
+    if(model==="ovni")this.draft.model=model;else delete this.draft.model;
+    this.paintTarget="all";this.resetAngle();this.renderer.setShuttle(this.draft);this.choose("paint");
+  }
+  syncFleet(){
+    const disc=this.draft.model==="ovni";
+    const locked=!this.ovniAllowed;
+    if(!this.dialog.classList.contains("bay-clean"))byId("bay-view").textContent=disc?"Testar voo":"Ver nave";
+    this.dialog.classList.toggle("has-ovni",disc);
+    byId("nave-classica").setAttribute("aria-pressed",String(!disc));
+    const button=byId("nave-ovni");
+    button.setAttribute("aria-pressed",String(disc));button.setAttribute("aria-disabled",String(locked));
+    button.title=locked?"Conclua o primeiro sistema solar para liberar o OVNI":"Escolher o OVNI";
+    byId("ovni-cadeado").toggleAttribute("hidden",!locked);
+    byId("ovni-pintura").hidden=!disc;
+    byId("category-options").hidden=disc;
+    this.panel.querySelector(".oficina-categorias").hidden=disc;
+    if(disc){
+      for(const {b,paint} of this.ovniColors){
+        const on=paint.id===(this.draft.ovniPaint||"solar");
+        b.setAttribute("aria-pressed",String(on));
+        if(on)byId("ovni-cor").textContent="Pintura · "+paint.name;
+      }
+    }
+    this.animateDisc();
+  }
+  animateDisc(){
+    const active=this.phase==="edit"&&this.draft?.model==="ovni"&&!this.scene.reduced.matches;
+    if(!active){cancelAnimationFrame(this.discFrame);this.discFrame=0;return}
+    if(this.discFrame)return;
+    const loop=now=>{
+      this.discFrame=0;
+      if(this.phase!=="edit"||this.draft.model!=="ovni"||this.scene.reduced.matches)return;
+      if(!this.turning&&now-(this.discLast||0)>=(this.renderer.ready?30:64)){
+        this.discLast=now;this.preview();
+      }
+      this.discFrame=requestAnimationFrame(loop);
+    };
+    this.discFrame=requestAnimationFrame(loop);
   }
   makeControls(){
     const panel=this.panel=byId("oficina-opcoes"),menu=panel.querySelector(".oficina-categorias");
@@ -303,7 +374,8 @@ class ShipWorkshop {
     byId("bay-view").onclick=()=>{
       this.clearDecalHover();
       const clean=this.dialog.classList.toggle("bay-clean");
-      byId("bay-view").textContent=clean?"Editar nave":"Ver nave";
+      this.testStart=performance.now();
+      byId("bay-view").textContent=clean?"Editar nave":this.draft.model==="ovni"?"Testar voo":"Ver nave";
       this.preview();
     };
     byId("undo-bay").onclick=()=>{
@@ -388,6 +460,7 @@ class ShipWorkshop {
   // Select the closest visible triangle, including the fuselage as an occluder.
   pickPart(event){return this.pickSurface(event)?.part||null;}
   pickSurface(event){
+    if(this.draft.model==="ovni")return null;
     const model=this.renderer.ship,rect=this.bench.getBoundingClientRect();
     const x=event.clientX-rect.left-rect.width/2,y=rect.top+rect.height/2-event.clientY;
     const {vertices:v,indices:idx}=model.hull,cam=this.camera;
@@ -467,6 +540,7 @@ class ShipWorkshop {
     const connection=globalThis.MathNexusConnection,journey=connection?.journey;
     // The standalone demo has no student account or spendable balance.
     this.workshop=journey?.workshop||{unlimited:!connection,purchases:{}};
+    this.ovniAllowed=!connection||this.workshop.ovniUnlocked===true;
     this.balance=journey?.credits??0;
     const {unlimited,purchases}=this.workshop;
     byId("oficina-saldo").innerHTML=unlimited?"Acesso livre":CREDIT_ICON+creditLabel(this.balance);
@@ -483,7 +557,7 @@ class ShipWorkshop {
     this.updateOrder();
   }
   updateOrder(){
-    const total=orderTotal(shipOrder(this.draft,this.workshop));
+    const total=this.draft.model==="ovni"?0:orderTotal(shipOrder(this.draft,this.workshop));
     const button=byId("oficina-salvar");
     if(this.saving||button.dataset.total===String(total))return;
     button.dataset.total=total;
@@ -603,7 +677,7 @@ class ShipWorkshop {
     this.selectCategory(this.tabs[(index+direction+count)%count].part,direction,from);
   }
   selectCategory(part,direction,from){
-    if(this.phase!=="edit"||this.saving||this.currentTab?.part===part)return;
+    if(this.phase!=="edit"||this.saving||this.draft.model==="ovni"||this.currentTab?.part===part)return;
     this.choose(part,direction,from);
     this.focusPart(part);
   }
@@ -638,7 +712,9 @@ class ShipWorkshop {
     if(part==="engine")this.showDrives(DRIVES[this.draft.engine].ports.length);
     this.wingTools.hidden=part!=="wings";
     const touch=matchMedia("(pointer:coarse)").matches;
-    this.bench.querySelector(".bay-tip").textContent=this.axes[part]?
+    const tip=this.bench.querySelector(".bay-tip");
+    delete tip.dataset.locked;
+    tip.textContent=this.axes[part]?
       (touch?"Segure o ponto e arraste para ajustar o tamanho.":part==="wings"?"Arraste os botões para ajustar as asas. Role para redimensionar.":"Role o mouse para ajustar o tamanho da peça.") :
       "Arraste o cenário para girar a câmera";
     this.syncControls();
@@ -708,7 +784,7 @@ class ShipWorkshop {
     this.refreshFit();
   }
   syncControls(){
-    this.updateOrder();
+    this.syncFleet();this.updateOrder();
     if(this.lastTail!==this.draft.fin){
       this.lastTail=this.draft.fin;this.showTails(tailCount(this.lastTail));
     }
@@ -755,6 +831,7 @@ class ShipWorkshop {
   }
   setPhase(phase){
     this.phase=phase;this.scene.workshopPhase=phase;
+    if(phase!=="edit"&&this.discFrame)this.animateDisc();
     if(phase)this.dialog.dataset.stage=phase;else delete this.dialog.dataset.stage;
   }
   enter(){
@@ -836,7 +913,7 @@ class ShipWorkshop {
     this.sound.setDoorMotion(move,doorTime);
     const [x,y,z]=ship.center;
     // Ease into the tunnel's scale before the widest parts reach its guides.
-    const extent=Math.max(0,...SHIP_AXES.map(key=>Math.abs(this.equipped?.[key]||0)));
+    const extent=this.equipped?.model==="ovni"?0:Math.max(0,...SHIP_AXES.map(key=>Math.abs(this.equipped?.[key]||0)));
     const approach=this.phase==="in"?(progress-align)/(1-align):1-progress;
     const fit=1-.36*extent/100*smootherstep((approach-.12)/.42);
     scene.workshopShip={...ship,size:SHIP_SCALE*fit,light:scene.lightAt({x:cam.x+x,y:cam.y-y,z:cam.z-z})};
@@ -864,13 +941,15 @@ class ShipWorkshop {
     if(this.phase!=="edit"||this.saving)return;
     if(this.clearDecalHover?.())this.preview();
     const connection=globalThis.MathNexusConnection;
+    const disc=this.draft.model==="ovni";
+    const choice=disc?{model:"ovni",ovniPaint:this.draft.ovniPaint||"solar"}:this.draft;
     if(save&&connection){
-      const items=shipOrder(this.draft,this.workshop);
+      const items=disc?{}:shipOrder(this.draft,this.workshop);
       if(orderTotal(items))return this.reviewOrder(items);
       const button=byId("oficina-salvar");
       this.saving=true;this.panel.inert=true;button.disabled=true;button.textContent="Salvando…";
       try{
-        const result=await connection.request('/outfit',{...this.draft});
+        const result=await connection.request('/outfit',{...choice});
         Object.assign(connection.journey,result);
       }catch(error){
         byId("oficina-erro").textContent=error.message;
@@ -885,7 +964,7 @@ class ShipWorkshop {
     this.stopCamera();
     this.saved=save;
     if(save){
-      this.equipped={...this.draft};
+      this.equipped=connection?equippedOutfit():shipOutfit(disc?{...this.equipped,...choice}:this.draft);
       if(!connection)try{localStorage.setItem(OUTFIT_KEY,JSON.stringify({v:1,outfit:this.equipped}));}catch{this.storageIssue();}
       this.scene.planets.setShuttle(this.equipped);
     }
@@ -1019,16 +1098,17 @@ class ShipWorkshop {
     const editingWings=!clean&&this.panel.dataset.category==="wings";
     const wide=editingWings?.755-.0009*Math.max(0,this.draft.span):.93;
     // Leave space for the palette above the ship and the selector and wing tools below.
+    const disc=this.draft.model==="ovni";
     const stacked=compact&&!clean;
-    const heightLimit=stacked?Math.max(h*.4,h-270):h*1.34;
+    const heightLimit=stacked?Math.max(h*.4,h-(disc?215:304)):h*1.34;
     camera.focal=Math.min(w*(compact?1.12:.86),heightLimit)*wide;
     const dx=clean||compact?0:Math.min(w*.16,244);
-    const dy=stacked?(editingWings?72:51)-h*.16:0;
+    const dy=stacked?(disc?-h*.064:(editingWings?61:39)-h*.16):0;
     // Leave room for the nose and its handle even at full extension.
     const end=.77+noseLength(this.draft);
     const [nx,,nz]=eye(BAY_SHIP.position.map((value,k)=>value+BAY_SHIP.size*[end,-.03,0][k]));
     const margin=Math.min(66,w*.07);
-    if(nx>.001&&nz<0){
+    if(!disc&&nx>.001&&nz<0){
       const available=(-nz*(w/2-margin)-dx*5.35)/nx;
       camera.focal=Math.min(camera.focal,Math.max(available,camera.focal*.66));
     }
@@ -1046,6 +1126,7 @@ class ShipWorkshop {
       }};
     }
     for(const {pin,part,side} of this.pins){
+      if(disc){pin.hidden=true;continue}
       const {x,y}=this.projectGrip(part,side,this.draft);
       // Both wings share their mount. Keep the near grip accessible on narrow screens.
       const facing=Math.sin(this.yaw);
@@ -1056,7 +1137,18 @@ class ShipWorkshop {
     }
     renderer.begin(w,h,camera.focal,-1);
     renderer.workshop(this.interior,camera);
-    renderer.shuttle(camera.eye(BAY_SHIP.position),BAY_SHIP.size,this.camera.orientation,0,camera.light,still);
+    let position=camera.eye(BAY_SHIP.position),charge=0;
+    let orientation=this.camera.orientation;
+    if(disc&&!this.scene.reduced.matches){
+      const t=performance.now()/1000;
+      if(clean){
+        const test=ovniTestFlight(renderer,camera,orientation,t-this.testStart/1000,w/h);
+        position=test.center;orientation=test.tilt;charge=test.beam;
+      }
+      position[1]+=.055+.046*Math.sin(1.79*t);
+      orientation=mul3(rotZ(.035*Math.sin(t*1.5)),orientation);
+    }
+    renderer.shuttle(position,BAY_SHIP.size,orientation,0,camera.light,still,charge);
     const cache=still&&!renderer.ready?[w,h,this.yaw,this.pitch,renderer.shadowKey,renderer.textures[0].naturalWidth].join("/"):null;
     renderer.finish(still,cache);
   }

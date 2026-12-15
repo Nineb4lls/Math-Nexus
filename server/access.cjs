@@ -15,6 +15,9 @@ async function zenithProfile(uid,readField,readGrade,identity={}){
     return {uid,role:'admin',classId:null};
   const role=await readField('role');
   if(role==='admin')return {uid,role,classId:null};
+  // A developer can fly the reward ship without being assigned to a class.
+  // Keep the role separate from admin for reports, rankings and resets.
+  if(typeof role==='string'&&role.toLowerCase()==='dev')return {uid,role:'dev',classId:null};
   if(role==='student'||role==='teacher'){
     const fields=await Promise.all(['classId','turmaId','classIds'].map(readField));
     for(const id of new Set(classIds(fields))){

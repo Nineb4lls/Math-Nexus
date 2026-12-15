@@ -348,14 +348,15 @@ class StarJourney {
     return this.chart.world(orbitalPoint(i,this.orbitalTime,true),DOCK_HEIGHT);
   }
   berthPose(anchor,amount){
-    if(amount<=0||this.reduced.matches)return {pos:anchor,rotation:this.mapAttitude(DOCKED_ATTITUDE),thrust:.20};
+    const attitudeAtRest=this.planets?.ship?.belt?mul3(rotZ(.10),rotX(.21)):DOCKED_ATTITUDE;
+    if(amount<=0||this.reduced.matches)return {pos:anchor,rotation:this.mapAttitude(attitudeAtRest),thrust:.20};
     // A station-keeping maneuver relative to the berth. Planet inspection and
     // pointer parallax belong to the rest of the scene, never to this pose.
     const t=this.clock,d=SHIP_SCALE*amount;
     const heave=Math.sin(t*.92),sway=Math.sin(t*.56+.35),surge=Math.sin(t*.69-.58);
     const pos={x:anchor.x+d*.085*sway,y:anchor.y-d*.14*heave,z:anchor.z-d*.39*surge};
     const yaw=.148*sway*amount,bank=.115*Math.sin(t*.81+.62)*amount,pitch=.04*Math.cos(t*.92)*amount;
-    const attitude=mul3(rotZ(pitch),mul3(rotY(yaw),mul3(DOCKED_ATTITUDE,rotX(bank))));
+    const attitude=mul3(rotZ(pitch),mul3(rotY(yaw),mul3(attitudeAtRest,rotX(bank))));
     return {pos,rotation:this.mapAttitude(attitude),thrust:.20+.047*amount*Math.cos(t*.92-.30)};
   }
   courseFraction(p){

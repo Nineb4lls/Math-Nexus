@@ -255,6 +255,8 @@ function readDecals(list){
 }
 function shipOutfit(input){
   const outfit={};
+  if(input?.model==="ovni")outfit.model="ovni";
+  if(SHIP_OPTIONS.paint.some(p=>p.id===input?.ovniPaint))outfit.ovniPaint=input.ovniPaint;
   for(const [part,options] of Object.entries(SHIP_OPTIONS)){
     const choice=replacementPart[part]?.[input?.[part]]||input?.[part];
     outfit[part]=(options.find(item=>item.id===choice)||options[0]).id;
