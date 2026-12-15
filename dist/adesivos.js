@@ -262,6 +262,10 @@ const ShipDecals=(()=>{
         if(vdot(project(basis,hit.normal),normal)<.1||Math.abs(vdot(d,normal))>width*.45)return false;
         const [u,v]=uv([vdot(d,right),vdot(d,up)]);
         if(u<0||u>=1||v<0||v>=1)return false;
+        // Touching a gap between stripes or the hollow center of a badge
+        // should select it instead of stacking another copy in the same spot.
+        if(decal.id==="single"||decal.id==="double"||decal.id==="triple")return true;
+        if(Math.abs(u-.5)<.14&&Math.abs(v-.5)<.18)return true;
         const img=texels(artwork(decal));
         return img.pixels[4*(Math.floor(v*img.h)*img.w+Math.floor(u*img.w))+3]>30;
       }};
@@ -331,15 +335,22 @@ class DecalEditor {
       const active=design.id===d.id;
       button.setAttribute("aria-pressed",String(active));
       const color=active?d.color:this.colors.get(design.id)||design.color;
-      if(pic.dataset.ink!==(color||"fixed")){
-        const ctx=pic.getContext("2d"),w=Math.min(174,80*design.aspect),h=w/design.aspect;
-        ctx.clearRect(0,0,180,84);
-        ctx.drawImage(ShipDecals.artwork({id:design.id,color}),(180-w)/2,(84-h)/2,w,h);
-        pic.dataset.ink=color||"fixed";
+      const angle=active?d.angle:0,flip=active&&d.flip;
+      const preview=[color,angle,flip].join("/");
+      if(pic.dataset.preview!==preview){
+        // Fit the rotated artwork inside the canvas, leaving the caption clear.
+        const rad=angle*Math.PI/180,c=Math.abs(Math.cos(rad)),s=Math.abs(Math.sin(rad));
+        const h=Math.min((pic.width-6)/(design.aspect*c+s),(pic.height-4)/(design.aspect*s+c));
+        const w=h*design.aspect,ctx=pic.getContext("2d");
+        ctx.clearRect(0,0,pic.width,pic.height);
+        ctx.save();
+        ctx.translate(pic.width/2,pic.height/2);
+        ctx.rotate(rad);
+        if(flip)ctx.scale(-1,1);
+        ctx.drawImage(ShipDecals.artwork({id:design.id,color}),-w/2,-h/2,w,h);
+        ctx.restore();
+        pic.dataset.preview=preview;
       }
-      if(active){
-        pic.style.transform="rotate("+d.angle+"deg) scaleX("+(d.flip?-1:1)+")";
-      }else pic.style.transform="";
     }
     this.color.parentElement.hidden=!d.color;this.fixed.hidden=!!d.color;
     if(d.color)this.color.value=d.color;
@@ -384,7 +395,7 @@ class DecalEditor {
     else return;
     if(i>=0)this.commit(this.list.map((item,j)=>j===i?{...item,...b}:item),i);
     else this.sync();
-    if(tool==="more"||tool==="less")this.hint.textContent="Tamanho automático × "+b.scale+"%.";
+    if(tool==="more"||tool==="less")this.hint.textContent="Tamanho ajustado para "+b.scale+"%.";
   }
   move(index,location){
     return this.list.map((d,i)=>i===index?{...d,...location}:d);

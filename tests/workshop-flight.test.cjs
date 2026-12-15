@@ -775,6 +775,19 @@ test('decals fit the tapped area, follow just one wing and never project onto th
   }
 });
 
+test('a tap between stripes selects the upper decal, including after rotation, without catching other parts',()=>{
+  const {shop,model,hit,anchor,fire,ShipDecals}=decalBench();
+  const location=anchor(850,340),center=hit(850,340);
+  for(const angle of [0,45,90]){
+    model.decals=['dragon','double'].map(id=>ShipDecals.patch(model,shop.draft,{...fire,...location,id,angle}));
+    assert.equal(ShipDecals.find(model,center),1);
+    assert.equal(ShipDecals.find(model,hit(900,435)),-1);
+    assert.equal(ShipDecals.find(model,hit(650,370)),-1);
+    model.decals.pop();
+    assert.equal(ShipDecals.find(model,center),0);
+  }
+});
+
 test('editing, dragging and removing individual decals leave previous undo snapshots intact',()=>{
   const {shop,fire,DecalEditor}=decalBench();
   const editor=Object.assign(Object.create(DecalEditor.prototype),{
