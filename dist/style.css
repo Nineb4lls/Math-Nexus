@@ -33,6 +33,7 @@ header #nav{grid-area:1/2;justify-self:end;pointer-events:auto;white-space:nowra
 header #som{grid-area:1/3;pointer-events:auto}
 #som{color:#c6d5e2;background:#0d151dcc;border-color:var(--line)}
 #som:hover,#som:focus-visible{color:#fff;background:#1b2732;border-color:#96a8b8}
+#som .som-mudo{stroke:#ff3333}
 #som[aria-pressed="true"] .som-mudo,#som[aria-pressed="false"] .som-ondas{display:none}
 .outline,.primary,.icon-button{display:inline-flex;align-items:center;justify-content:center;gap:.65em}
 .outline{background:#0d151dcc;border:1px solid var(--line);color:var(--text);border-radius:100px;padding:.49em 1.05em;font-size:clamp(.94rem,1.1vw,1.14rem);font-weight:570;line-height:1.35;min-height:44px;backdrop-filter:blur(8px)}
