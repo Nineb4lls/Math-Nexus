@@ -5,18 +5,16 @@
 }
 #ranking [data-name]{display:block;overflow-wrap:anywhere;line-height:1.15}
 #ranking [data-personal]{display:block;color:#c9c6df;font-size:.82rem;margin:4px 0 0}
-#universo[data-view="map"] header :is(#nav,#som),
-#universo #voltar-galaxia{
+#universo[data-view] button:is(#nav,#som,#voltar-galaxia,#oficina-pular){
   background:none;border-color:transparent;border-radius:0;backdrop-filter:none;
   filter:drop-shadow(0 1px 3px #000)
 }
-#universo[data-view="map"] header :is(#nav,#som):is(:hover,:focus-visible),
-#universo #voltar-galaxia:is(:hover,:focus-visible){
+#universo[data-view] button:is(#nav,#som,#voltar-galaxia,#oficina-pular):is(:hover,:focus-visible){
   color:var(--accent)
 }
 @media(max-width:480px){
-  #universo[data-view="map"] #nav{width:auto}
-  #universo[data-view="map"] #nav span{position:static;width:auto;height:auto;margin:0;clip-path:none;overflow:visible}
+  #universo #nav{width:auto}
+  #universo #nav span{position:static;width:auto;height:auto;margin:0;clip-path:none;overflow:visible}
 }
 #ranking[data-viewer="staff"]{
   width:fit-content;max-width:min(315px,85vw);pointer-events:none;
