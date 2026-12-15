@@ -402,14 +402,14 @@ function carouselBench(reduced=false){
   const node=()=>({
     dataset:{},style:{},listeners:{},attrs:{},scrollTop:40,
     addEventListener(type,fn){this.listeners[type]=fn;},
-    setAttribute(name,value){this.attrs[name]=value;},focus(){this.focused=true;},
+    setAttribute(name,value){this.attrs[name]=value;},
     setPointerCapture(){},animate(frames){return {frames,cancel(){this.cancelled=true;}};}
   });
   const controls=new Map(),byId=id=>{if(!controls.has(id))controls.set(id,node());return controls.get(id);};
   const sandbox=vm.createContext({byId,matchMedia:()=>({matches:false}),limit:(n,a,b)=>Math.max(a,Math.min(b,n)),
     wingFamily:()=>'',tailCount:()=>1,DRIVES:{central:{ports:[{}]}}});
   const Bench=vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/oficina.js'),'utf8')+'\nShipWorkshop',sandbox);
-  const tabs=['paint','wings','engine','cockpit','nose','fin'].map(part=>({part,field:node(),dot:node(),slide:node()}));
+  const tabs=['paint','wings','engine','cockpit','nose','fin'].map(part=>({part,field:node(),slide:node()}));
   const menu=node(),reel=node();reel.clientWidth=200;
   const shop=Object.assign(Object.create(Bench.prototype),{
     tabs,phase:'edit',scene:{reduced:{matches:reduced}},panel:node(),bench:{querySelector:node},
@@ -425,7 +425,6 @@ test('carousel wraps both ways and keeps one category, option group and camera t
   const check=part=>{
     assert.equal(shop.panel.dataset.category,part);
     assert.deepEqual(shop.tabs.filter(t=>!t.field.hidden).map(t=>t.part),[part]);
-    assert.deepEqual(shop.tabs.filter(t=>t.dot.attrs['aria-pressed']==='true').map(t=>t.part),[part]);
     assert.deepEqual(shop.tabs.filter(t=>t.slide.attrs['aria-hidden']==='false').map(t=>t.part),[part]);
   };
   check('paint');assert.equal(shop.categoryMotion.length,0);
@@ -459,8 +458,8 @@ test('a horizontal swipe moves one category while vertical drags and cancelled g
 
 test('keyboard and wheel work without animations when reduced motion is requested',()=>{
   const {shop,menu}=carouselBench(true);
-  menu.listeners.keydown({key:'ArrowRight',target:{dataset:{category:'paint'}},preventDefault(){}});
-  assert.equal(shop.currentTab.part,'wings');assert.ok(shop.currentTab.dot.focused);
+  menu.listeners.keydown({key:'ArrowRight',preventDefault(){}});
+  assert.equal(shop.currentTab.part,'wings');
   const wheel={timeStamp:500,deltaX:0,deltaY:90,preventDefault(){}};
   menu.listeners.wheel(wheel);menu.listeners.wheel({...wheel,timeStamp:520});
   assert.equal(shop.currentTab.part,'engine');
@@ -606,6 +605,27 @@ function paintBench(){
   };
   return {shop,point};
 }
+
+test('phone preview keeps the ship below the options and above the category selector',t=>{
+  ctx.window={devicePixelRatio:1};ctx.matchMedia=()=>({matches:true});
+  t.after(()=>{delete ctx.window;delete ctx.matchMedia;});
+  const {shop}=paintBench();
+  shop.pins=[];
+  Object.assign(shop.renderer,{ready:true,resize(){},begin(){},workshop(){},shuttle(){},finish(){}});
+  for(const [w,h] of [[320,568],[390,844],[600,800]]){
+    Object.assign(shop.bench,{clientWidth:w,clientHeight:h});
+    const angles={paint:[-.46,.58],wings:[.27,.82],engine:[-1.23,.29],cockpit:[.28,.54],nose:[.86,.36],fin:[-.78,.39]};
+    for(const [category,[yaw,pitch]] of Object.entries(angles)){
+      shop.panel.dataset.category=category;shop.yaw=yaw;shop.pitch=pitch;
+      shop.preview();
+      const top=80+h*(category==='wings'?.27:.31),bottom=h-(category==='wings'?196:150);
+      for(const part of ['engine','cockpit','nose','fin','wings']){
+        const {y}=shop.projectGrip(part,1,shop.draft);
+        assert.ok(y>top && y<bottom,`${w}x${h} ${category} ${part} at ${y}`);
+      }
+    }
+  }
+});
 
 test('one brush color paints successive mesh hits, including the body, without touching adjacent parts',()=>{
   const {shop,point}=paintBench();

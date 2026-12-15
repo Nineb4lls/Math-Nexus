@@ -147,22 +147,18 @@ class ShipWorkshop {
       nose:["Ponta","M3 6q11-1 19 6-8 7-19 6Z M8 6v12"],
       fin:["Cauda","M3 19h18l-7-4L8 4H4l2 11Z M6 15h8"]
     };
-    const reel=menu.querySelector(".category-window"),dots=menu.querySelector(".category-dots");
+    const reel=menu.querySelector(".category-window");
     const options=byId("category-options");
     this.tabs=[];this.offers=[];
     for(const [part,[name,path]] of Object.entries(categories)){
-      const slide=document.createElement("div"),dot=document.createElement("button");
+      const slide=document.createElement("div");
       slide.className="category-slide";slide.setAttribute("aria-hidden","true");
       slide.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg><div>'+name+'<small></small></div>';
       reel.append(slide);
-      dot.type="button";dot.title=name;dot.dataset.category=part;
-      dot.setAttribute("aria-label",name);dot.setAttribute("aria-controls","options-"+part);
-      dot.onclick=()=>this.selectCategory(part);
-      dots.append(dot);
       const field=document.createElement("fieldset");
-      field.hidden=true;field.id="options-"+part;field.dataset.part=part;field.setAttribute("aria-label",name);
+      field.hidden=true;field.dataset.part=part;field.setAttribute("aria-label",name);
       const choices=document.createElement("div");field.append(choices);options.append(field);
-      this.tabs.push({part,slide,dot,field,value:slide.querySelector("small")});
+      this.tabs.push({part,slide,field,value:slide.querySelector("small")});
       if(part==="wings"){
         const tabs=document.createElement("nav");
         tabs.className="drive-tabs";tabs.setAttribute("aria-label","Família de asas");
@@ -519,7 +515,6 @@ class ShipWorkshop {
       if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
       e.preventDefault();
       this.stepCategory(e.key==="ArrowLeft"?-1:1);
-      if(e.target.dataset.category)this.currentTab.dot.focus({preventScroll:true});
     });
     let wheel=0,last=0,blockedUntil=0;
     menu.addEventListener("wheel",e=>{
@@ -569,7 +564,6 @@ class ShipWorkshop {
     if(prior===active)return;
     this.currentTab=active;
     for(const tab of this.tabs){
-      tab.dot.setAttribute("aria-pressed",String(tab===active));
       tab.slide.setAttribute("aria-hidden",String(tab!==active));
       tab.field.hidden=tab!==active;
     }
@@ -923,8 +917,12 @@ class ShipWorkshop {
     const eye=camera.eye;
     const editingWings=!clean&&this.panel.dataset.category==="wings";
     const wide=editingWings?.755-.0009*Math.max(0,this.draft.span):.93;
-    camera.focal=Math.min(w*(compact?1.12:.86),h*1.34)*wide;
-    const dx=clean?0:compact?0:Math.min(w*.16,244),dy=clean?0:compact?h*.165:0;
+    // Leave space for the palette above the ship and the selector and wing tools below.
+    const stacked=compact&&!clean;
+    const heightLimit=stacked?Math.max(h*.4,h-270):h*1.34;
+    camera.focal=Math.min(w*(compact?1.12:.86),heightLimit)*wide;
+    const dx=clean||compact?0:Math.min(w*.16,244);
+    const dy=stacked?(editingWings?72:51)-h*.16:0;
     // Leave room for the nose and its handle even at full extension.
     const end=.77+noseLength(this.draft);
     const [nx,,nz]=eye(BAY_SHIP.position.map((value,k)=>value+BAY_SHIP.size*[end,-.03,0][k]));
