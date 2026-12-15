@@ -1041,3 +1041,45 @@ test('selecting an OVNI preserves the saved classic ship and cannot smuggle in a
   assert.equal((await s.save({...base,ovniPaint:'solar'})).statusCode,200);
   assert.deepEqual((await s.journey()).outfit,{...base,ovniPaint:'solar'});
 });
+
+test('temporary student OVNI expires on the server without replacing the saved ship',async()=>{
+  const start=Date.parse('2026-12-15T15:30:00-03:00'),end=Date.parse('2026-12-15T17:00:00-03:00');
+  const s=setup(),base={paint:'solar',wings:'arco',engine:'triplo',span:18};
+  s.data.set('students/alice',{outfit:base});
+  s.setTime(start-1);
+  const a=await s.login(),headers={cookie:a.cookie,'x-math-csrf':a.csrf};
+  const journey=async()=>(await s.request('/journey',undefined,headers)).body;
+  const save=()=>s.request('/outfit',{model:'ovni',ovniPaint:'azul',span:88,ovniTrialUntil:end+999999},headers);
+  const before=await journey();
+  assert.equal(before.workshop.ovniUnlocked,false);
+  assert.equal((await save()).statusCode,403);
+  s.setTime(start);
+  assert.equal((await journey()).workshop.ovniTrialUntil,end);
+  assert.equal((await save()).statusCode,200);
+  assert.deepEqual((await journey()).outfit,{...base,model:'ovni',ovniPaint:'azul'});
+  assert.deepEqual(s.data.get('students/alice').outfit,base);
+  assert.equal((await journey()).workshop.unlimited,false);
+  assert.equal((await s.request('/outfit',base,headers)).statusCode,200);
+  assert.deepEqual((await journey()).outfit,base);
+  s.setTime(end-1);
+  assert.equal((await save()).statusCode,200);
+  s.setTime(end);
+  assert.equal((await save()).statusCode,403);
+  assert.deepEqual(await journey(),before);
+});
+
+test('the student flight test does not change teacher access or earned OVNI choices',()=>{
+  const at=Date.parse('2026-12-15T16:00:00-03:00');
+  const later=Date.parse('2026-12-15T18:00:00-03:00');
+  assert.equal(publicJourney(null,'teacher',at).workshop.ovniUnlocked,false);
+  const planets=Object.fromEntries(require('../server/learning.cjs').PLANETS.map(id=>[id,{completed:true}]));
+  const outfit={model:'ovni',ovniPaint:'azul'};
+  for(const time of [at,later]){
+    for(const role of ['dev','admin','student']){
+      const view=publicJourney({outfit,planets:role==='student'?planets:{}},role,time);
+      assert.equal(view.workshop.ovniUnlocked,true);
+      assert.equal(view.workshop.ovniTrialUntil,undefined);
+      assert.deepEqual(view.outfit,outfit);
+    }
+  }
+});

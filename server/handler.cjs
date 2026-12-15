@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,publicJourney}=require('./learning.cjs');
+const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,outfitFor,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -11,13 +11,17 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const challenge=value=>createHash('sha256').update(value).digest('base64url');
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const opaque=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
-function saveOutfit(current,role,outfit,{purchase,purchaseOnly}){
+function saveOutfit(current,role,outfit,{purchase,purchaseOnly},at){
   // Rebuild both the balance and order on each database transaction retry.
   const record=syncRewards(current);
-  const workshop=workshopFor(current,role);
+  const workshop=workshopFor(current,role,at);
+  if(!purchaseOnly)delete record.ovniTrial;
   if(outfit.model==='ovni'){
     requireValue(workshop.ovniUnlocked,403,'Conclua o primeiro sistema solar para usar o OVNI.');
     requireValue(!purchaseOnly&&!purchase,400,'O OVNI não precisa de compra.');
+    // The temporary choice must not replace the pilot's permanent ship.
+    if(workshop.ovniTrialUntil)
+      return {...record,ovniTrial:{until:workshop.ovniTrialUntil,paint:outfit.ovniPaint||'solar'}};
     // Only update the model and its paint. Never equip unpaid classic parts through this path.
     return {...record,outfit:{...record.outfit,model:'ovni',ovniPaint:outfit.ovniPaint||'solar'}};
   }
@@ -127,7 +131,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           delete current.planets[body.planetId];
           return syncRewards(current);
         });
-        send(200,publicJourney(updated,student.role));return;
+        send(200,publicJourney(updated,student.role,now()));return;
       }
       if(route==='/api/math/outfit'){
         requireValue(body.model===undefined||body.model==='classic'||body.model==='ovni',400,'Modelo de nave inválido.');
@@ -157,8 +161,9 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           requireValue(decals!==null,400,'Adesivos inválidos.');
           if(decals.length)outfit.decals=decals;
         }
-        const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body));
-        send(200,{outfit:updated.outfit,credits:updated.credits,workshop:workshopFor(updated,student.role)});return;
+        const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body,now()));
+        const workshop=workshopFor(updated,student.role,now());
+        send(200,{outfit:outfitFor(updated,workshop),credits:updated.credits,workshop});return;
       }
       if(route==='/api/math/journey'){
         let record=await services.get(path);
@@ -168,7 +173,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           if(record.rankingPoints!==expected.rankingPoints||record.credits!==expected.credits)
             record=await services.transaction(path,current=>current?.planets?.final?.completed?syncRewards(current):current);
         }
-        send(200,publicJourney(record,student.role));return;
+        send(200,publicJourney(record,student.role,now()));return;
       }
       let updated;
       if(route==='/api/math/attempts'){
@@ -195,7 +200,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           return record.planets[body.planetId]?.completed?syncRewards(record):record;
         });
       }
-      send(200,publicJourney(updated,student.role));
+      send(200,publicJourney(updated,student.role,now()));
     }catch(error){
       // Never send token, Firebase internals, student data or exception traces.
       send(error instanceof ApiError?error.status:503,{error:error instanceof ApiError?error.message:'Serviço indisponível. Tente novamente.'});

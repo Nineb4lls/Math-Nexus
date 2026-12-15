@@ -294,7 +294,10 @@ function journeyRewards(record){
   const spent=Object.values(record?.workshop?.purchases||{}).reduce((sum,price)=>sum+price,0);
   return {points,credits:Math.max(0,credits-spent),byAttempt};
 }
-function workshopFor(record,role){
+// Temporary student flight test. Use the server clock, including on saves.
+const OVNI_TEST_START=Date.parse('2026-12-15T15:30:00-03:00');
+const OVNI_TEST_END=Date.parse('2026-12-15T17:00:00-03:00');
+function workshopFor(record,role,at=Date.now()){
   const unlimited=role==='teacher'||role==='admin';
   const starter={...SHIP_BONUS,...record?.workshop?.starter};
   // Preserve an existing student's design as their one bonus in each category.
@@ -312,10 +315,21 @@ function workshopFor(record,role){
     for(const {id} of readDecals(record.outfit.decals)||[])purchases['decals:'+id]??=0;
   }
   // The first system includes the final challenge. Its optional moons never gate the reward.
-  const ovniUnlocked=role==='admin'||role==='dev'||PLANETS.every(id=>record?.planets?.[id]?.completed===true);
-  return {unlimited,starter,purchases,ovniUnlocked};
+  const earned=role==='admin'||role==='dev'||PLANETS.every(id=>record?.planets?.[id]?.completed===true);
+  const trial=role==='student'&&!earned&&at>=OVNI_TEST_START&&at<OVNI_TEST_END;
+  return {unlimited,starter,purchases,ovniUnlocked:earned||trial,...(trial?{ovniTrialUntil:OVNI_TEST_END}:{})};
 }
-function publicJourney(record,role=null){
+function outfitFor(record,workshop){
+  const outfit=record?.outfit??null;
+  if(workshop.ovniTrialUntil&&record?.ovniTrial?.until===workshop.ovniTrialUntil)
+    return {...outfit,model:'ovni',ovniPaint:record.ovniTrial.paint};
+  if(outfit?.model==='ovni'&&!workshop.ovniUnlocked){
+    const classic={...outfit};delete classic.model;
+    return classic;
+  }
+  return outfit;
+}
+function publicJourney(record,role=null,at=Date.now()){
   const {credits,byAttempt}=journeyRewards(record);
   const publicMoon=(m,title)=>m?{id:m.id,number:1,title,questions:m.questions.map(publicQuestion),
     responses:(m.responses||[]).map(({questionId,choiceId,correct})=>({questionId,choiceId,correct})),
@@ -324,11 +338,8 @@ function publicJourney(record,role=null){
   for(const spec of Object.values(MOONS)){
     if(record?.[spec.field]&&canPlayMoon(record,spec,role))extras[spec.field]=publicMoon(record[spec.field],spec.title);
   }
-  const workshop=workshopFor(record,role);
-  let outfit=record?.outfit??null;
-  if(outfit?.model==='ovni'&&!workshop.ovniUnlocked){
-    outfit={...outfit};delete outfit.model;
-  }
+  const workshop=workshopFor(record,role,at);
+  const outfit=outfitFor(record,workshop);
   return {...extras,credits,workshop,outfit,planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
@@ -341,4 +352,4 @@ function publicJourney(record,role=null){
     }:null}];
   }))};
 }
-module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,workshopFor,publicJourney};
+module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,workshopFor,outfitFor,publicJourney};
