@@ -788,6 +788,101 @@ test('a tap between stripes selects the upper decal, including after rotation, w
   }
 });
 
+function decalControls(t){
+  const {shop,ShipDecals,DecalEditor,OrbitRenderer,fire,BAY_SHIP}=decalBench();
+  const original=ShipDecals.artwork,byId=ctx.byId,raf=ctx.requestAnimationFrame;
+  t.after(()=>{ShipDecals.artwork=original;ctx.requestAnimationFrame=raf;});
+  const image={},handlers={},frames=[];
+  ShipDecals.artwork=()=>image;
+  ctx.requestAnimationFrame=cb=>frames.push(cb);
+  const draw=()=>frames.splice(0).forEach(cb=>cb(0));
+  const renderer=shop.renderer=Object.create(OrbitRenderer.prototype);
+  renderer.setShuttle(shop.draft);
+  shop.bench.classList={toggle(){},remove(){}};
+  shop.refreshFit=()=>renderer.setShuttle(shop.draft);
+  shop.preview=()=>{
+    const c=shop.camera;
+    renderer.begin(1280,720,c.focal,0);
+    renderer.shuttle(c.eye(BAY_SHIP.position),BAY_SHIP.size,c.orientation,0,c.light,true);
+  };
+  const editor=shop.decals=Object.assign(Object.create(DecalEditor.prototype),{
+    shop,selected:-1,brush:{...fire},sync(){},hint:{}
+  });
+  ctx.byId=()=>({addEventListener(name,fn){handlers[name]=fn},setPointerCapture(){}});
+  try{shop.enableRotation()}finally{ctx.byId=byId}
+  const send=(type,clientX=850,clientY=340,extra={})=>handlers[type]({
+    type,clientX,clientY,pointerId:1,button:0,isPrimary:true,pointerType:'mouse',...extra
+  });
+  return {shop,renderer,editor,send,draw};
+}
+
+test('only the latest hover is projected each frame and only the click adds a decal',t=>{
+  const {shop,renderer,editor,send,draw}=decalControls(t);
+  editor.rotateTo(37);
+  send('pointermove',900,435);send('pointermove');draw();
+  assert.equal(renderer.decalPreview.part,'body');
+  assert.equal(renderer.solid.length,2);
+  assert.ok(renderer.solid[1].alpha>0&&renderer.solid[1].alpha<1);
+  assert.equal(renderer.outfit.decals,undefined);
+  assert.equal(renderer.ship.decals.length,0);
+  assert.equal(shop.history.length,0);
+  send('pointermove',900,435);draw();
+  const preview=renderer.decalPreview;
+  assert.equal(preview.part,'rightWing');
+  assert.equal(shop.draft.decals,undefined);
+  send('pointerdown',900,435);
+  assert.equal(shop.draft.decals,undefined);
+  send('pointerup',900,435);draw();
+  assert.equal(renderer.decalPreview,null);
+  assert.deepEqual(renderer.ship.decals[0].mesh.vertices,preview.mesh.vertices);
+  assert.equal(renderer.solid[1].alpha,1);
+  assert.equal(shop.draft.decals[0].angle,37);
+  send('pointermove',900,435);draw();
+  assert.equal(renderer.decalPreview,null);
+  send('pointerdown',900,435);send('pointerup',900,435);draw();
+  assert.equal(shop.draft.decals.length,1);
+  assert.equal(shop.history.length,1);
+});
+
+test('leaving the ship, engines, pointer cancellation, camera drags and touch cannot leave a ghost or a stamp',t=>{
+  const {shop,renderer,send,draw}=decalControls(t);
+  for(const destination of [['pointermove',650,370],['pointermove',12,15],['pointerleave']]){
+    send('pointermove');draw();assert.ok(renderer.decalPreview);
+    send(...destination);draw();assert.equal(renderer.decalPreview,null);
+  }
+  send('pointermove');send('pointerleave');draw();
+  send('pointermove',850,340,{pointerType:'touch'});draw();
+  assert.equal(renderer.decalPreview,null);
+  send('pointermove');draw();send('pointerdown');send('pointercancel');draw();
+  send('pointermove');draw();send('pointerdown');send('pointermove',920,340);send('pointerup',920,340);draw();
+  shop.dialog.classList.contains=()=>true;send('pointermove');draw();
+  assert.equal(renderer.decalPreview,null);
+  assert.equal(shop.draft.decals,undefined);
+  assert.equal(shop.history.length,0);
+});
+
+test('free rotation keeps the attachment and groups a slider drag or a wheel gesture into one undo',t=>{
+  const {shop,editor,send,draw}=decalControls(t);
+  send('pointerdown');send('pointerup');draw();
+  const original=shop.draft.decals[0];
+  for(const angle of [9,37,116,287,359])editor.rotateTo(angle);
+  draw();
+  assert.deepEqual({...shop.draft.decals[0]},{...original,angle:359});
+  assert.equal(shop.history.length,2);
+  assert.equal(shop.history.at(-1).decals[0].angle,0);
+  let prevented=0;
+  const wheel=(timeStamp,x=850)=>send('wheel',x,340,{deltaY:100,timeStamp,preventDefault(){prevented++}});
+  wheel(100);assert.equal(shop.draft.decals[0].angle,0);
+  wheel(150);wheel(160,1075);draw();
+  assert.equal(prevented,2);
+  assert.equal(shop.draft.decals[0].angle,1);
+  assert.equal(shop.history.length,3);
+  assert.equal(shop.history.at(-1).decals[0].angle,359);
+  wheel(800);draw();
+  assert.equal(shop.history.length,4);
+  assert.equal(shop.history.at(-1).decals[0].angle,1);
+});
+
 test('editing, dragging and removing individual decals leave previous undo snapshots intact',()=>{
   const {shop,fire,DecalEditor}=decalBench();
   const editor=Object.assign(Object.create(DecalEditor.prototype),{
@@ -798,9 +893,9 @@ test('editing, dragging and removing individual decals leave previous undo snaps
   drop(650,370);assert.match(editor.message,/propulsores/);assert.equal(shop.history.length,0);
   drop(850,340);drop(900,435);
   const before=shop.draft.decals;
-  editor.edit('color','#aabbcc');editor.edit('rotate');editor.edit('more');editor.edit('flip');
+  editor.edit('color','#aabbcc');editor.rotateTo(23);editor.edit('more');editor.edit('flip');
   drop(900,215,1);
-  assert.equal(shop.draft.decals[1].part,'cockpit');assert.equal(shop.draft.decals[1].angle,15);
+  assert.equal(shop.draft.decals[1].part,'cockpit');assert.equal(shop.draft.decals[1].angle,23);
   assert.equal(shop.draft.decals[1].scale,120);assert.equal(shop.draft.decals[1].flip,true);
   assert.equal(shop.draft.decals[1].color,'#aabbcc');
   assert.equal(before[1].part,'rightWing');assert.equal(before[1].color,'#ffe203');

@@ -220,7 +220,19 @@ class OrbitRenderer {
     if(buffers){for(const buffer of buffers)this.gl.deleteBuffer(buffer);this.buffers.delete(mesh);}
     if(this.boundMesh===mesh)this.boundMesh=null;
   }
+  // The pointer preview belongs only to the workshop view. Keep it out of
+  // the outfit and hit-test list so a click can never select the preview.
+  setDecalPreview(decal){
+    const old=this.decalPreview,signature=decal&&JSON.stringify(decal);
+    if(old?old.signature===signature:!decal)return false;
+    if(old)this.releaseMesh(old.mesh);
+    const patch=decal&&ShipDecals.patch(this.ship,this.outfit,decal);
+    if(patch){patch.signature=signature;patch.image=ShipDecals.artwork(decal);}
+    this.decalPreview=patch;
+    return !!(old||patch);
+  }
   setShuttle(input){
+    if(this.decalPreview)this.setDecalPreview(null);
     const outfit=shipOutfit(input);
     const rebuild=!this.outfit||Object.keys(outfit).some(part=>part!=="decals"&&this.outfit[part]!==outfit[part]);
     const decals=outfit.decals||[],key=JSON.stringify(decals);
@@ -359,6 +371,8 @@ class OrbitRenderer {
     for(const patch of model.decals||[]){
       if(patch)this.solid.push({...cmd,kind:MATERIAL.ship,mesh:patch.mesh,decal:patch.image,whiteGlow,bayPlane});
     }
+    const preview=this.decalPreview;
+    if(preview&&model===this.ship)this.solid.push({...cmd,kind:MATERIAL.ship,mesh:preview.mesh,decal:preview.image,alpha:.72});
     if(whiteGlow>0)this.glow(center,size*2.12,[1,1,1],.40*whiteGlow);
     if(gear>0)this.solid.push({...cmd,thrust:0,kind:MATERIAL.ship,mesh:landingGearGeometry(gear,suspension)});
     if(thrust>0)this.transparent.push({...cmd,kind:MATERIAL.jet,mesh:model.exhaust});

@@ -702,7 +702,7 @@ async function workshopAccount(role='student',initial=null){
 test('decals are saved with the ship, never spend credits and reject invalid surfaces or designs',async()=>{
   const {DECAL_LIMIT}=require('../dist/modelos.js');
   const s=await workshopAccount(),ship={paint:'solar',engine:'central',wings:'delta'};
-  const d={id:'dragon',part:'leftWing',p:[340,922,515],n:[0,1000,0],color:'#ff3490',scale:120,angle:45,flip:true};
+  const d={id:'dragon',part:'leftWing',p:[340,922,515],n:[0,1000,0],color:'#ff3490',scale:120,angle:137,flip:true};
   const outfit={...ship,decals:[d,{id:'fire',part:'body',p:[200,500,993],n:[0,0,1000],scale:100,angle:0,flip:false}]};
   const before=await s.journey();
   assert.equal((await s.save(outfit)).statusCode,200);

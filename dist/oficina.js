@@ -127,8 +127,9 @@ class ShipWorkshop {
       event.preventDefault();
       if(this.phase==="edit")this.depart(false);else this.finishTransit(true);
     });
-    this.benchObserver=new ResizeObserver(()=>{if(this.phase==="edit")this.preview();});
+    this.benchObserver=new ResizeObserver(()=>{if(this.phase==="edit"){this.clearDecalHover();this.preview();}});
     this.benchObserver.observe(this.bench);
+    window.addEventListener("blur",()=>{if(this.clearDecalHover())this.preview();});
     window.addEventListener("resize",()=>{this.course=null;});
     document.addEventListener("visibilitychange",()=>{this.previousTime=null;});
     window.addEventListener("storage",event=>{
@@ -291,6 +292,7 @@ class ShipWorkshop {
     this.bench.insertAdjacentHTML("beforeend",'<div class="bay-tip">Arraste a nave para girar a câmera</div>');
     byId("leave-bay").onclick=()=>this.depart(false);
     byId("bay-view").onclick=()=>{
+      this.clearDecalHover();
       const clean=this.dialog.classList.toggle("bay-clean");
       byId("bay-view").textContent=clean?"Editar nave":"Ver nave";
       this.preview();
@@ -298,8 +300,13 @@ class ShipWorkshop {
     byId("undo-bay").onclick=()=>{
       if(!this.history.length||this.saving)return;
       if(this.paintTarget!=="all")this.paintTarget=null;
-      this.decals.selected=-1;
-      this.draft=this.history.pop();this.refreshFit();
+      this.clearDecalHover();
+      const index=this.decals.selected,previous=this.draft.decals;
+      this.draft=this.history.pop();
+      if(index>=0&&previous?.length===this.draft.decals?.length&&previous?.[index]?.id===this.draft.decals?.[index]?.id){
+        this.decals.select(index);
+      }else this.decals.selected=-1;
+      this.refreshFit();
     };
     byId("oficina-salvar").insertAdjacentHTML("afterend",'<details class="part-credit"><summary>Créditos 3D</summary><div><a href="https://sketchfab.com/3d-models/spore-spaceship-creator-parts-998ce6899c954de1814dfc0ed73b412d" target="_blank" rel="noopener">Spore Spaceship Creator parts</a> · <a href="https://sketchfab.com/OgYrEchNaA_PoPkA" target="_blank" rel="noopener">OgYrEchNaA_PoPkA</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modelos separados, compactados e adaptados para o Zenith.</div></details>');
     this.setupScale();
@@ -374,11 +381,19 @@ class ShipWorkshop {
   pickSurface(event){
     const model=this.renderer.ship,rect=this.bench.getBoundingClientRect();
     const x=event.clientX-rect.left-rect.width/2,y=rect.top+rect.height/2-event.clientY;
-    const {vertices:v,indices:idx}=model.hull,cam=this.camera,points=[];
-    for(let j=0;j<v.length;j+=VERTEX_SIZE){
-      const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+v[j+k]*BAY_SHIP.size));
-      points.push([-a*cam.focal/c,-b*cam.focal/c,-1/c]);
+    const {vertices:v,indices:idx}=model.hull,cam=this.camera;
+    // Pointer hover can run every frame. Reuse the projected vertices until
+    // either the mesh or its view changes, including resizing and clean view.
+    const view=[cam.focal,...cam.orientation,...cam.eye(BAY_SHIP.position)].join("/");
+    if(this.projection?.hull!==model.hull||this.projection.view!==view){
+      const points=[];
+      for(let j=0;j<v.length;j+=VERTEX_SIZE){
+        const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+v[j+k]*BAY_SHIP.size));
+        points.push([-a*cam.focal/c,-b*cam.focal/c,-1/c]);
+      }
+      this.projection={hull:model.hull,view,points};
     }
+    const {points}=this.projection;
     let depth=0,hit=null,zone=-1;
     for(let j=0;j<idx.length;j+=3){
       while(model.zones[zone+1]?.start<=j)zone++;
@@ -595,6 +610,7 @@ class ShipWorkshop {
     ];
   }
   choose(part,direction,from){
+    if(this.panel.dataset.category==="decals")this.clearDecalHover?.();
     this.showCategory(part,direction,from);
     this.panel.dataset.category=part;
     if(part!=="decals")this.pitch=limit(this.pitch,.28,.83);
@@ -827,6 +843,7 @@ class ShipWorkshop {
   }
   async depart(save){
     if(this.phase!=="edit"||this.saving)return;
+    if(this.clearDecalHover?.())this.preview();
     const connection=globalThis.MathNexusConnection;
     if(save&&connection){
       const items=shipOrder(this.draft,this.workshop);
@@ -859,12 +876,22 @@ class ShipWorkshop {
   resetAngle(){this.yaw=-.46;this.pitch=this.bench.clientWidth<this.bench.clientHeight?.58:.42;}
   enableRotation(){
     const zone=byId("oficina-giro");
-    let grip=null,frame=0,move=null;
+    let grip=null,frame=0,move=null,hover=null;
     const stamping=()=>this.panel.dataset.category==="decals"&&!this.dialog.classList.contains("bay-clean");
+    const canStamp=()=>this.phase==="edit"&&!this.saving&&!this.checkout?.open&&stamping();
+    this.clearDecalHover=()=>{
+      hover=null;
+      this.bench.classList?.remove("over-decal");
+      return this.renderer?.decalPreview&&this.renderer.setDecalPreview(null);
+    };
     const elevation=p=>stamping()?limit(p,-1.5,1.5):limit(p,.28,.83);
     const draw=now=>{
       frame=0;
       if(this.phase!=="edit")return;
+      if(hover&&!move&&!grip){
+        const event=hover;hover=null;
+        if(canStamp()&&!this.decals.hover(event)&&!this.turning)return;
+      }
       if(grip?.dragPoint&&stamping()){
         this.decals.preview(grip.sticker,grip.dragPoint);
         grip.dragPoint=null;
@@ -875,10 +902,11 @@ class ShipWorkshop {
         if(t===1)move=null;
       }
       this.turning=Boolean(grip||move);this.preview();
-      if(move)frame=requestAnimationFrame(draw);
+      if(move||hover)frame=requestAnimationFrame(draw);
     };
     const schedule=()=>{if(!frame)frame=requestAnimationFrame(draw);};
     this.stopCamera=()=>{
+      this.clearDecalHover();
       cancelAnimationFrame(frame);frame=0;move=null;
       if(grip?.dragging)this.renderer.setShuttle(this.draft);
       const id=grip?.id;grip=null;this.turning=false;
@@ -886,6 +914,7 @@ class ShipWorkshop {
     };
     const turn=(yaw,pitch)=>{
       if(this.phase!=="edit")return;
+      this.clearDecalHover();
       const endYaw=(move?.endYaw??this.yaw)+yaw,endPitch=elevation((move?.endPitch??this.pitch)+pitch);
       if(this.scene.reduced.matches){this.yaw=endYaw;this.pitch=endPitch;this.preview();return;}
       move={start:performance.now(),yaw:this.yaw,pitch:this.pitch,endYaw,endPitch};schedule();
@@ -902,6 +931,7 @@ class ShipWorkshop {
     };
     zone.addEventListener("pointerdown",e=>{
       if(this.phase!=="edit"||e.button!==0||!e.isPrimary)return;
+      this.clearDecalHover();
       const editing=!this.dialog.classList.contains("bay-clean")&&!this.saving;
       const brushTap=editing&&this.isBrushing();
       const stampTap=editing&&stamping();
@@ -913,6 +943,9 @@ class ShipWorkshop {
     });
     const nearStart=e=>Math.hypot(e.clientX-grip.x,e.clientY-grip.y)<6;
     zone.addEventListener("pointermove",e=>{
+      if(!grip&&canStamp()&&e.isPrimary&&!e.buttons&&(e.pointerType==="mouse"||e.pointerType==="pen")){
+        hover=e;schedule();return;
+      }
       if(grip?.id!==e.pointerId)return;
       if((grip.brushTap||grip.stampTap)&&nearStart(e)&&!grip.dragging)return;
       if(grip.sticker>=0){
@@ -923,6 +956,18 @@ class ShipWorkshop {
       const gain=TAU/Math.max(540,this.bench.clientWidth*.88);
       this.yaw-=dx*gain;this.pitch=elevation(this.pitch+dy*.0055);schedule();
     });
+    zone.addEventListener("pointerleave",()=>{
+      if(this.clearDecalHover())this.preview();
+    });
+    zone.addEventListener("wheel",e=>{
+      if(grip||move||!canStamp()||!e.deltaY||e.ctrlKey||e.metaKey)return;
+      const index=ShipDecals.find(this.renderer.ship,this.pickSurface(e));
+      if(index<0)return;
+      e.preventDefault();
+      this.clearDecalHover();
+      if(this.decals.selected!==index)this.decals.select(index);
+      this.decals.rotateTo(this.decals.brush.angle+Math.sign(e.deltaY),e.timeStamp);
+    },{passive:false});
     const release=e=>{
       if(grip?.id!==e.pointerId)return;
       const tap=grip.brushTap&&e.type==="pointerup"&&nearStart(e)&&!this.dialog.classList.contains("bay-clean");

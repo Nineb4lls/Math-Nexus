@@ -295,16 +295,23 @@ class DecalEditor {
         <small>Cor fixa</small>
         <button type="button" data-tool="less" aria-label="Diminuir adesivo" title="Diminuir adesivo">−</button>
         <button type="button" data-tool="more" aria-label="Aumentar adesivo" title="Aumentar adesivo">+</button>
-        <button type="button" data-tool="rotate" aria-label="Girar adesivo" title="Girar 15°"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7 M20 4v7h-7"/></svg></button>
         <button type="button" data-tool="flip" aria-label="Espelhar adesivo" title="Espelhar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20 M8 6 2 18h6z M16 6l6 12h-6z"/></svg></button>
         <button type="button" data-tool="remove" aria-label="Retirar adesivo" title="Retirar adesivo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7m4-7v7"/></svg></button>
       </div>
+      <label class="decal-angle">Girar
+        <input type="range" min="0" max="359" step="1" value="0" aria-label="Girar adesivo">
+        <b aria-hidden="true">0°</b>
+      </label>
       <output aria-live="polite"></output>`;
     field.prepend(tools);
     this.hint=tools.querySelector("output");
-    this.color=tools.querySelector("input");
+    this.color=tools.querySelector("input[type=color]");
     this.fixed=tools.querySelector("small");
     this.color.onchange=()=>this.edit("color",this.color.value);
+    this.angle=tools.querySelector("input[type=range]");
+    this.degrees=tools.querySelector(".decal-angle b");
+    this.angle.oninput=()=>this.rotateTo(this.angle.valueAsNumber);
+    this.angle.onchange=this.angle.onblur=this.angle.onpointercancel=()=>{this.rotation=null;};
     this.tools={};
     for(const button of tools.querySelectorAll("button")){
       const key=button.dataset.tool;
@@ -318,6 +325,7 @@ class DecalEditor {
       button.append(pic,document.createTextNode(design.name));
       button.onclick=()=>{
         if(shop.saving)return;
+        this.rotation=null;
         this.selected=-1;
         this.brush={id:design.id,angle:0,scale:100,flip:false};
         if(design.color)this.brush.color=this.colors.get(design.id)||design.color;
@@ -354,25 +362,32 @@ class DecalEditor {
     }
     this.color.parentElement.hidden=!d.color;this.fixed.hidden=!!d.color;
     if(d.color)this.color.value=d.color;
+    this.angle.value=d.angle;
+    this.degrees.textContent=d.angle+"°";
+    this.angle.setAttribute("aria-valuetext",d.angle+(d.angle===1?" grau":" graus"));
     this.tools.remove.disabled=this.selected<0;
     this.tools.less.disabled=d.scale<=40;this.tools.more.disabled=d.scale>=200;
     this.tools.flip.setAttribute("aria-pressed",String(d.flip));
     const name=ShipDecals.designs.get(d.id).name;
     const current=this.shop.currentTab;
     if(current?.part==="decals")current.value.textContent=name+" · "+this.list.length+"/"+DECAL_LIMIT;
-    this.hint.textContent=message||(this.selected<0?
-      "Toque na nave para colar. Toque no adesivo para editar.":
-      "Arraste o adesivo para mover ou toque em outro ponto para colar.");
+    const mouse=matchMedia("(any-hover: hover)").matches;
+    const hint=this.selected<0?
+      (mouse?"Passe o mouse na nave e clique para colar.":"Toque na nave para colar ou no adesivo para editar."):
+      (mouse?"Arraste para mover. Role o mouse sobre o adesivo para girar.":"Arraste o adesivo para mover. Use a barra para girar.");
+    if(this.hint.textContent!==(message||hint))this.hint.textContent=message||hint;
   }
   select(index){
     const d=this.list[index];
     if(!d)return;
+    this.rotation=null;
     this.selected=index;
     this.brush={id:d.id,angle:d.angle,scale:d.scale,flip:d.flip};
     if(d.color)this.brush.color=d.color;
     this.sync();
   }
   commit(next,index){
+    this.rotation=null;
     this.shop.remember();
     this.selected=index;
     if(next.length)this.shop.draft.decals=next;
@@ -390,12 +405,36 @@ class DecalEditor {
     if(tool==="color"&&b.color){
       b.color=value;this.colors.set(b.id,value);
     }else if(tool==="less"||tool==="more")b.scale=limit(b.scale+(tool==="more"?20:-20),40,200);
-    else if(tool==="rotate")b.angle=(b.angle+15)%360;
     else if(tool==="flip")b.flip=!b.flip;
     else return;
     if(i>=0)this.commit(this.list.map((item,j)=>j===i?{...item,...b}:item),i);
     else this.sync();
     if(tool==="more"||tool==="less")this.hint.textContent="Tamanho ajustado para "+b.scale+"%.";
+  }
+  rotateTo(value,wheelTime=null){
+    const shop=this.shop,index=this.selected,current=this.list[index];
+    if(shop.phase!=="edit"||shop.saving||!Number.isFinite(value))return;
+    const angle=(Math.round(value)%360+360)%360;
+    if(angle===this.brush.angle)return;
+    this.brush.angle=angle;
+    if(!current){this.sync();return;}
+    // A complete slider gesture or a burst of wheel events is one undo step.
+    const last=this.rotation;
+    const continued=last?.item===current&&(wheelTime===null?
+      last.wheelTime===null:last.wheelTime!==null&&wheelTime-last.wheelTime<350);
+    if(!continued)shop.remember();
+    const item={...current,angle};
+    shop.draft.decals=this.list.map((d,i)=>i===index?item:d);
+    this.rotation={item,wheelTime};
+    shop.queueFit();
+  }
+  hover(event){
+    const shop=this.shop,renderer=shop.renderer;
+    const hit=shop.pickSurface(event);
+    const existing=ShipDecals.find(renderer.ship,hit)>=0;
+    shop.bench.classList.toggle("over-decal",existing);
+    const location=!existing&&this.list.length<DECAL_LIMIT&&ShipDecals.anchor(renderer.ship,shop.draft,hit);
+    return renderer.setDecalPreview(location?{...this.brush,...location}:null);
   }
   move(index,location){
     return this.list.map((d,i)=>i===index?{...d,...location}:d);
