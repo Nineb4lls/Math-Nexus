@@ -221,18 +221,18 @@ const SHIP_TINTS={bodyColor:"Corpo",wingsColor:"Asas",engineColor:"Propulsores",
 // URL from a saved outfit. The same list of designs is used by the API.
 const DECAL_LIMIT=12;
 const DECAL_DESIGNS=[
-  {id:"fire",name:"Fogo",price:72,aspect:2.05},
-  {id:"bolt",name:"Trovão",price:60,aspect:1.68,color:"#ffcf26"},
-  {id:"dragon",name:"Dragão",price:96,aspect:1.62,color:"#f5f8ff"},
-  {id:"race",name:"Corrida",price:48,aspect:2.4},
-  {id:"rally",name:"Rali 07",price:60,aspect:1.55,color:"#fff343"},
-  {id:"claw",name:"Garras",price:72,aspect:1.7,color:"#f83253"},
-  {id:"single",name:"Listra única",price:24,aspect:5.4,color:"#ff334d"},
-  {id:"double",name:"Dupla",price:36,aspect:4.2,color:"#299bff"},
-  {id:"triple",name:"Tripla",price:48,aspect:3.5,color:"#ffcf29"},
-  {id:"comet",name:"Cometa",price:60,aspect:2.35,color:"#28edda"},
-  {id:"wings",name:"Falcão",price:84,aspect:2.05,color:"#67aaff"},
-  {id:"orbit",name:"Órbita",price:72,aspect:1.75}
+  {id:"fire",name:"Fogo",price:200,aspect:2.05},
+  {id:"bolt",name:"Trovão",price:175,aspect:1.68,color:"#ffcf26"},
+  {id:"dragon",name:"Dragão",price:250,aspect:1.62,color:"#f5f8ff"},
+  {id:"race",name:"Corrida",price:150,aspect:2.4},
+  {id:"rally",name:"Rali 07",price:175,aspect:1.55,color:"#fff343"},
+  {id:"claw",name:"Garras",price:200,aspect:1.7,color:"#f83253"},
+  {id:"single",name:"Listra única",price:100,aspect:5.4,color:"#ff334d"},
+  {id:"double",name:"Dupla",price:125,aspect:4.2,color:"#299bff"},
+  {id:"triple",name:"Tripla",price:150,aspect:3.5,color:"#ffcf29"},
+  {id:"comet",name:"Cometa",price:175,aspect:2.35,color:"#28edda"},
+  {id:"wings",name:"Falcão",price:225,aspect:2.05,color:"#67aaff"},
+  {id:"orbit",name:"Órbita",price:200,aspect:1.75}
 ];
 function readDecals(list){
   if(!Array.isArray(list)||list.length>DECAL_LIMIT)return null;

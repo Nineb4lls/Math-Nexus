@@ -707,22 +707,22 @@ async function workshopAccount(role='student',initial=null){
 const dragon={id:'dragon',part:'leftWing',p:[340,922,515],n:[0,1000,0],color:'#ff3490',scale:120,angle:137,flip:true};
 const flame={id:'fire',part:'body',p:[200,500,993],n:[0,0,1000],scale:100,angle:0,flip:false};
 test('decals cost once per design, require confirmation and preserve the saved ship until launch',async()=>{
-  const s=await workshopAccount('student',earnedPlanets(3)),ship={paint:'solar',engine:'central',wings:'delta'};
+  const s=await workshopAccount('student',earnedPlanets(6)),ship={paint:'solar',engine:'central',wings:'delta'};
   const copy={...dragon,part:'rightWing',angle:16,color:'#112233'};
   const outfit={...ship,decals:[dragon,flame,copy]};
-  const purchase={'decals:dragon':96,'decals:fire':72};
+  const purchase={'decals:dragon':250,'decals:fire':200};
   await s.save(ship);
   const before=await s.journey();
-  assert.equal(before.credits,180);
+  assert.equal(before.credits,500);
   assert.deepEqual(shipOrder(outfit,before.workshop),purchase);
-  for(const forged of [undefined,{'decals:dragon':96},{...purchase,'decals:dragon':0},{...purchase,'decals:fire':'72'}]){
+  for(const forged of [undefined,{'decals:dragon':250},{'decals:dragon':96,'decals:fire':72},{...purchase,'decals:dragon':0},{...purchase,'decals:fire':'200'}]){
     assert.equal((await s.save({...outfit,purchase:forged,workshop:{unlimited:true},credits:999})).statusCode,409);
   }
   assert.deepEqual(await s.journey(),before);
   const order={...outfit,purchase,purchaseOnly:true};
   for(const result of await Promise.all([s.save(order),s.save(order)])){
     assert.equal(result.statusCode,200);
-    assert.equal(result.body.credits,12);
+    assert.equal(result.body.credits,50);
     assert.deepEqual(result.body.outfit,ship);
     assert.deepEqual(result.body.workshop.purchases,purchase);
   }
@@ -731,7 +731,7 @@ test('decals cost once per design, require confirmation and preserve the saved s
   assert.equal((await s.save({...ship,decals:[]})).statusCode,200);
   assert.deepEqual((await s.journey()).outfit,ship);
   const reused=await s.save({...ship,decals:Array(DECAL_LIMIT).fill(copy)});
-  assert.equal(reused.statusCode,200);assert.equal(reused.body.credits,12);
+  assert.equal(reused.statusCode,200);assert.equal(reused.body.credits,50);
   const other=await s.login('bob');
   assert.equal((await s.request('/outfit',outfit,{cookie:other.cookie,'x-math-csrf':other.csrf})).statusCode,409);
 });
@@ -747,27 +747,38 @@ test('old purchases keep their original cost and previously saved free decals st
   assert.deepEqual(before.workshop.purchases,{'engine:eclipse2':16,'decals:dragon':0});
   assert.equal((await s.save(ship)).body.credits,44);
   assert.equal((await s.save(initial.outfit)).body.credits,44);
-  assert.equal((await s.save({...ship,decals:[flame],purchase:{'decals:fire':72}})).statusCode,409);
+  assert.equal((await s.save({...ship,decals:[flame],purchase:{'decals:fire':200}})).statusCode,409);
   assert.deepEqual((await s.journey()).workshop,before.workshop);
 });
 
+test('a decal bought before the price increase can be reused at its original cost',async()=>{
+  const initial=earnedPlanets(3);
+  initial.workshop={starter:SHIP_BONUS,purchases:{'decals:dragon':96}};
+  const s=await workshopAccount('student',initial);
+  assert.equal((await s.journey()).credits,84);
+  const saved=await s.save({paint:'solar',wings:'delta',engine:'central',decals:[dragon,dragon]});
+  assert.equal(saved.statusCode,200);
+  assert.equal(saved.body.credits,84);
+  assert.deepEqual(saved.body.workshop.purchases,{'decals:dragon':96});
+});
+
 test('mixed orders are all or nothing and ignore costs supplied by the client',async()=>{
-  const s=await workshopAccount('student',earnedPlanets(4));
+  const s=await workshopAccount('student',earnedPlanets(5));
   const draft={paint:'solar',wings:'flecha',engine:'central',decals:[{...dragon,id:'double'}]};
-  const purchase={'wings:flecha':150,'decals:double':36};
+  const purchase={'wings:flecha':150,'decals:double':125};
   for(const attempt of [{...draft,purchase:{...purchase,'wings:flecha':24}},
-    {...draft,decals:[dragon],purchase:{'wings:flecha':150,'decals:dragon':96}}]){
+    {...draft,decals:[dragon],purchase:{'wings:flecha':150,'decals:dragon':250}}]){
     assert.equal((await s.save(attempt)).statusCode,409);
-    assert.equal((await s.journey()).credits,240);
+    assert.equal((await s.journey()).credits,300);
     assert.deepEqual((await s.journey()).workshop.purchases,{});
   }
   const result=await s.save({...draft,purchase});
-  assert.equal(result.statusCode,200);assert.equal(result.body.credits,54);
+  assert.equal(result.statusCode,200);assert.equal(result.body.credits,25);
   assert.deepEqual(result.body.workshop.purchases,purchase);
 });
 
 test('invalid surfaces or designs are rejected even with enough credits',async()=>{
-  const s=await workshopAccount('student',earnedPlanets(3)),ship={paint:'solar',engine:'central',wings:'delta'};
+  const s=await workshopAccount('student',earnedPlanets(5)),ship={paint:'solar',engine:'central',wings:'delta'};
   const d=dragon,before=await s.journey();
   for(const bad of [{part:'engine'},{id:'arbitrary'},{scale:300},{angle:-1},{color:'#fff'},
     {id:'fire'},{n:[0,0,0]},{p:[10,-1,600]},{p:[0.1,0,0]},{flip:1}]){
@@ -803,8 +814,9 @@ test('one bonus per part category remains free and the catalog requires choices 
   assert.equal(paid.reduce((sum,n)=>sum+n,0),9090);
   const decals=DECAL_DESIGNS.map(d=>shipPrice('decals',d.id,shop));
   assert.equal(new Set(DECAL_DESIGNS.map(d=>d.id)).size,12);
-  assert.ok(decals.every(price=>Number.isInteger(price)&&price>=24&&price<=96));
-  assert.equal(decals.reduce((sum,n)=>sum+n,0),732);
+  assert.ok(decals.every(price=>Number.isInteger(price)&&price>=100&&price<=250));
+  assert.deepEqual([...new Set(decals)].sort((a,b)=>a-b),[100,125,150,175,200,225,250]);
+  assert.equal(decals.reduce((sum,n)=>sum+n,0),2125);
 });
 
 test('free models, paint and tuning need no credits; unconfirmed and unaffordable orders do not change the record',async()=>{
@@ -892,7 +904,10 @@ test('concurrent orders cannot overspend and equal mesh IDs belong to separate c
   assert.equal(s.stored().credits,100);
   assert.deepEqual(s.stored().outfit,first);
   assert.equal((await s.save(second)).statusCode,409);
-  assert.equal((await s.save({...first,decals:[dragon],purchase:{'decals:dragon':96}})).body.credits,4);
+  const stripe={...dragon,id:'single'};
+  const result=await s.save({...first,decals:[stripe],purchase:{'decals:single':100}});
+  assert.equal(result.statusCode,200);
+  assert.equal(result.body.credits,0);
 });
 
 test('existing non-default models count as the one bonus and stay unlocked after an outfit change',async()=>{
@@ -914,7 +929,7 @@ for(const role of ['teacher','admin'])test(role+' can equip every priced part wi
   assert.equal(workshop.unlimited,true);
   const outfit={paint:'solar',wings:'sp778',engine:'prisma3',nose:'manta',fin:'leque',cockpit:'sp496',decals:[dragon,flame]};
   assert.equal(shipPrice('wings','sp778',workshop),350);
-  assert.equal(shipPrice('decals','dragon',workshop),96);
+  assert.equal(shipPrice('decals','dragon',workshop),250);
   assert.deepEqual(shipOrder(outfit,workshop),{});
   const saved=await s.save(outfit);
   assert.equal(saved.statusCode,200);assert.equal(saved.body.credits,60);

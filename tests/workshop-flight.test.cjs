@@ -582,18 +582,18 @@ test('insufficient credits show the shortfall and removing unowned parts keeps f
   assert.equal(calls.length,1);assert.equal(calls[0].body.purchase,undefined);
 });
 test('the checkout lists each decal only once and buying updates the badge without leaving the workshop',async()=>{
-  const {shop,byId,calls,label}=checkoutBench({credits:246});
-  assert.match(label('dragon'),/96 créditos/);
+  const {shop,byId,calls,label}=checkoutBench({credits:400});
+  assert.match(label('dragon'),/250 créditos/);
   shop.draft.decals=[{id:'dragon',angle:23},{id:'dragon',angle:77}];
   shop.draft.wings='flecha';
   await shop.depart(true);
   const rows=byId('compra-itens').children;
   assert.equal(rows.length,2);
   assert.equal(rows[1].children[0].textContent,'Adesivo · Dragão');
-  assert.match(byId('compra-total').innerHTML,/246 créditos/);
+  assert.match(byId('compra-total').innerHTML,/400 créditos/);
   assert.equal(calls.length,0);
   await byId('compra-confirmar').onclick();
-  assert.deepEqual({...calls[0].body.purchase},{'wings:flecha':150,'decals:dragon':96});
+  assert.deepEqual({...calls[0].body.purchase},{'wings:flecha':150,'decals:dragon':250});
   assert.equal(shop.phase,'edit');assert.equal(shop.balance,0);
   assert.match(label('dragon'),/Adquirido/);
   assert.equal(byId('oficina-salvar').innerHTML,'Salvar e decolar');
@@ -608,7 +608,7 @@ test('keeping unlocked items removes only pending designs and retains the select
   shop.draft.wings='sp778';
   await shop.depart(true);
   assert.equal(byId('compra-confirmar').hidden,true);
-  assert.match(byId('compra-saldo').textContent,/Faltam 380 créditos/);
+  assert.match(byId('compra-saldo').textContent,/Faltam 495 créditos/);
   shop.removeOrder();
   assert.equal(shop.draft.wings,'delta');assert.equal(shop.decals.selected,0);
   assert.deepEqual(shop.draft.decals,[keep]);assert.equal(shop.history.at(-1).decals.length,3);
@@ -623,7 +623,7 @@ test('staff see the price without a purchase prompt and students can leave a pai
   staff.shop.draft.decals=[{id:'dragon'}];
   staff.shop.draft.wings='sp778';staff.shop.updateOrder();
   assert.match(staff.label('sp778'),/350 créditos/);
-  assert.match(staff.label('dragon'),/96 créditos/);
+  assert.match(staff.label('dragon'),/250 créditos/);
   assert.equal(staff.byId('oficina-salvar').dataset.total,0);
   await staff.shop.depart(true);
   assert.equal(staff.calls.length,1);assert.equal(staff.calls[0].body.purchase,undefined);
