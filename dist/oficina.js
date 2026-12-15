@@ -141,6 +141,7 @@ class ShipWorkshop {
     this.axes={wings:["wingX","wingY","span","wingSweep","wingBank","wingRoll","wingFlip","wingCurve","wingWidth"],engine:["motorX","motorY","powerSize"],fin:["finX","finY","finSize"],cockpit:["glassX","glassY","glassSize"],nose:[null,null,"noseSize"]};
     const categories={
       paint:["Pintura","M12 3a9 9 0 1 0 0 18c4 0-1-6 4-6h2c6 0 3-12-6-12Z M7 11h1m2-4h1m4 1h1"],
+      decals:["Adesivos","M14 21H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v7l-7 7Zm0 0v-4a3 3 0 0 1 3-3h4M7 10h1m5 0h1m-6 4q1.5 1.5 3 0"],
       wings:["Asas","M12 4 2 18l8-3 2-7 2 7 8 3Z M12 13v7"],
       engine:["Propulsores","M2 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M6 12h2m8 0h2"],
       cockpit:["Cabine","M3 16C3 1 21 1 21 16Z M2 19h20 M7 12q1-3 4-3"],
@@ -159,6 +160,10 @@ class ShipWorkshop {
       field.hidden=true;field.dataset.part=part;field.setAttribute("aria-label",name);
       const choices=document.createElement("div");field.append(choices);options.append(field);
       this.tabs.push({part,slide,field,value:slide.querySelector("small")});
+      if(part==="decals"){
+        this.decals=new DecalEditor(this,field,choices);
+        continue;
+      }
       if(part==="wings"){
         const tabs=document.createElement("nav");
         tabs.className="drive-tabs";tabs.setAttribute("aria-label","Família de asas");
@@ -293,6 +298,7 @@ class ShipWorkshop {
     byId("undo-bay").onclick=()=>{
       if(!this.history.length||this.saving)return;
       if(this.paintTarget!=="all")this.paintTarget=null;
+      this.decals.selected=-1;
       this.draft=this.history.pop();this.refreshFit();
     };
     byId("oficina-salvar").insertAdjacentHTML("afterend",'<details class="part-credit"><summary>Créditos 3D</summary><div><a href="https://sketchfab.com/3d-models/spore-spaceship-creator-parts-998ce6899c954de1814dfc0ed73b412d" target="_blank" rel="noopener">Spore Spaceship Creator parts</a> · <a href="https://sketchfab.com/OgYrEchNaA_PoPkA" target="_blank" rel="noopener">OgYrEchNaA_PoPkA</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modelos separados, compactados e adaptados para o Zenith.</div></details>');
@@ -364,7 +370,8 @@ class ShipWorkshop {
     },{passive:false});
   }
   // Select the closest visible triangle, including the fuselage as an occluder.
-  pickPart(event){
+  pickPart(event){return this.pickSurface(event)?.part||null;}
+  pickSurface(event){
     const model=this.renderer.ship,rect=this.bench.getBoundingClientRect();
     const x=event.clientX-rect.left-rect.width/2,y=rect.top+rect.height/2-event.clientY;
     const {vertices:v,indices:idx}=model.hull,cam=this.camera,points=[];
@@ -372,7 +379,7 @@ class ShipWorkshop {
       const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+v[j+k]*BAY_SHIP.size));
       points.push([-a*cam.focal/c,-b*cam.focal/c,-1/c]);
     }
-    let depth=0,part=null,zone=-1;
+    let depth=0,hit=null,zone=-1;
     for(let j=0;j<idx.length;j+=3){
       while(model.zones[zone+1]?.start<=j)zone++;
       const a=points[idx[j]],b=points[idx[j+1]],c=points[idx[j+2]];
@@ -382,9 +389,16 @@ class ShipWorkshop {
       if(u<0||w<0||u+w>1)continue;
       const d=(1-u-w)*a[2]+u*b[2]+w*c[2];
       // The fuselage is built before the first named zone. Empty space stays null.
-      if(d>depth){depth=d;part=model.zones[zone]?.part??"body"}
+      if(d>depth){
+        depth=d;
+        hit={zone,part:model.zones[zone]?.part??"body",start:j,weights:[(1-u-w)*a[2]/d,u*b[2]/d,w*c[2]/d]};
+      }
     }
-    return part;
+    if(!hit)return null;
+    // Undo perspective before interpolating the local position and surface normal.
+    const sample=k=>hit.weights.reduce((x,q,j)=>x+q*v[idx[hit.start+j]*VERTEX_SIZE+k],0);
+    hit.point=[0,1,2].map(sample);hit.normal=unit([3,4,5].map(sample));
+    return hit;
   }
   miniature(item,part){
     const canvas=document.createElement("canvas");canvas.width=136;canvas.height=80;
@@ -583,6 +597,7 @@ class ShipWorkshop {
   choose(part,direction,from){
     this.showCategory(part,direction,from);
     this.panel.dataset.category=part;
+    if(part!=="decals")this.pitch=limit(this.pitch,.28,.83);
     if(part==="fin")this.showTails(tailCount(this.draft.fin));
     if(part==="wings")this.showWings(wingFamily(this.draft.wings));
     if(part==="engine")this.showDrives(DRIVES[this.draft.engine].ports.length);
@@ -677,6 +692,9 @@ class ShipWorkshop {
     const uniform=colors.every(c=>c===colors[0]);
     const hex=this.activeColor,brush=this.isBrushing();
     this.bench.classList.toggle("brushing",brush);
+    const stamping=this.panel.dataset.category==="decals";
+    this.bench.classList.toggle("stamping",stamping);
+    if(stamping)this.decals.sync();
     for(const button of this.paintTools)button.setAttribute("aria-pressed",String(button.dataset.tool===(brush?"brush":"bucket")));
     const hint=!brush?"Escolha uma cor para a nave inteira.":
       this.paintTarget?SHIP_TINTS[this.paintTarget]+(hex?" · Toque em outra peça.":" · Escolha uma cor."):
@@ -693,6 +711,7 @@ class ShipWorkshop {
       input.checked=input.name==="oficina-paint"?swatch?.id===input.value:this.draft[input.name.slice(8)]===input.value;
     }
     for(const {part,value} of this.tabs){
+      if(part==="decals")continue;
       const name=part==="paint"&&colors.some(Boolean)?
         (uniform?(SHIP_OPTIONS.paint.find(item=>item.color===colors[0])?.name||"Personalizada"):"Multicor"):
         SHIP_OPTIONS[part].find(item=>item.id===this.draft[part]).name;
@@ -718,6 +737,7 @@ class ShipWorkshop {
       scene.orbit.toYaw=scene.orbit.yaw;scene.orbit.toPitch=scene.orbit.pitch;
     }
     this.paintTarget="all";this.draft={...this.equipped};this.saved=false;
+    this.decals.selected=-1;
     this.showPrices();
     this.activeColor=Object.keys(SHIP_TINTS).every(key=>this.draft[key]===this.draft.bodyColor)?this.draft.bodyColor:null;
     if(!this.renderer){
@@ -840,9 +860,15 @@ class ShipWorkshop {
   enableRotation(){
     const zone=byId("oficina-giro");
     let grip=null,frame=0,move=null;
+    const stamping=()=>this.panel.dataset.category==="decals"&&!this.dialog.classList.contains("bay-clean");
+    const elevation=p=>stamping()?limit(p,-1.5,1.5):limit(p,.28,.83);
     const draw=now=>{
       frame=0;
       if(this.phase!=="edit")return;
+      if(grip?.dragPoint&&stamping()){
+        this.decals.preview(grip.sticker,grip.dragPoint);
+        grip.dragPoint=null;
+      }
       if(move){
         const t=limit((now-move.start)/240,0,1);
         this.yaw=mix(move.yaw,move.endYaw,ease(t));this.pitch=mix(move.pitch,move.endPitch,ease(t));
@@ -854,12 +880,13 @@ class ShipWorkshop {
     const schedule=()=>{if(!frame)frame=requestAnimationFrame(draw);};
     this.stopCamera=()=>{
       cancelAnimationFrame(frame);frame=0;move=null;
+      if(grip?.dragging)this.renderer.setShuttle(this.draft);
       const id=grip?.id;grip=null;this.turning=false;
       if(id!==undefined&&zone.hasPointerCapture(id))zone.releasePointerCapture(id);
     };
     const turn=(yaw,pitch)=>{
       if(this.phase!=="edit")return;
-      const endYaw=(move?.endYaw??this.yaw)+yaw,endPitch=limit((move?.endPitch??this.pitch)+pitch,.28,.83);
+      const endYaw=(move?.endYaw??this.yaw)+yaw,endPitch=elevation((move?.endPitch??this.pitch)+pitch);
       if(this.scene.reduced.matches){this.yaw=endYaw;this.pitch=endPitch;this.preview();return;}
       move={start:performance.now(),yaw:this.yaw,pitch:this.pitch,endYaw,endPitch};schedule();
     };
@@ -867,6 +894,7 @@ class ShipWorkshop {
       this.stopCamera();
       const [yaw,pitch]={
         paint:[-.46,this.bench.clientWidth<this.bench.clientHeight?.58:.42],
+        decals:[-.27,.39],
         wings:[.27,.82],engine:[-1.23,.29],cockpit:[.28,.54],nose:[.86,.36],fin:[-.78,.39]
       }[part];
       const delta=yaw-this.yaw;
@@ -876,22 +904,30 @@ class ShipWorkshop {
       if(this.phase!=="edit"||e.button!==0||!e.isPrimary)return;
       const editing=!this.dialog.classList.contains("bay-clean")&&!this.saving;
       const brushTap=editing&&this.isBrushing();
-      const hit=editing&&!brushTap&&this.pickPart(e);
+      const stampTap=editing&&stamping();
+      const sticker=stampTap?ShipDecals.find(this.renderer.ship,this.pickSurface(e)):-1;
+      if(sticker>=0)this.decals.select(sticker);
+      const hit=editing&&!brushTap&&!stampTap&&this.pickPart(e);
       if(hit&&hit!=="body")this.choose(hit);
-      move=null;grip={id:e.pointerId,x:e.clientX,y:e.clientY,brushTap};zone.setPointerCapture(e.pointerId);
+      move=null;grip={id:e.pointerId,x:e.clientX,y:e.clientY,brushTap,stampTap,sticker};zone.setPointerCapture(e.pointerId);
     });
     const nearStart=e=>Math.hypot(e.clientX-grip.x,e.clientY-grip.y)<6;
     zone.addEventListener("pointermove",e=>{
       if(grip?.id!==e.pointerId)return;
-      if(grip.brushTap&&nearStart(e))return;
-      grip.brushTap=false;
+      if((grip.brushTap||grip.stampTap)&&nearStart(e)&&!grip.dragging)return;
+      if(grip.sticker>=0){
+        grip.dragging=true;grip.dragPoint=e;schedule();return;
+      }
+      grip.brushTap=false;grip.stampTap=false;
       const dx=e.clientX-grip.x,dy=e.clientY-grip.y;grip.x=e.clientX;grip.y=e.clientY;
       const gain=TAU/Math.max(540,this.bench.clientWidth*.88);
-      this.yaw-=dx*gain;this.pitch=limit(this.pitch+dy*.0055,.28,.83);schedule();
+      this.yaw-=dx*gain;this.pitch=elevation(this.pitch+dy*.0055);schedule();
     });
     const release=e=>{
       if(grip?.id!==e.pointerId)return;
       const tap=grip.brushTap&&e.type==="pointerup"&&nearStart(e)&&!this.dialog.classList.contains("bay-clean");
+      if(grip.dragging)this.decals.drop(grip.sticker,e.type==="pointerup"&&stamping()?e:null);
+      else if(grip.stampTap&&grip.sticker<0&&e.type==="pointerup"&&nearStart(e)&&stamping())this.decals.drop(-1,e);
       grip=null;
       if(tap)this.choosePaintPart(this.pickPart(e));
       schedule();
@@ -911,7 +947,8 @@ class ShipWorkshop {
     if(renderer.frameWidth!==w||renderer.frameHeight!==h||density!==this.density){
       renderer.resize(w,h,density);this.density=density;
     }
-    const camera=workshopCamera(this.yaw,this.pitch,w,h),still=!this.turning;
+    const roomPitch=limit(this.pitch,.28,.83);
+    const camera=workshopCamera(this.yaw,roomPitch,w,h),still=!this.turning;
     const compact=matchMedia("(max-width:740px) and (orientation:portrait)").matches;
     const clean=this.dialog.classList.contains("bay-clean");
     const eye=camera.eye;
@@ -934,19 +971,28 @@ class ShipWorkshop {
     camera.eye=p=>{
       const v=eye(p);v[0]+=dx*5.35/camera.focal;v[1]+=dy*5.35/camera.focal;return v;
     };
+    // Tilt the ship around its own center to reach the underside while keeping
+    // the hangar camera above the floor. Hit testing uses this same transform.
     this.camera=camera;
+    if(roomPitch!==this.pitch){
+      const orientation=mul3(rotX(this.pitch),rotY(-this.yaw)),center=camera.eye(BAY_SHIP.position);
+      this.camera={...camera,orientation,eye:p=>{
+        const q=apply3(orientation,p.map((x,i)=>x-BAY_SHIP.position[i]));
+        return q.map((x,i)=>x+center[i]);
+      }};
+    }
     for(const {pin,part,side} of this.pins){
       const {x,y}=this.projectGrip(part,side,this.draft);
       // Both wings share their mount. Keep the near grip accessible on narrow screens.
       const facing=Math.sin(this.yaw);
       const occluded=(part==="nose"&&facing<-.62)||(part==="engine"&&facing>.56)||
         (part==="wings"&&side*Math.cos(this.yaw)<0&&(compact||Math.abs(Math.cos(this.yaw))>.9));
-      pin.hidden=part==="body"?!this.isBrushing():occluded&&!pin.matches(":active");
+      pin.hidden=this.panel.dataset.category==="decals"||(part==="body"?!this.isBrushing():occluded&&!pin.matches(":active"));
       pin.style.transform="translate("+x+"px,"+y+"px) translate(-50%,-50%)";
     }
     renderer.begin(w,h,camera.focal,-1);
     renderer.workshop(this.interior,camera);
-    renderer.shuttle(camera.eye(BAY_SHIP.position),BAY_SHIP.size,camera.orientation,0,camera.light,still);
+    renderer.shuttle(camera.eye(BAY_SHIP.position),BAY_SHIP.size,this.camera.orientation,0,camera.light,still);
     const cache=still&&!renderer.ready?[w,h,this.yaw,this.pitch,renderer.shadowKey,renderer.textures[0].naturalWidth].join("/"):null;
     renderer.finish(still,cache);
   }

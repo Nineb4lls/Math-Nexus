@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 
 const ctx=vm.createContext({byId:()=>({focus(){}}),requestAnimationFrame:()=>1});
-for(const file of ['questoes-planeta1','planetas','modelos','asteroide','raster','superficies','sistema','espaco','hangar','oficina']){
+for(const file of ['questoes-planeta1','planetas','modelos','adesivos','asteroide','raster','superficies','sistema','espaco','hangar','oficina']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist',file+'.js'),'utf8'),ctx);
 }
 const {StarJourney,ShipWorkshop,SolarChart,WORKSHOP_INDEX:station,IDENTITY3,
@@ -409,7 +409,7 @@ function carouselBench(reduced=false){
   const sandbox=vm.createContext({byId,matchMedia:()=>({matches:false}),limit:(n,a,b)=>Math.max(a,Math.min(b,n)),
     wingFamily:()=>'',tailCount:()=>1,DRIVES:{central:{ports:[{}]}}});
   const Bench=vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/oficina.js'),'utf8')+'\nShipWorkshop',sandbox);
-  const tabs=['paint','wings','engine','cockpit','nose','fin'].map(part=>({part,field:node(),slide:node()}));
+  const tabs=['paint','decals','wings','engine','cockpit','nose','fin'].map(part=>({part,field:node(),slide:node()}));
   const menu=node(),reel=node();reel.clientWidth=200;
   const shop=Object.assign(Object.create(Bench.prototype),{
     tabs,phase:'edit',scene:{reduced:{matches:reduced}},panel:node(),bench:{querySelector:node},
@@ -451,7 +451,7 @@ test('a horizontal swipe moves one category while vertical drags and cancelled g
   };
   drag(-45,80);drag(-90,0,'pointercancel');drag(12,0);
   assert.equal(shop.currentTab.part,'paint');
-  drag(-70,5);assert.equal(shop.currentTab.part,'wings');
+  drag(-70,5);assert.equal(shop.currentTab.part,'decals');
   drag(60,2);assert.equal(shop.currentTab.part,'paint');
   shop.saving=true;drag(-60,0);assert.equal(shop.currentTab.part,'paint');
 });
@@ -459,14 +459,14 @@ test('a horizontal swipe moves one category while vertical drags and cancelled g
 test('keyboard and wheel work without animations when reduced motion is requested',()=>{
   const {shop,menu}=carouselBench(true);
   menu.listeners.keydown({key:'ArrowRight',preventDefault(){}});
-  assert.equal(shop.currentTab.part,'wings');
+  assert.equal(shop.currentTab.part,'decals');
   const wheel={timeStamp:500,deltaX:0,deltaY:90,preventDefault(){}};
   menu.listeners.wheel(wheel);menu.listeners.wheel({...wheel,timeStamp:520});
-  assert.equal(shop.currentTab.part,'engine');
-  menu.listeners.wheel({...wheel,timeStamp:900,deltaX:-100,deltaY:0});
-  assert.equal(shop.currentTab.part,'wings');assert.equal(shop.categoryMotion.length,0);
-  menu.listeners.wheel({...wheel,timeStamp:1400,ctrlKey:true});
   assert.equal(shop.currentTab.part,'wings');
+  menu.listeners.wheel({...wheel,timeStamp:900,deltaX:-100,deltaY:0});
+  assert.equal(shop.currentTab.part,'decals');assert.equal(shop.categoryMotion.length,0);
+  menu.listeners.wheel({...wheel,timeStamp:1400,ctrlKey:true});
+  assert.equal(shop.currentTab.part,'decals');
 });
 
 function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
@@ -730,4 +730,99 @@ test('brush ignores camera drags, cancellations and preview mode, but accepts a 
   send('pointerdown');send('pointerup');
   assert.equal(shop.draft.finColor,'#fe6200');
   assert.equal(shop.history.length,2);
+});
+
+function decalBench(){
+  const api=vm.runInContext('({ShipDecals,DecalEditor,DECAL_DESIGNS,shipOutfit,shuttleGeometry,workshopCamera,OrbitRenderer,OrbitRaster,BAY_SHIP,VERTEX_SIZE})',ctx);
+  const {shop}=paintBench();
+  shop.panel.dataset.category='decals';
+  shop.camera=api.workshopCamera(-.27,.39,1280,720);
+  shop.camera.focal=720*1.34*.93;
+  const eye=shop.camera.eye;
+  shop.camera.eye=p=>{const q=eye(p);q[0]+=1280*.16*5.35/shop.camera.focal;return q;};
+  shop.bench={clientWidth:1280,clientHeight:720,getBoundingClientRect:()=>({left:0,top:0,width:1280,height:720})};
+  const model=shop.renderer.ship;
+  const hit=(clientX,clientY)=>shop.pickSurface({clientX,clientY});
+  const anchor=(x,y)=>api.ShipDecals.anchor(model,shop.draft,hit(x,y));
+  const fire={id:'fire',scale:100,flip:false,angle:0};
+  return {...api,shop,model,hit,anchor,fire};
+}
+
+test('decals fit the tapped area, follow just one wing and never project onto the engines',()=>{
+  const {shop,model,anchor,hit,fire,ShipDecals,VERTEX_SIZE,shuttleGeometry,shipOutfit,DECAL_DESIGNS}=decalBench();
+  assert.equal(hit(650,370).part,'engine');
+  assert.equal(anchor(650,370),null);assert.equal(anchor(22,130),null);
+  const body=anchor(850,340),wing=anchor(900,435),fin=anchor(729,222);
+  assert.equal(body.part,'body');assert.equal(wing.part,'rightWing');assert.equal(fin.part,'fin');
+  assert.equal(anchor(900,215).part,'cockpit');assert.equal(anchor(1075,340).part,'nose');
+  const fit=location=>ShipDecals.patch(model,shop.draft,{...fire,...location});
+  assert.ok(fit(body).width>fit(wing).width&&fit(wing).width>fit(fin).width);
+  assert.ok(fit(anchor(800,460)).width<fit(wing).width);
+  for(const d of DECAL_DESIGNS){
+    const decal={...fire,...wing,id:d.id,angle:30,flip:true};
+    const outfit=shipOutfit({wingBank:70,span:36,wingRoll:20,wingFlip:1});
+    for(const close of [true,false]){
+      const current=shuttleGeometry(close,outfit);
+      const {mesh}=ShipDecals.patch(current,outfit,decal);
+      const {vertices:v,indices:f}=current.hull;
+      const start=current.zones.filter(z=>z.part==='wings')[1].start;
+      const end=current.zones.find(z=>z.part==='engine').start;
+      const xyz=(data,i)=>data.subarray(i,i+3).join(',');
+      const right=new Set(Array.from(f.slice(start,end),i=>xyz(v,i*VERTEX_SIZE)));
+      assert.ok(mesh.indices.length>0);
+      for(let i=0;i<mesh.vertices.length;i+=VERTEX_SIZE)assert.ok(right.has(xyz(mesh.vertices,i)));
+    }
+  }
+});
+
+test('editing, dragging and removing individual decals leave previous undo snapshots intact',()=>{
+  const {shop,fire,DecalEditor}=decalBench();
+  const editor=Object.assign(Object.create(DecalEditor.prototype),{
+    shop,brush:{...fire,id:'bolt',color:'#ffe203'},selected:-1,colors:new Map(),hint:{},sync(msg){this.message=msg;}
+  });
+  shop.renderer.setShuttle=()=>{};
+  const drop=(clientX,clientY,index=-1)=>editor.drop(index,{clientX,clientY});
+  drop(650,370);assert.match(editor.message,/propulsores/);assert.equal(shop.history.length,0);
+  drop(850,340);drop(900,435);
+  const before=shop.draft.decals;
+  editor.edit('color','#aabbcc');editor.edit('rotate');editor.edit('more');editor.edit('flip');
+  drop(900,215,1);
+  assert.equal(shop.draft.decals[1].part,'cockpit');assert.equal(shop.draft.decals[1].angle,15);
+  assert.equal(shop.draft.decals[1].scale,120);assert.equal(shop.draft.decals[1].flip,true);
+  assert.equal(shop.draft.decals[1].color,'#aabbcc');
+  assert.equal(before[1].part,'rightWing');assert.equal(before[1].color,'#ffe203');
+  drop(650,370,1);assert.equal(shop.draft.decals[1].part,'cockpit');
+  editor.edit('remove');assert.equal(shop.draft.decals.length,1);
+  assert.equal(shop.history.at(-1).decals.length,2);
+  editor.select(0);editor.edit('remove');assert.equal(shop.draft.decals,undefined);
+});
+
+test('both flight meshes carry decals and the software depth buffer masks hidden paint',t=>{
+  const {anchor,fire,OrbitRenderer,OrbitRaster,ShipDecals,shop,BAY_SHIP}=decalBench();
+  const renderer=Object.create(OrbitRenderer.prototype);
+  const original=ShipDecals.artwork,texture={};
+  t.after(()=>{ShipDecals.artwork=original;});
+  ShipDecals.artwork=()=>texture;
+  const decal={...fire,...anchor(850,340)};
+  renderer.setShuttle({decals:[decal]});
+  assert.equal(renderer.ship.decals.length,1);assert.equal(renderer.distantShip.decals.length,1);
+  const old=renderer.ship.hull;
+  renderer.setShuttle({decals:[{...decal,angle:30}]});
+  assert.equal(renderer.ship.hull,old);
+  renderer.ready=true;renderer.begin(1280,720,shop.camera.focal,0);
+  renderer.shuttle(shop.camera.eye(BAY_SHIP.position),BAY_SHIP.size,shop.camera.orientation,0,shop.camera.light);
+  assert.equal(renderer.solid[1].decal,texture);
+  const pixels=ShipDecals.texels;
+  t.after(()=>{ShipDecals.texels=pixels;});
+  ShipDecals.texels=()=>({w:1,h:1,pixels:[0,0,0,255]});
+  const raster=Object.assign(new OrbitRaster({getContext:()=>({})},[]),{
+    w:640,h:360,f:shop.camera.focal/2,chartFill:0,
+    frame:{data:new Uint8ClampedArray(640*360*4)},depth:new Float32Array(640*360)
+  });
+  raster.draw(renderer.solid[0],true);
+  const prev=raster.frame.data.slice(),depth=raster.depth.slice();
+  raster.draw(renderer.solid[1],true);
+  assert.ok(raster.frame.data.some((v,i)=>v!==prev[i]));
+  assert.deepEqual(raster.depth,depth);
+  renderer.setShuttle({});assert.equal(renderer.ship.decals.length,0);
 });

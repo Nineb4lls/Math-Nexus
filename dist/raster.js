@@ -173,7 +173,8 @@ class OrbitRaster {
       projected[j+3]=r;projected[j+4]=g;projected[j+5]=bl;projected[j+6]=ar;projected[j+7]=ag;projected[j+8]=ab;
       projected[j+9]=u*inv;projected[j+10]=v*inv;projected[j+11]=alpha;
     }
-    const texture=globe||star||bay?this.colorMap(cmd.i):null,data=this.frame.data,depth=this.depth,W=this.w,H=this.h,A=projected;
+    const texture=cmd.decal?ShipDecals.texels(cmd.decal):globe||star||bay?this.colorMap(cmd.i):null;
+    const data=this.frame.data,depth=this.depth,W=this.w,H=this.h,A=projected;
     const triangles=bay?this.clipRoom(projected,idx,count):idx;
     for(let tri=0;tri<triangles.length;tri+=3){
       const a=triangles[tri]*12,b=triangles[tri+1]*12,c=triangles[tri+2]*12;
@@ -191,15 +192,18 @@ class OrbitRaster {
         let wa=da*dx+(cxp-bx)*dy/area,wb=db*dx+(ax-cxp)*dy/area;
         for(let px=x0,pix=py*W+x0;px<=x1;px++,pix++,wa+=da,wb+=db){
           const wc=1-wa-wb;if(wa<-.0001||wb<-.0001||wc<-.0001)continue;
-          const iz=wa*A[a+2]+wb*A[b+2]+wc*A[c+2];if(iz<=depth[pix])continue;
+          const iz=wa*A[a+2]+wb*A[b+2]+wc*A[c+2];
+          if(cmd.decal?Math.fround(iz)!==depth[pix]:iz<=depth[pix])continue;
           let alpha=wa*A[a+11]+wb*A[b+11]+wc*A[c+11];if(alpha<.004)continue;
           let r=wa*A[a+3]+wb*A[b+3]+wc*A[c+3],g=wa*A[a+4]+wb*A[b+4]+wc*A[c+4],bl=wa*A[a+5]+wb*A[b+5]+wc*A[c+5];
           if(tex){
             const u=(wa*A[a+9]+wb*A[b+9]+wc*A[c+9])/iz,v=(wa*A[a+10]+wb*A[b+10]+wc*A[c+10])/iz;
+            if(cmd.decal&&(u<0||u>1||v<0||v>1))continue;
             const tx=u*tex.w-.5,ty=Math.max(0,Math.min(tex.h-1,(bay?v-Math.floor(v):v)*tex.h-.5)),col=Math.floor(tx),row=Math.floor(ty);
             const left=col&(tex.w-1),right=(col+1)&(tex.w-1),lower=Math.min(tex.h-1,row+1);
             const p00=4*(row*tex.w+left),p10=4*(row*tex.w+right),p01=4*(lower*tex.w+left),p11=4*(lower*tex.w+right);
             const fx=tx-col,fy=ty-row,w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy,table=tex.pixels;
+            if(cmd.decal)alpha*=(w00*table[p00+3]+w10*table[p10+3]+w01*table[p01+3]+w11*table[p11+3])/255;
             if(bay){
               const grain=(w00*table[p00+channel]+w10*table[p10+channel]+w01*table[p01+channel]+w11*table[p11+channel])/255;
               const factor=channel===1?.40+1.28*grain:channel===2?.30+1.30*grain:.45+1.02*grain;

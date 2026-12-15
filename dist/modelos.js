@@ -217,6 +217,42 @@ const replacementPart={
   nose:{sp15:"sp7",sp23:"sp39",sp28:"sp7",sp34:"sp39",sp46:"sp7",sp54:"sp39"}
 };
 const SHIP_TINTS={bodyColor:"Corpo",wingsColor:"Asas",engineColor:"Propulsores",cockpitColor:"Cabine",noseColor:"Ponta",finColor:"Cauda"};
+// Decals use coordinates in a part's local frame. Never accept an image or a
+// URL from a saved outfit. The same list of designs is used by the API.
+const DECAL_LIMIT=12;
+const DECAL_DESIGNS=[
+  {id:"fire",name:"Fogo",aspect:2.05},
+  {id:"bolt",name:"Trovão",aspect:1.68,color:"#ffcf26"},
+  {id:"dragon",name:"Dragão",aspect:1.62,color:"#f5f8ff"},
+  {id:"race",name:"Corrida",aspect:2.4},
+  {id:"rally",name:"Rali 07",aspect:1.55,color:"#fff343"},
+  {id:"claw",name:"Garras",aspect:1.7,color:"#f83253"},
+  {id:"single",name:"Listra única",aspect:5.4,color:"#ff334d"},
+  {id:"double",name:"Dupla",aspect:4.2,color:"#299bff"},
+  {id:"triple",name:"Tripla",aspect:3.5,color:"#ffcf29"},
+  {id:"comet",name:"Cometa",aspect:2.35,color:"#28edda"},
+  {id:"wings",name:"Falcão",aspect:2.05,color:"#67aaff"},
+  {id:"orbit",name:"Órbita",aspect:1.75}
+];
+function readDecals(list){
+  if(!Array.isArray(list)||list.length>DECAL_LIMIT)return null;
+  const result=[];
+  const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
+  const triple=(v,min)=>Array.isArray(v)&&v.length===3&&v.every(x=>integer(x,min,1000));
+  for(const d of list){
+    const design=DECAL_DESIGNS.find(item=>item.id===d?.id);
+    if(!design||!["body","nose","cockpit","leftWing","rightWing","fin"].includes(d.part)||
+      !triple(d.p,0)||!triple(d.n,-1000)||Math.abs(Math.hypot(...d.n)-1000)>2||
+      !integer(d.angle,0,359)||!integer(d.scale,40,200)||typeof d.flip!=="boolean")return null;
+    const decal={id:d.id,part:d.part,p:d.p.slice(),n:d.n.slice(),angle:d.angle,scale:d.scale,flip:d.flip};
+    if(design.color){
+      if(typeof d.color!=="string"||!/^#[0-9a-f]{6}$/i.test(d.color))return null;
+      decal.color=d.color.toLowerCase();
+    }else if(d.color!==undefined)return null;
+    result.push(decal);
+  }
+  return result;
+}
 function shipOutfit(input){
   const outfit={};
   for(const [part,options] of Object.entries(SHIP_OPTIONS)){
@@ -229,6 +265,8 @@ function shipOutfit(input){
     outfit[key]=typeof hex==="string"&&/^#[0-9a-f]{6}$/i.test(hex)?hex.toLowerCase():undefined;
   }
   outfit.wingFlip=Number(outfit.wingFlip===1);
+  const decals=readDecals(input?.decals);
+  if(decals?.length)outfit.decals=decals;
   return outfit;
 }
 
@@ -258,7 +296,7 @@ function shipOrder(outfit,workshop){
   }
   return items;
 }
-if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder};
+if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals};
 function wingFamily(id){
   return id.startsWith("flecha")?"flecha":id.startsWith("arco")?"arco":"outras";
 }

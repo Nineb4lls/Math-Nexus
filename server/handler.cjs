@@ -1,7 +1,7 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
 const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,publicJourney}=require('./learning.cjs');
-const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder}=require('../dist/modelos.js');
+const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
@@ -139,6 +139,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           if(body[key]===undefined)continue;
           requireValue(Number.isInteger(body[key])&&Math.abs(body[key])<=100&&(key!=='wingFlip'||body[key]===0||body[key]===1),400,'Ajuste da nave inválido.');
           outfit[key]=body[key];
+        }
+        if(body.decals!==undefined){
+          const decals=readDecals(body.decals);
+          requireValue(decals!==null,400,'Adesivos inválidos.');
+          if(decals.length)outfit.decals=decals;
         }
         const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body));
         send(200,{outfit:updated.outfit,credits:updated.credits,workshop:workshopFor(updated,student.role)});return;

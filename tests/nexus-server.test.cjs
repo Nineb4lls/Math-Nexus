@@ -699,6 +699,25 @@ async function workshopAccount(role='student',initial=null){
     journey:async()=>(await s.request('/journey',undefined,headers)).body,
     stored:()=>s.data.get('students/alice')};
 }
+test('decals are saved with the ship, never spend credits and reject invalid surfaces or designs',async()=>{
+  const {DECAL_LIMIT}=require('../dist/modelos.js');
+  const s=await workshopAccount(),ship={paint:'solar',engine:'central',wings:'delta'};
+  const d={id:'dragon',part:'leftWing',p:[340,922,515],n:[0,1000,0],color:'#ff3490',scale:120,angle:45,flip:true};
+  const outfit={...ship,decals:[d,{id:'fire',part:'body',p:[200,500,993],n:[0,0,1000],scale:100,angle:0,flip:false}]};
+  const before=await s.journey();
+  assert.equal((await s.save(outfit)).statusCode,200);
+  assert.deepEqual((await s.journey()).outfit,outfit);
+  assert.equal((await s.journey()).credits,before.credits);
+  for(const bad of [{part:'engine'},{id:'arbitrary'},{scale:300},{angle:-1},{color:'#fff'},
+    {id:'fire'},{n:[0,0,0]},{p:[10,-1,600]},{p:[0.1,0,0]},{flip:1}]){
+    assert.equal((await s.save({...ship,decals:[{...d,...bad}]})).statusCode,400);
+  }
+  assert.equal((await s.save({...ship,decals:Array(DECAL_LIMIT+1).fill(d)})).statusCode,400);
+  assert.deepEqual((await s.journey()).outfit,outfit);
+  assert.equal((await s.save({...ship,decals:[]})).statusCode,200);
+  assert.deepEqual((await s.journey()).outfit,ship);
+});
+
 test('the catalog has exactly one extra per category and fits the first stage rewards',()=>{
   const {PLANETS,journeyRewards}=require('../server/learning.cjs');
   const record={planets:{}};
