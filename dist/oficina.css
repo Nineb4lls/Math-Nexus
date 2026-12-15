@@ -2,6 +2,7 @@
 #porta-oficina:focus-visible { outline:2px dashed var(--accent); outline-offset:4px; }
 #universo:not([data-view="home"]) #porta-oficina { display:none; }
 #universo:has(#oficina[open]) .home { visibility:hidden; }
+#universo:has(#oficina[open]:is([data-stage="in"],[data-stage="out"])) #nav { visibility:hidden; }
 #oficina { inset:0; margin:0; width:100%; max-width:none; height:100%; height:100dvh; max-height:none; padding:0; overflow:hidden; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--text); }
 #oficina::backdrop { background:transparent; backdrop-filter:none; }
 #oficina[data-stage="edit"] { background:#05080c; }
@@ -9,9 +10,9 @@
 .oficina-viagem svg { width:1.2em; height:1.2em; }
 #transito-palco { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
 #oficina[data-stage="edit"] #transito-palco { display:none; }
-.oficina-viagem { position:absolute; z-index:1; bottom:max(5vh,env(safe-area-inset-bottom)); left:var(--gutter); display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; pointer-events:auto; }
+.oficina-viagem { position:absolute; z-index:1; bottom:max(5vh,env(safe-area-inset-bottom)); left:var(--gutter); }
 #oficina-estado { padding:5px 0; font-weight:600; font-size:clamp(1.12rem,2.1vw,2rem); letter-spacing:-.025em; text-shadow:0 2px 6px black; }
-#oficina-pular { font-size:.9rem; }
+#oficina #oficina-pular { position:fixed; pointer-events:auto; white-space:nowrap; font-size:clamp(.875rem,1.1vw,1.14rem); }
 
 #oficina{--pad:clamp(24px,5vw,110px);--violet:#c4afff;--aqua:#90e8ff;color:#f6f8ff}
 #oficina[data-stage=edit] .oficina-painel{

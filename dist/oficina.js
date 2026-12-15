@@ -122,13 +122,22 @@ class ShipWorkshop {
     this.checkout.addEventListener("cancel",event=>{if(this.saving)event.preventDefault();});
     byId("compra-voltar").onclick=()=>this.checkout.close();
     byId("compra-retirar").onclick=()=>this.removeOrder();
-    byId("oficina-pular").addEventListener("click",()=>this.finishTransit(true));
+    const skip=byId("oficina-pular"),nav=byId("nav");
+    skip.addEventListener("click",()=>this.finishTransit(true));
     this.dialog.addEventListener("cancel",event=>{
       event.preventDefault();
       if(this.phase==="edit")this.depart(false);else this.finishTransit(true);
     });
-    this.benchObserver=new ResizeObserver(()=>{if(this.phase==="edit"){this.clearDecalHover();this.preview();}});
-    this.benchObserver.observe(this.bench);
+    this.layoutObserver=new ResizeObserver(()=>{
+      if(this.phase==="edit"){this.clearDecalHover();this.preview();return;}
+      if(this.phase!=="in"&&this.phase!=="out")return;
+      // The header is inert under showModal(). Keep the live button inside the dialog.
+      const {left,top,width,height}=nav.getBoundingClientRect();
+      Object.assign(skip.style,{left:left+"px",top:top+"px",width:width+"px",height:height+"px"});
+    });
+    this.layoutObserver.observe(this.bench);
+    this.layoutObserver.observe(byId("transito-palco"));
+    this.layoutObserver.observe(nav);
     window.addEventListener("blur",()=>{if(this.clearDecalHover())this.preview();});
     window.addEventListener("resize",()=>{this.course=null;});
     document.addEventListener("visibilitychange",()=>{this.previousTime=null;});
