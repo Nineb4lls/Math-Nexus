@@ -272,13 +272,13 @@ function shipOutfit(input){
 
 // Base prices in credits. The original ship and one extra per category are free.
 const SHIP_PRICES={
-  wings:{delta:0,flecha:24,arco:24,flechaRaio:36,flechaFalcao:36,flechaJato:48,flechaEco:24,
-    arcoLua:36,arcoOnda:48,arcoConcha:48,arcoSatelite:60,sp717:24,sp727:36,sp749:60,sp760:60,sp764:60,sp775:48,sp778:84},
-  engine:{central:0,sp559:24,sp602:36,sp604:36,sp622:48,duplo:36,eclipse2:48,vetor2:48,orbita2:60,
-    triplo:24,delta3:48,arco3:60,prisma3:84},
-  cockpit:{bolha:0,sp469:24,sp480:24,sp486:36,sp496:60},
-  nose:{original:0,sp7:24,sp39:24,manta:36,polar:48},
-  fin:{reta:0,sp727:24,sp753:24,sp764:48,vela:24,lince:36,gemini:36,auroraV:48,tesoura:36,andorinha:48,coroa:48,tridente:60,leque:72}
+  wings:{delta:0,flecha:150,arco:150,flechaRaio:180,flechaFalcao:180,flechaJato:210,flechaEco:150,
+    arcoLua:180,arcoOnda:210,arcoConcha:210,arcoSatelite:250,sp717:150,sp727:180,sp749:250,sp760:250,sp764:250,sp775:210,sp778:350},
+  engine:{central:0,sp559:150,sp602:180,sp604:180,sp622:210,duplo:180,eclipse2:210,vetor2:210,orbita2:250,
+    triplo:150,delta3:210,arco3:250,prisma3:350},
+  cockpit:{bolha:0,sp469:150,sp480:150,sp486:180,sp496:250},
+  nose:{original:0,sp7:150,sp39:150,manta:180,polar:210},
+  fin:{reta:0,sp727:150,sp753:150,sp764:210,vela:150,lince:180,gemini:180,auroraV:210,tesoura:180,andorinha:210,coroa:210,tridente:250,leque:300}
 };
 const SHIP_BONUS={wings:"arco",engine:"triplo",cockpit:"sp469",nose:"sp7",fin:"sp727"};
 function shipPrice(part,id,workshop){
