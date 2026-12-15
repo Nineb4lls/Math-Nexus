@@ -398,6 +398,78 @@ test('painting each part only changes its own materials at both detail levels',(
   }
 });
 
+function carouselBench(reduced=false){
+  const node=()=>({
+    dataset:{},style:{},listeners:{},attrs:{},scrollTop:40,
+    addEventListener(type,fn){this.listeners[type]=fn;},
+    setAttribute(name,value){this.attrs[name]=value;},focus(){this.focused=true;},
+    setPointerCapture(){},animate(frames){return {frames,cancel(){this.cancelled=true;}};}
+  });
+  const controls=new Map(),byId=id=>{if(!controls.has(id))controls.set(id,node());return controls.get(id);};
+  const sandbox=vm.createContext({byId,matchMedia:()=>({matches:false}),limit:(n,a,b)=>Math.max(a,Math.min(b,n)),
+    wingFamily:()=>'',tailCount:()=>1,DRIVES:{central:{ports:[{}]}}});
+  const Bench=vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/oficina.js'),'utf8')+'\nShipWorkshop',sandbox);
+  const tabs=['paint','wings','engine','cockpit','nose','fin'].map(part=>({part,field:node(),dot:node(),slide:node()}));
+  const menu=node(),reel=node();reel.clientWidth=200;
+  const shop=Object.assign(Object.create(Bench.prototype),{
+    tabs,phase:'edit',scene:{reduced:{matches:reduced}},panel:node(),bench:{querySelector:node},
+    draft:{engine:'central',wings:'delta',fin:'reta',finColor:'#aaaadd'},wingTools:node(),axes:{},
+    showTails(){},showWings(){},showDrives(){},focusPart(part){this.view=part;},syncControls(){},preview(){}
+  });
+  shop.setupCarousel(menu,reel);shop.choose('paint');
+  return {shop,byId,menu,reel};
+}
+
+test('carousel wraps both ways and keeps one category, option group and camera target in sync',()=>{
+  const {shop,byId}=carouselBench(),initial={...shop.draft};
+  const check=part=>{
+    assert.equal(shop.panel.dataset.category,part);
+    assert.deepEqual(shop.tabs.filter(t=>!t.field.hidden).map(t=>t.part),[part]);
+    assert.deepEqual(shop.tabs.filter(t=>t.dot.attrs['aria-pressed']==='true').map(t=>t.part),[part]);
+    assert.deepEqual(shop.tabs.filter(t=>t.slide.attrs['aria-hidden']==='false').map(t=>t.part),[part]);
+  };
+  check('paint');assert.equal(shop.categoryMotion.length,0);
+  byId('category-prev').onclick();check('fin');assert.equal(shop.view,'fin');
+  const first=shop.categoryMotion;assert.equal(first[1].frames[0].transform,'translateX(-100%)');
+  for(const tab of shop.tabs){
+    byId('category-next').onclick();check(tab.part);
+    assert.equal(shop.view,tab.part);assert.equal(shop.wingTools.hidden,tab.part!=='wings');
+    assert.equal(shop.categoryMotion[1].frames[0].transform,'translateX(100%)');
+  }
+  assert.ok(first.every(a=>a.cancelled));
+  shop.choose('cockpit');check('cockpit');
+  assert.equal(byId('category-options').scrollTop,0);
+  assert.deepEqual(shop.draft,initial);
+});
+
+test('a horizontal swipe moves one category while vertical drags and cancelled gestures do nothing',()=>{
+  const {shop,reel}=carouselBench();
+  const drag=(dx,dy,type='pointerup')=>{
+    const e={isPrimary:true,button:0,pointerId:7,clientX:100,clientY:50};
+    reel.onpointerdown(e);
+    const end={...e,type,clientX:100+dx,clientY:50+dy};
+    reel.onpointermove(end);reel['on'+type](end);
+  };
+  drag(-45,80);drag(-90,0,'pointercancel');drag(12,0);
+  assert.equal(shop.currentTab.part,'paint');
+  drag(-70,5);assert.equal(shop.currentTab.part,'wings');
+  drag(60,2);assert.equal(shop.currentTab.part,'paint');
+  shop.saving=true;drag(-60,0);assert.equal(shop.currentTab.part,'paint');
+});
+
+test('keyboard and wheel work without animations when reduced motion is requested',()=>{
+  const {shop,menu}=carouselBench(true);
+  menu.listeners.keydown({key:'ArrowRight',target:{dataset:{category:'paint'}},preventDefault(){}});
+  assert.equal(shop.currentTab.part,'wings');assert.ok(shop.currentTab.dot.focused);
+  const wheel={timeStamp:500,deltaX:0,deltaY:90,preventDefault(){}};
+  menu.listeners.wheel(wheel);menu.listeners.wheel({...wheel,timeStamp:520});
+  assert.equal(shop.currentTab.part,'engine');
+  menu.listeners.wheel({...wheel,timeStamp:900,deltaX:-100,deltaY:0});
+  assert.equal(shop.currentTab.part,'wings');assert.equal(shop.categoryMotion.length,0);
+  menu.listeners.wheel({...wheel,timeStamp:1400,ctrlKey:true});
+  assert.equal(shop.currentTab.part,'wings');
+});
+
 function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
   const model=require('../dist/modelos.js');
   const node=()=>({

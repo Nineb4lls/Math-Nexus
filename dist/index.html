@@ -211,25 +211,35 @@
       <section class="oficina-painel">
         <div id="bancada">
           <div id="modelo-oficina" aria-hidden="true"><canvas id="oficina-gl"></canvas><canvas id="oficina-2d" hidden></canvas></div>
+          <p class="sr-only" id="ajuda-camera">Arraste para olhar ao redor da nave. No teclado, use as setas para mover a câmera e Home para voltar à vista inicial.</p>
+          <div id="oficina-giro" role="group" tabindex="0" aria-label="Mover a câmera da oficina" aria-describedby="ajuda-camera" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
+        </div>
+        <div class="bay-top">
           <div class="oficina-cabecalho">
             <h2 id="oficina-titulo" tabindex="-1">Oficina da nave</h2>
             <span id="oficina-saldo" aria-live="polite"></span>
           </div>
-          <p class="sr-only" id="ajuda-camera">Arraste para olhar ao redor da nave. No teclado, use as setas para mover a câmera e Home para voltar à vista inicial.</p>
-          <div id="oficina-giro" role="group" tabindex="0" aria-label="Mover a câmera da oficina" aria-describedby="ajuda-camera" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"></div>
+          <div class="bay-actions">
+            <button type="button" id="leave-bay">← Sair sem salvar</button>
+            <button type="button" id="undo-bay" disabled>↶ Desfazer</button>
+            <button type="button" id="bay-view">Ver nave</button>
+          </div>
         </div>
         <div class="oficina-opcoes" id="oficina-opcoes" data-category="paint" role="group" aria-label="Personalizar a nave">
-          <div class="oficina-categorias" role="group" aria-label="Categoria de personalização">
-            <button type="button" data-category="paint" aria-pressed="true" aria-controls="grupo-pintura">Pintura</button>
-            <button type="button" data-category="wings" aria-pressed="false" aria-controls="grupo-asas">Asas</button>
-            <button type="button" data-category="engine" aria-pressed="false" aria-controls="grupo-motores">Motores</button>
+          <div id="category-options"></div>
+          <div class="oficina-categorias" role="group" aria-roledescription="carrossel" aria-label="Categorias de personalização">
+            <button type="button" class="category-arrow" id="category-prev" aria-label="Categoria anterior" aria-controls="category-options">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+            </button>
+            <div class="category-window" aria-live="polite" aria-atomic="true"></div>
+            <button type="button" class="category-arrow" id="category-next" aria-label="Próxima categoria" aria-controls="category-options">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+            </button>
+            <div class="category-dots" role="group" aria-label="Ir para a categoria"></div>
           </div>
-          <fieldset id="grupo-pintura" data-part="paint"><legend>Pintura <span id="nome-pintura"></span></legend><div class="amostras" id="tintas"></div></fieldset>
-          <fieldset id="grupo-asas" data-part="wings"><legend>Asas</legend><div class="pecas" id="asas"></div></fieldset>
-          <fieldset id="grupo-motores" data-part="engine"><legend>Motores</legend><div class="pecas" id="motores"></div></fieldset>
-          <span id="oficina-erro" role="alert"></span>
-          <button id="oficina-salvar" type="button" class="primary">Salvar e decolar</button>
         </div>
+        <span id="oficina-erro" role="alert"></span>
+        <button id="oficina-salvar" type="button" class="primary">Salvar e decolar</button>
       </section>
     </dialog>
     <dialog id="oficina-compra" aria-labelledby="compra-titulo" aria-describedby="compra-saldo">

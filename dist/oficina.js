@@ -147,22 +147,22 @@ class ShipWorkshop {
       nose:["Ponta","M3 6q11-1 19 6-8 7-19 6Z M8 6v12"],
       fin:["Cauda","M3 19h18l-7-4L8 4H4l2 11Z M6 15h8"]
     };
-    menu.replaceChildren();
-    for(const field of panel.querySelectorAll("fieldset"))field.remove();
+    const reel=menu.querySelector(".category-window"),dots=menu.querySelector(".category-dots");
+    const options=byId("category-options");
     this.tabs=[];this.offers=[];
     for(const [part,[name,path]] of Object.entries(categories)){
-      const b=document.createElement("button");
-      b.type="button";b.dataset.category=part;
-      b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'+name+'<small></small>';
-      b.onclick=()=>{
-        this.choose(part);
-        if(part==="engine")this.rearView();
-        if(part==="wings")this.wingView();
-        if(part==="fin")this.tailView();
-      };menu.append(b);this.tabs.push(b);
+      const slide=document.createElement("div"),dot=document.createElement("button");
+      slide.className="category-slide";slide.setAttribute("aria-hidden","true");
+      slide.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg><div>'+name+'<small></small></div>';
+      reel.append(slide);
+      dot.type="button";dot.title=name;dot.dataset.category=part;
+      dot.setAttribute("aria-label",name);dot.setAttribute("aria-controls","options-"+part);
+      dot.onclick=()=>this.selectCategory(part);
+      dots.append(dot);
       const field=document.createElement("fieldset");
-      field.dataset.part=part;field.setAttribute("aria-label",name);
-      const choices=document.createElement("div");field.append(choices);panel.append(field);
+      field.hidden=true;field.id="options-"+part;field.dataset.part=part;field.setAttribute("aria-label",name);
+      const choices=document.createElement("div");field.append(choices);options.append(field);
+      this.tabs.push({part,slide,dot,field,value:slide.querySelector("small")});
       if(part==="wings"){
         const tabs=document.createElement("nav");
         tabs.className="drive-tabs";tabs.setAttribute("aria-label","Família de asas");
@@ -170,7 +170,7 @@ class ShipWorkshop {
         this.showWings=family=>{
           for(const b of tabs.children)b.setAttribute("aria-pressed",String(b.dataset.family===family));
           for(const label of choices.children)label.hidden=wingFamily(label.firstElementChild.value)!==family;
-          choices.scrollTop=0;
+          options.scrollTop=0;
         };
         for(const [family,title] of Object.entries({flecha:"Flecha",arco:"Arco",outras:"Outras"})){
           const b=document.createElement("button");
@@ -189,7 +189,7 @@ class ShipWorkshop {
             const id=label.firstElementChild.value;
             label.hidden=(tails?tailCount(id):DRIVES[id].ports.length)!==count;
           }
-          choices.scrollTop=0;
+          options.scrollTop=0;
         };
         if(tails)this.showTails=showGroup;else this.showDrives=showGroup;
         (tails?["Simples","Duplas","Triplas"]:["Individuais","Duplos","Triplos"]).forEach((name,i)=>{
@@ -286,11 +286,7 @@ class ShipWorkshop {
         e.preventDefault();this.remember();update(this.draft[key]+(["ArrowLeft","ArrowDown"].includes(e.key)?-5:5));
       };
     }
-    const actions=document.createElement("div");
-    actions.className="bay-actions";
-    actions.innerHTML='<button type="button" id="leave-bay">← Sair sem salvar</button><button type="button" id="undo-bay">↶ Desfazer</button><button type="button" id="bay-view">Ver nave</button>';
-    actions.append(byId("oficina-salvar"));
-    this.dialog.querySelector(".oficina-painel").append(actions);
+    this.setupCarousel(menu,reel);
     this.bench.insertAdjacentHTML("beforeend",'<div class="bay-tip">Arraste a nave para girar a câmera</div>');
     byId("leave-bay").onclick=()=>this.depart(false);
     byId("bay-view").onclick=()=>{
@@ -303,7 +299,7 @@ class ShipWorkshop {
       if(this.paintTarget!=="all")this.paintTarget=null;
       this.draft=this.history.pop();this.refreshFit();
     };
-    actions.insertAdjacentHTML("afterend",'<details class="part-credit"><summary>Créditos 3D</summary><div><a href="https://sketchfab.com/3d-models/spore-spaceship-creator-parts-998ce6899c954de1814dfc0ed73b412d" target="_blank" rel="noopener">Spore Spaceship Creator parts</a> · <a href="https://sketchfab.com/OgYrEchNaA_PoPkA" target="_blank" rel="noopener">OgYrEchNaA_PoPkA</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modelos separados, compactados e adaptados para o Zenith.</div></details>');
+    byId("oficina-salvar").insertAdjacentHTML("afterend",'<details class="part-credit"><summary>Créditos 3D</summary><div><a href="https://sketchfab.com/3d-models/spore-spaceship-creator-parts-998ce6899c954de1814dfc0ed73b412d" target="_blank" rel="noopener">Spore Spaceship Creator parts</a> · <a href="https://sketchfab.com/OgYrEchNaA_PoPkA" target="_blank" rel="noopener">OgYrEchNaA_PoPkA</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modelos separados, compactados e adaptados para o Zenith.</div></details>');
     this.setupScale();
     this.pins=[];
     for(const [part,side,name] of [["wings",1,"Asa direita"],["wings",-1,"Asa esquerda"],["engine",1,"Propulsores"],["fin",1,"Cauda"],["cockpit",1,"Cabine"],["nose",1,"Ponta"],["body",1,"Corpo"]]){
@@ -516,14 +512,87 @@ class ShipWorkshop {
     for(const part of parts)this.draft[part]=this.equipped[part];
     this.checkout.close();this.refreshFit();
   }
-  choose(part){
+  setupCarousel(menu,reel){
+    byId("category-prev").onclick=()=>this.stepCategory(-1);
+    byId("category-next").onclick=()=>this.stepCategory(1);
+    menu.addEventListener("keydown",e=>{
+      if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
+      e.preventDefault();
+      this.stepCategory(e.key==="ArrowLeft"?-1:1);
+      if(e.target.dataset.category)this.currentTab.dot.focus({preventScroll:true});
+    });
+    let wheel=0,last=0,blockedUntil=0;
+    menu.addEventListener("wheel",e=>{
+      if(e.ctrlKey)return;
+      e.preventDefault();
+      if(e.timeStamp<blockedUntil)return;
+      const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
+      if(e.timeStamp-last>180||wheel*delta<0)wheel=0;
+      last=e.timeStamp;wheel+=delta*(e.deltaMode?24:1);
+      if(Math.abs(wheel)<24)return;
+      this.stepCategory(Math.sign(wheel));wheel=0;blockedUntil=last+340;
+    },{passive:false});
+
+    let drag;
+    reel.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0||this.saving)return;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,tab:this.currentTab};
+      reel.setPointerCapture(e.pointerId);
+    };
+    reel.onpointermove=e=>{
+      if(drag?.id!==e.pointerId||drag.tab!==this.currentTab||this.scene.reduced.matches)return;
+      const shift=limit(e.clientX-drag.x,-reel.clientWidth,reel.clientWidth);
+      drag.tab.slide.style.transform="translateX("+shift+"px)";
+    };
+    reel.onpointerup=reel.onpointercancel=reel.onlostpointercapture=e=>{
+      if(drag?.id!==e.pointerId)return;
+      const {tab,x,y}=drag;drag=null;
+      const dx=e.clientX-x,dy=e.clientY-y;
+      const from=tab.slide.style.transform;
+      tab.slide.style.transform="";
+      if(tab!==this.currentTab)return;
+      if(e.type==="pointerup"&&Math.abs(dx)>Math.max(26,Math.abs(dy)))this.stepCategory(dx<0?1:-1,from);
+      else if(from&&!this.scene.reduced.matches)tab.slide.animate([{transform:from},{transform:"none"}],160);
+    };
+  }
+  stepCategory(direction,from){
+    const count=this.tabs.length,index=this.tabs.indexOf(this.currentTab);
+    this.selectCategory(this.tabs[(index+direction+count)%count].part,direction,from);
+  }
+  selectCategory(part,direction,from){
+    if(this.phase!=="edit"||this.saving||this.currentTab?.part===part)return;
+    this.choose(part,direction,from);
+    this.focusPart(part);
+  }
+  showCategory(part,direction,from){
+    const prior=this.currentTab,active=this.tabs.find(t=>t.part===part);
+    if(prior===active)return;
+    this.currentTab=active;
+    for(const tab of this.tabs){
+      tab.dot.setAttribute("aria-pressed",String(tab===active));
+      tab.slide.setAttribute("aria-hidden",String(tab!==active));
+      tab.field.hidden=tab!==active;
+    }
+    byId("category-options").scrollTop=0;
+    for(const animation of this.categoryMotion||[])animation.cancel();
+    this.categoryMotion=[];
+    if(!prior||this.scene.reduced.matches)return;
+    const sign=direction||Math.sign(this.tabs.indexOf(active)-this.tabs.indexOf(prior));
+    const slide=n=>"translateX("+n*sign+"%)";
+    const timing={duration:320,easing:"cubic-bezier(.22,.72,.24,1)"};
+    this.categoryMotion=[
+      prior.slide.animate([{transform:from||"none",opacity:1},{transform:slide(-100),opacity:0}],timing),
+      active.slide.animate([{transform:slide(100),opacity:0},{transform:"none",opacity:1}],timing),
+      active.field.animate([{transform:slide(15),opacity:0},{transform:"none",opacity:1}],timing)
+    ];
+  }
+  choose(part,direction,from){
+    this.showCategory(part,direction,from);
     this.panel.dataset.category=part;
     if(part==="fin")this.showTails(tailCount(this.draft.fin));
     if(part==="wings")this.showWings(wingFamily(this.draft.wings));
     if(part==="engine")this.showDrives(DRIVES[this.draft.engine].ports.length);
     this.wingTools.hidden=part!=="wings";
-    for(const b of this.tabs)b.setAttribute("aria-pressed",String(b.dataset.category===part));
-    for(const field of this.panel.querySelectorAll("fieldset"))field.hidden=field.dataset.part!==part;
     const touch=matchMedia("(pointer:coarse)").matches;
     this.bench.querySelector(".bay-tip").textContent=this.axes[part]?
       (touch?"Segure o ponto e arraste para ajustar o tamanho.":part==="wings"?"Arraste os botões para ajustar as asas. Role para redimensionar.":"Role o mouse para ajustar o tamanho da peça.") :
@@ -629,13 +698,11 @@ class ShipWorkshop {
     for(const input of this.dialog.querySelectorAll('input[type="radio"]')){
       input.checked=input.name==="oficina-paint"?swatch?.id===input.value:this.draft[input.name.slice(8)]===input.value;
     }
-    for(const b of this.tabs){
-      const key=b.dataset.category;
-      if(key==="paint"&&colors.some(Boolean)){
-        b.querySelector("small").textContent=uniform?(SHIP_OPTIONS.paint.find(item=>item.color===colors[0])?.name||"Personalizada"):"Multicor";
-        continue;
-      }
-      b.querySelector("small").textContent=SHIP_OPTIONS[key].find(item=>item.id===this.draft[key]).name;
+    for(const {part,value} of this.tabs){
+      const name=part==="paint"&&colors.some(Boolean)?
+        (uniform?(SHIP_OPTIONS.paint.find(item=>item.color===colors[0])?.name||"Personalizada"):"Multicor"):
+        SHIP_OPTIONS[part].find(item=>item.id===this.draft[part]).name;
+      if(value.textContent!==name)value.textContent=name;
     }
   }
   setPhase(phase){
@@ -734,7 +801,7 @@ class ShipWorkshop {
       this.setPhase("edit");this.dialog.setAttribute("aria-labelledby","oficina-titulo");
       this.alignFrom=null;this.scene.workshopTurn=null;this.scene.workshopGate=0;this.scene.render();
       this.history=[];this.dialog.classList.remove("bay-clean");byId("bay-view").textContent="Ver nave";
-      this.resetAngle();this.choose("paint");this.sound.setView("quiz");
+      this.currentTab=null;this.resetAngle();this.choose("paint");this.sound.setView("quiz");
       this.preview();byId("oficina-titulo").focus({preventScroll:true});
     }else{
       this.dialog.close();this.setPhase(null);
@@ -802,20 +869,14 @@ class ShipWorkshop {
       if(this.scene.reduced.matches){this.yaw=endYaw;this.pitch=endPitch;this.preview();return;}
       move={start:performance.now(),yaw:this.yaw,pitch:this.pitch,endYaw,endPitch};schedule();
     };
-    this.tailView=()=>{
+    this.focusPart=part=>{
       this.stopCamera();
-      const delta=-.78-this.yaw;
-      turn(Math.atan2(Math.sin(delta),Math.cos(delta)),.39-this.pitch);
-    };
-    this.wingView=()=>{
-      this.stopCamera();
-      const delta=.27-this.yaw;
-      turn(Math.atan2(Math.sin(delta),Math.cos(delta)),.82-this.pitch);
-    };
-    this.rearView=()=>{
-      this.stopCamera();
-      const delta=-1.23-this.yaw;
-      turn(Math.atan2(Math.sin(delta),Math.cos(delta)),.29-this.pitch);
+      const [yaw,pitch]={
+        paint:[-.46,this.bench.clientWidth<this.bench.clientHeight?.58:.42],
+        wings:[.27,.82],engine:[-1.23,.29],cockpit:[.28,.54],nose:[.86,.36],fin:[-.78,.39]
+      }[part];
+      const delta=yaw-this.yaw;
+      turn(Math.atan2(Math.sin(delta),Math.cos(delta)),pitch-this.pitch);
     };
     zone.addEventListener("pointerdown",e=>{
       if(this.phase!=="edit"||e.button!==0||!e.isPrimary)return;
