@@ -17,10 +17,10 @@ function saveOutfit(current,role,outfit,{purchase,purchaseOnly}){
   const workshop=workshopFor(current,role);
   const items=shipOrder(outfit,workshop);
   for(const [key,price] of Object.entries(items)){
-    requireValue(purchase?.[key]===price,409,'Confira as peças e confirme a compra.');
+    requireValue(purchase?.[key]===price,409,'Confira os itens e confirme a compra.');
   }
   const total=Object.values(items).reduce((sum,price)=>sum+price,0);
-  requireValue(record.credits>=total,409,'Saldo insuficiente. Revise as peças selecionadas.');
+  requireValue(record.credits>=total,409,'Saldo insuficiente. Revise os itens selecionados.');
   const purchases={...workshop.purchases,...items};
   // A purchase unlocks parts immediately. Keep the current ship until the pilot saves.
   if(purchaseOnly!==true)record.outfit=outfit;

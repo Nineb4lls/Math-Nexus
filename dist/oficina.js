@@ -464,7 +464,7 @@ class ShipWorkshop {
     for(const {part,item,badge,input,label} of this.offers){
       const price=shipPrice(part,item.id,this.workshop);
       const owned=!unlimited&&Object.hasOwn(purchases,part+":"+item.id);
-      const status=owned?"Adquirida":price?creditLabel(price):"Grátis";
+      const status=owned?(part==="decals"?"Adquirido":"Adquirida"):price?creditLabel(price):"Grátis";
       const paid=price>0&&!owned;
       badge.classList.toggle("paid",paid);
       badge.innerHTML=paid?CREDIT_ICON+price:status;
@@ -486,9 +486,10 @@ class ShipWorkshop {
     list.replaceChildren();
     for(const [key,price] of Object.entries(items)){
       const [part,id]=key.split(":");
-      const name=SHIP_OPTIONS[part].find(item=>item.id===id).name;
+      const decal=part==="decals";
+      const name=(decal?DECAL_DESIGNS:SHIP_OPTIONS[part]).find(item=>item.id===id).name;
       const row=document.createElement("li"),label=document.createElement("span"),amount=document.createElement("b");
-      label.textContent=SHIP_TINTS[part+"Color"]+" · "+name;
+      label.textContent=(decal?"Adesivo":SHIP_TINTS[part+"Color"])+" · "+name;
       amount.innerHTML=CREDIT_ICON+price;
       row.append(label,amount);list.append(row);
     }
@@ -532,9 +533,18 @@ class ShipWorkshop {
   }
   removeOrder(){
     if(this.saving)return;
-    const parts=Object.keys(shipOrder(this.draft,this.workshop)).map(key=>key.split(":")[0]);
+    const pending=shipOrder(this.draft,this.workshop);
     this.remember();
-    for(const part of parts)this.draft[part]=this.equipped[part];
+    for(const part of Object.keys(SHIP_PRICES)){
+      if(pending[part+":"+this.draft[part]])this.draft[part]=this.equipped[part];
+    }
+    if(this.draft.decals){
+      const selected=this.draft.decals[this.decals.selected];
+      const keep=this.draft.decals.filter(d=>!pending["decals:"+d.id]);
+      this.decals.selected=keep.indexOf(selected);
+      if(keep.length)this.draft.decals=keep;
+      else delete this.draft.decals;
+    }
     this.checkout.close();this.refreshFit();
   }
   setupCarousel(menu,reel){

@@ -1,7 +1,7 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
 const {lessonRewards}=require('../dist/progresso.js');
-const {SHIP_BONUS,SHIP_PRICES,shipOutfit}=require('../dist/modelos.js');
+const {SHIP_BONUS,SHIP_PRICES,shipOutfit,readDecals}=require('../dist/modelos.js');
 const {finalQuestions}=require('./final.cjs');
 const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo','final'];
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
@@ -305,7 +305,13 @@ function workshopFor(record,role){
       if(SHIP_PRICES[part][saved[part]]>0)starter[part]=saved[part];
     }
   }
-  return {unlimited,starter,purchases:record?.workshop?.purchases||{}};
+  const purchases={...record?.workshop?.purchases};
+  // Honor designs already on a student's ship while they were free. Only
+  // inspect the previously stored outfit, never the proposed one.
+  if(!unlimited&&record?.outfit?.decals){
+    for(const {id} of readDecals(record.outfit.decals)||[])purchases['decals:'+id]??=0;
+  }
+  return {unlimited,starter,purchases};
 }
 function publicJourney(record,role=null){
   const {credits,byAttempt}=journeyRewards(record);

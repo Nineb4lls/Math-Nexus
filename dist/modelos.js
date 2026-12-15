@@ -221,18 +221,18 @@ const SHIP_TINTS={bodyColor:"Corpo",wingsColor:"Asas",engineColor:"Propulsores",
 // URL from a saved outfit. The same list of designs is used by the API.
 const DECAL_LIMIT=12;
 const DECAL_DESIGNS=[
-  {id:"fire",name:"Fogo",aspect:2.05},
-  {id:"bolt",name:"Trovão",aspect:1.68,color:"#ffcf26"},
-  {id:"dragon",name:"Dragão",aspect:1.62,color:"#f5f8ff"},
-  {id:"race",name:"Corrida",aspect:2.4},
-  {id:"rally",name:"Rali 07",aspect:1.55,color:"#fff343"},
-  {id:"claw",name:"Garras",aspect:1.7,color:"#f83253"},
-  {id:"single",name:"Listra única",aspect:5.4,color:"#ff334d"},
-  {id:"double",name:"Dupla",aspect:4.2,color:"#299bff"},
-  {id:"triple",name:"Tripla",aspect:3.5,color:"#ffcf29"},
-  {id:"comet",name:"Cometa",aspect:2.35,color:"#28edda"},
-  {id:"wings",name:"Falcão",aspect:2.05,color:"#67aaff"},
-  {id:"orbit",name:"Órbita",aspect:1.75}
+  {id:"fire",name:"Fogo",price:72,aspect:2.05},
+  {id:"bolt",name:"Trovão",price:60,aspect:1.68,color:"#ffcf26"},
+  {id:"dragon",name:"Dragão",price:96,aspect:1.62,color:"#f5f8ff"},
+  {id:"race",name:"Corrida",price:48,aspect:2.4},
+  {id:"rally",name:"Rali 07",price:60,aspect:1.55,color:"#fff343"},
+  {id:"claw",name:"Garras",price:72,aspect:1.7,color:"#f83253"},
+  {id:"single",name:"Listra única",price:24,aspect:5.4,color:"#ff334d"},
+  {id:"double",name:"Dupla",price:36,aspect:4.2,color:"#299bff"},
+  {id:"triple",name:"Tripla",price:48,aspect:3.5,color:"#ffcf29"},
+  {id:"comet",name:"Cometa",price:60,aspect:2.35,color:"#28edda"},
+  {id:"wings",name:"Falcão",price:84,aspect:2.05,color:"#67aaff"},
+  {id:"orbit",name:"Órbita",price:72,aspect:1.75}
 ];
 function readDecals(list){
   if(!Array.isArray(list)||list.length>DECAL_LIMIT)return null;
@@ -272,28 +272,32 @@ function shipOutfit(input){
 
 // Base prices in credits. The original ship and one extra per category are free.
 const SHIP_PRICES={
-  wings:{delta:0,flecha:8,arco:8,flechaRaio:12,flechaFalcao:12,flechaJato:16,flechaEco:8,
-    arcoLua:12,arcoOnda:16,arcoConcha:16,arcoSatelite:20,sp717:8,sp727:12,sp749:20,sp760:20,sp764:20,sp775:16,sp778:28},
-  engine:{central:0,sp559:8,sp602:12,sp604:12,sp622:16,duplo:12,eclipse2:16,vetor2:16,orbita2:20,
-    triplo:8,delta3:16,arco3:20,prisma3:28},
-  cockpit:{bolha:0,sp469:8,sp480:8,sp486:12,sp496:20},
-  nose:{original:0,sp7:8,sp39:8,manta:12,polar:16},
-  fin:{reta:0,sp727:8,sp753:8,sp764:16,vela:8,lince:12,gemini:12,auroraV:16,tesoura:12,andorinha:16,coroa:16,tridente:20,leque:24}
+  wings:{delta:0,flecha:24,arco:24,flechaRaio:36,flechaFalcao:36,flechaJato:48,flechaEco:24,
+    arcoLua:36,arcoOnda:48,arcoConcha:48,arcoSatelite:60,sp717:24,sp727:36,sp749:60,sp760:60,sp764:60,sp775:48,sp778:84},
+  engine:{central:0,sp559:24,sp602:36,sp604:36,sp622:48,duplo:36,eclipse2:48,vetor2:48,orbita2:60,
+    triplo:24,delta3:48,arco3:60,prisma3:84},
+  cockpit:{bolha:0,sp469:24,sp480:24,sp486:36,sp496:60},
+  nose:{original:0,sp7:24,sp39:24,manta:36,polar:48},
+  fin:{reta:0,sp727:24,sp753:24,sp764:48,vela:24,lince:36,gemini:36,auroraV:48,tesoura:36,andorinha:48,coroa:48,tridente:60,leque:72}
 };
 const SHIP_BONUS={wings:"arco",engine:"triplo",cockpit:"sp469",nose:"sp7",fin:"sp727"};
 function shipPrice(part,id,workshop){
+  if(part==="decals")return DECAL_DESIGNS.find(design=>design.id===id)?.price;
   const starter=workshop?.starter?.[part]??SHIP_BONUS[part];
   return id===starter?0:SHIP_PRICES[part][id];
 }
 function shipOrder(outfit,workshop){
   const items={};
   if(workshop.unlimited)return items;
-  for(const part of Object.keys(SHIP_PRICES)){
-    const id=outfit[part],key=part+":"+id;
-    if(!id||Object.hasOwn(workshop.purchases,key))continue;
+  // A design is unlocked once, regardless of the number of copies or colors.
+  function add(part,id){
+    const key=part+":"+id;
+    if(!id||Object.hasOwn(workshop.purchases,key)||Object.hasOwn(items,key))return;
     const price=shipPrice(part,id,workshop);
     if(price)items[key]=price;
   }
+  for(const part of Object.keys(SHIP_PRICES))add(part,outfit[part]);
+  for(const decal of outfit.decals||[])add("decals",decal.id);
   return items;
 }
 if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals};

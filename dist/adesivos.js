@@ -322,7 +322,10 @@ class DecalEditor {
       const button=document.createElement("button"),pic=document.createElement("canvas");
       button.type="button";button.title=design.name;
       pic.width=180;pic.height=84;pic.setAttribute("aria-hidden","true");
-      button.append(pic,document.createTextNode(design.name));
+      const badge=document.createElement("small");
+      badge.className="part-price";
+      button.append(pic,document.createTextNode(design.name),badge);
+      shop.offers.push({part:"decals",item:design,badge,input:button,label:button});
       button.onclick=()=>{
         if(shop.saving)return;
         this.rotation=null;

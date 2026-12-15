@@ -489,8 +489,13 @@ function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
   const sandbox=vm.createContext({...model,byId,document:{createElement:node},MathNexusConnection:client,cancelAnimationFrame(){}});
   const Bench=vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/oficina.js'),'utf8')+'\nShipWorkshop',sandbox);
   const offers=model.SHIP_OPTIONS.wings.map(item=>({part:'wings',item,badge:node(),label:node(),input:node()}));
+  for(const item of model.DECAL_DESIGNS){
+    const button=node();
+    offers.push({part:'decals',item,badge:node(),label:button,input:button});
+  }
   const shop=Object.assign(Object.create(Bench.prototype),{
     phase:'edit',draft:model.shipOutfit(),equipped:model.shipOutfit(),history:[],panel:node(),offers,
+    decals:{selected:-1},
     scene:{planets:{setShuttle(){}}},renderer:{setShuttle(){}},dialog:node(),checkout:byId('oficina-compra'),
     stopCamera(){},startTransit(){},refreshFit(){this.updateOrder();}
   });
@@ -498,15 +503,15 @@ function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
   return {shop,byId,client,calls,label:id=>offers.find(o=>o.item.id===id).label.title};
 }
 test('previewing, cancelling and switching parts only charge the final confirmed selection once',async()=>{
-  const {shop,byId,client,calls,label}=checkoutBench();
-  assert.match(label('arco'),/Grátis/);assert.match(label('sp778'),/28 créditos/);
+  const {shop,byId,client,calls,label}=checkoutBench({credits:180});
+  assert.match(label('arco'),/Grátis/);assert.match(label('sp778'),/84 créditos/);
   Object.assign(shop.draft,{wings:'sp778',nose:'manta'});
   shop.updateOrder();
-  assert.equal(byId('oficina-salvar').dataset.total,40);
+  assert.equal(byId('oficina-salvar').dataset.total,120);
   await shop.depart(true);
   assert.ok(shop.checkout.open);assert.equal(calls.length,0);
   assert.equal(byId('compra-itens').children.length,2);
-  assert.match(byId('compra-saldo').textContent,/20 créditos/);
+  assert.match(byId('compra-saldo').textContent,/60 créditos/);
   shop.checkout.close();shop.draft.wings='sp764';
   await shop.depart(true);
   assert.equal(calls.length,0);
@@ -514,23 +519,23 @@ test('previewing, cancelling and switching parts only charge the final confirmed
   await Promise.all([confirm.onclick(),confirm.onclick()]);
   assert.equal(calls.length,1);assert.equal(calls[0].route,'/outfit');
   assert.equal(calls[0].body.purchaseOnly,true);
-  assert.deepEqual({...calls[0].body.purchase},{'wings:sp764':20,'nose:manta':12});
-  assert.equal(client.journey.credits,28);assert.equal(client.journey.planets.soma.completed,true);
+  assert.deepEqual({...calls[0].body.purchase},{'wings:sp764':60,'nose:manta':36});
+  assert.equal(client.journey.credits,84);assert.equal(client.journey.planets.soma.completed,true);
   assert.equal(shop.draft.wings,'sp764');assert.equal(shop.phase,'edit');assert.equal(shop.checkout.open,false);
-  assert.equal(confirm.textContent,'Comprar');assert.match(byId('oficina-saldo').innerHTML,/28 créditos/);
+  assert.equal(confirm.textContent,'Comprar');assert.match(byId('oficina-saldo').innerHTML,/84 créditos/);
   assert.match(label('sp764'),/Adquirida/);assert.equal(byId('oficina-salvar').dataset.total,0);
   assert.equal(byId('oficina-salvar').innerHTML,'Salvar e decolar');
   shop.draft.engine='eclipse2';
   await shop.depart(true);
   await confirm.onclick();
-  assert.deepEqual({...calls[1].body.purchase},{'engine:eclipse2':16});
-  assert.equal(shop.phase,'edit');assert.equal(shop.balance,12);
+  assert.deepEqual({...calls[1].body.purchase},{'engine:eclipse2':48});
+  assert.equal(shop.phase,'edit');assert.equal(shop.balance,36);
   shop.draft.bodyColor='#fe6200';
   await shop.depart(true);
   assert.equal(calls[2].body.purchase,undefined);
   assert.equal(shop.equipped.wings,'sp764');assert.equal(shop.equipped.engine,'eclipse2');
   assert.equal(shop.equipped.bodyColor,'#fe6200');assert.equal(shop.phase,'out');
-  assert.equal(client.journey.credits,12);
+  assert.equal(client.journey.credits,36);
 });
 test('leaving without saving after buying keeps the unlock and discards only the draft',async()=>{
   const {shop,byId,client,calls}=checkoutBench();
@@ -542,17 +547,17 @@ test('leaving without saving after buying keeps the unlock and discards only the
   await shop.depart(false);
   assert.equal(shop.equipped.engine,'central');assert.equal(shop.equipped.wings,'delta');
   assert.equal(calls.length,1);
-  assert.equal(client.journey.workshop.purchases['engine:eclipse2'],16);
-  assert.equal(client.journey.credits,44);
+  assert.equal(client.journey.workshop.purchases['engine:eclipse2'],48);
+  assert.equal(client.journey.credits,12);
 });
 test('after a lost purchase response the workshop stays open and checks ownership before retrying',async()=>{
-  const {shop,byId,client,label}=checkoutBench();
+  const {shop,byId,client,label}=checkoutBench({credits:120});
   shop.draft.wings='sp778';
   await shop.depart(true);
   let paid=false;
   client.request=async route=>{
     if(route==='/outfit')throw new Error('Falha na conexão');
-    return paid?{credits:32,workshop:{purchases:{'wings:sp778':28}}}:client.journey;
+    return paid?{credits:36,workshop:{purchases:{'wings:sp778':84}}}:client.journey;
   };
   const confirm=byId('compra-confirmar');
   await confirm.onclick();
@@ -561,10 +566,10 @@ test('after a lost purchase response the workshop stays open and checks ownershi
   paid=true;
   await confirm.onclick();
   assert.equal(shop.checkout.open,false);assert.equal(shop.phase,'edit');
-  assert.equal(shop.balance,32);assert.match(label('sp778'),/Adquirida/);
+  assert.equal(shop.balance,36);assert.match(label('sp778'),/Adquirida/);
 });
 test('insufficient credits show the shortfall and removing unowned parts keeps free changes and paint',async()=>{
-  const {shop,byId,calls}=checkoutBench({credits:7});
+  const {shop,byId,calls}=checkoutBench({credits:23});
   Object.assign(shop.draft,{wings:'flecha',engine:'triplo',bodyColor:'#ffeedd'});
   await shop.depart(true);
   assert.equal(byId('compra-confirmar').hidden,true);
@@ -576,10 +581,49 @@ test('insufficient credits show the shortfall and removing unowned parts keeps f
   await shop.depart(true);
   assert.equal(calls.length,1);assert.equal(calls[0].body.purchase,undefined);
 });
+test('the checkout lists each decal only once and buying updates the badge without leaving the workshop',async()=>{
+  const {shop,byId,calls,label}=checkoutBench({credits:120});
+  assert.match(label('dragon'),/96 créditos/);
+  shop.draft.decals=[{id:'dragon',angle:23},{id:'dragon',angle:77}];
+  shop.draft.wings='flecha';
+  await shop.depart(true);
+  const rows=byId('compra-itens').children;
+  assert.equal(rows.length,2);
+  assert.equal(rows[1].children[0].textContent,'Adesivo · Dragão');
+  assert.match(byId('compra-total').innerHTML,/120 créditos/);
+  assert.equal(calls.length,0);
+  await byId('compra-confirmar').onclick();
+  assert.deepEqual({...calls[0].body.purchase},{'wings:flecha':24,'decals:dragon':96});
+  assert.equal(shop.phase,'edit');assert.equal(shop.balance,0);
+  assert.match(label('dragon'),/Adquirido/);
+  assert.equal(byId('oficina-salvar').innerHTML,'Salvar e decolar');
+  assert.equal(shop.draft.decals.length,2);
+});
+
+test('keeping unlocked items removes only pending designs and retains the selected owned copy',async()=>{
+  const {shop,byId,calls}=checkoutBench({credits:30,purchases:{'decals:fire':72}});
+  const keep={id:'fire',angle:32};
+  shop.draft.decals=[{id:'bolt'},keep,{id:'bolt'}];
+  shop.decals.selected=1;
+  shop.draft.wings='sp778';
+  await shop.depart(true);
+  assert.equal(byId('compra-confirmar').hidden,true);
+  assert.match(byId('compra-saldo').textContent,/Faltam 114 créditos/);
+  shop.removeOrder();
+  assert.equal(shop.draft.wings,'delta');assert.equal(shop.decals.selected,0);
+  assert.deepEqual(shop.draft.decals,[keep]);assert.equal(shop.history.at(-1).decals.length,3);
+  assert.equal(byId('oficina-salvar').dataset.total,0);
+  shop.draft.decals=[{id:'dragon'}];shop.removeOrder();
+  assert.equal(shop.draft.decals,undefined);assert.equal(shop.decals.selected,-1);
+  assert.equal(calls.length,0);
+});
+
 test('staff see the price without a purchase prompt and students can leave a paid preview for free',async()=>{
   const staff=checkoutBench({unlimited:true,credits:0});
+  staff.shop.draft.decals=[{id:'dragon'}];
   staff.shop.draft.wings='sp778';staff.shop.updateOrder();
-  assert.match(staff.label('sp778'),/28 créditos/);
+  assert.match(staff.label('sp778'),/84 créditos/);
+  assert.match(staff.label('dragon'),/96 créditos/);
   assert.equal(staff.byId('oficina-salvar').dataset.total,0);
   await staff.shop.depart(true);
   assert.equal(staff.calls.length,1);assert.equal(staff.calls[0].body.purchase,undefined);

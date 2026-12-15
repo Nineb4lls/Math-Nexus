@@ -147,7 +147,7 @@
 #oficina-compra{width:min(430px,92vw);padding:clamp(20px,3vw,32px);background:linear-gradient(145deg,#202a4a,#0d1225 75%);border:1px solid #a4baff5c;border-radius:22px}
 #oficina-compra::backdrop{background:#020514ac;backdrop-filter:blur(6px)}
 #oficina-compra p{margin-top:8px;color:#ced8ef;font-size:clamp(14px,1.1vw,16px);line-height:1.45}
-#compra-itens{list-style:none;padding:0;margin:20px 0 12px}
+#compra-itens{list-style:none;padding:0 6px 0 0;margin:20px 0 12px;max-height:min(32dvh,260px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#928abd77 transparent}
 #compra-itens li,.compra-total{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:6px 0}
 .compra-total{padding:15px 0 0;border-top:1px solid #a4baff40;font-weight:700;font-size:1.13em}
 #oficina-compra #compra-erro{color:#ffbdaf}
@@ -274,11 +274,12 @@
 .decal-actions svg{height:19px;width:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #oficina .decal-actions button[data-tool=remove]{color:#ffafbd}
 #oficina .decal-grid button{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding-block:2px;
   min-width:0;min-height:clamp(54px,8vh,82px);border-radius:8px;
   color:#dce6f9;font-size:clamp(12px,1vw,17px);line-height:1.2;text-shadow:0 1px 6px black
 }
 #oficina .decal-grid canvas{width:min(86%,clamp(70px,5.6vw,104px));height:auto;aspect-ratio:180/84}
+#oficina .decal-grid .part-price{min-height:1.2em;line-height:1.2}
 #oficina :is(.decal-actions,.decal-grid) button:enabled:hover{color:white;background:#29365b99}
 #oficina :is(.decal-actions,.decal-grid) button[aria-pressed=true]{
   color:var(--aqua);background:#21425c99;box-shadow:inset 0 0 0 1px #90e8ffb3
@@ -292,14 +293,17 @@
   .decal-actions label,.decal-actions small{width:25%;font-size:11px}
   #oficina .decal-actions button{height:32px}
   #oficina-opcoes fieldset[data-part=decals]>.decal-grid{gap:3px}
-  #oficina .decal-grid button{min-height:43px;gap:1px;font-size:11px}
-  #oficina .decal-grid canvas{width:58px}
+  #oficina .decal-grid button{min-height:53px;gap:1px;padding-block:0;font-size:11px}
+  #oficina .decal-grid canvas{width:52px}
   .decal-grid{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px}
   #oficina .decal-grid button:focus-visible{outline-offset:0}
 }
 @media(max-width:740px) and (orientation:portrait){
-  #oficina-opcoes[data-category=decals] #category-options{max-height:31dvh}
-  .decal-grid{max-height:max(58px,calc(31dvh - 112px))}
+  #oficina-opcoes[data-category=decals] #category-options{--catalog-height:34dvh;max-height:var(--catalog-height)}
+  .decal-grid{max-height:max(58px,calc(var(--catalog-height) - 112px))}
+}
+@media(max-width:740px) and (orientation:portrait) and (max-height:660px){
+  #oficina-opcoes[data-category=decals] #category-options{--catalog-height:31dvh}
 }
 @media(max-height:610px) and (orientation:landscape){
   .decal-grid{max-height:max(60px,calc(94dvh - 244px))}
