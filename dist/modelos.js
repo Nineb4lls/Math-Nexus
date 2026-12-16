@@ -279,14 +279,36 @@ const OVNI_OPTIONS={
 };
 const OVNI_SHARED={canopy:"cockpit",drive:"engine"};
 const OVNI_TINTS={bodyColor:"Disco",rimColor:"Aro",glassColor:"Cabine",markColor:"Grafismo",accessoryColor:"Acessórios",driveColor:"Propulsores",glowColor:"Luzes"};
-// The accessory set determines which sockets exist. A hidden third socket
-// must never keep a sticker, an extra charge or a stale transform.
-const OVNI_MOUNTS=["slot1","slot2","slot3"];
+// Stable IDs let a repeated design keep its pose, paint and stickers when
+// its neighbour is removed. Nine full twin fans fit the 16-bit hull mesh.
+const OVNI_MOUNTS=Array.from({length:9},(_,i)=>"slot"+(i+1));
 const OVNI_MOUNT_LIMITS={orbit:[-180,180],reach:[-100,100],tilt:[-30,55],direction:[-180,180],roll:[-180,180],size:[-40,50]};
 function accessoryFamily(id){return OVNI_OPTIONS.accessory.find(item=>item.id===id)?.family;}
 function accessorySlots(id){
   const family=accessoryFamily(id);
-  return !family?[]:family==="crystals"?OVNI_MOUNTS:OVNI_MOUNTS.slice(0,2);
+  return !family?[]:OVNI_MOUNTS.slice(0,family==="crystals"?3:2);
+}
+// A saved pair or trio expands in place. Until the first edit it still
+// uses its original representation, including the old socket numbering.
+function ovniAccessories(kit){
+  if(kit?.accessories)return kit.accessories;
+  return Object.fromEntries(accessorySlots(kit?.accessory).map(id=>[id,{type:kit.accessory}]));
+}
+function readAccessories(input){
+  if(!input||typeof input!=="object"||Array.isArray(input))return null;
+  const entries=Object.entries(input);
+  if(entries.length>OVNI_MOUNTS.length)return null;
+  const items={};
+  for(const [id,part] of entries){
+    if(!OVNI_MOUNTS.includes(id)||!part||typeof part!=="object"||!accessoryFamily(part.type)||
+       Object.keys(part).some(k=>k!=="type"&&k!=="color"))return null;
+    items[id]={type:part.type};
+    if(part.color!==undefined){
+      if(typeof part.color!=="string"||!/^#[0-9a-f]{6}$/i.test(part.color))return null;
+      items[id].color=part.color.toLowerCase();
+    }
+  }
+  return items;
 }
 function readMountPoses(input,slots){
   if(!input||typeof input!=="object"||Array.isArray(input))return null;
@@ -294,6 +316,14 @@ function readMountPoses(input,slots){
   for(const [id,axes] of Object.entries(input)){
     if(!slots.includes(id)||!axes||typeof axes!=="object"||Array.isArray(axes))return null;
     for(const [key,value] of Object.entries(axes)){
+      if(key==="at"){
+        // Millimetre precision in local ship coordinates. Snap to the actual
+        // surface again at render time, even after a change of canopy or hull.
+        if(!Array.isArray(value)||value.length!==3||!value.every(Number.isInteger)||
+           Math.hypot(value[0],value[2])>1500||value[1]<-950||value[1]>1050||
+           Object.hasOwn(axes,"orbit")||Object.hasOwn(axes,"reach"))return null;
+        (poses[id]??={}).at=value.slice();continue;
+      }
       if(!Object.hasOwn(OVNI_MOUNT_LIMITS,key)||!Number.isInteger(value))return null;
       const [lo,hi]=OVNI_MOUNT_LIMITS[key];
       if(value<lo||value>hi)return null;
@@ -303,7 +333,7 @@ function readMountPoses(input,slots){
   return poses;
 }
 function trimAccessory(kit){
-  const slots=accessorySlots(kit.accessory);
+  const slots=Object.keys(ovniAccessories(kit));
   if(kit.mountPoses){
     const poses=Object.entries(kit.mountPoses).filter(([id])=>slots.includes(id));
     if(poses.length)kit.mountPoses=Object.fromEntries(poses);else delete kit.mountPoses;
@@ -326,8 +356,16 @@ function restoreOvniKit(input){
 }
 function readOvniKit(input){
   if(!input||typeof input!=="object"||Array.isArray(input))return null;
-  const kit={},slots=accessorySlots(input.accessory);
+  const kit={};
+  if(Object.hasOwn(input,"accessories")){
+    if(Object.hasOwn(input,"accessory"))return null;
+    const parts=readAccessories(input.accessories);
+    if(!parts)return null;
+    if(Object.keys(parts).length)kit.accessories=parts;
+  }
+  const slots=Object.keys(ovniAccessories(input));
   for(const [k,v] of Object.entries(input)){
+    if(k==="accessories")continue;
     if(Object.hasOwn(OVNI_OPTIONS,k)){
       if(!OVNI_OPTIONS[k].some(item=>item.id===v))return null;
       kit[k]=v;
@@ -402,7 +440,7 @@ function shipOrder(outfit,workshop){
   for(const decal of active.decals||[])add("decals",decal.id);
   return items;
 }
-if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,OVNI_MOUNTS,OVNI_MOUNT_LIMITS,accessorySlots,trimAccessory,restoreOvniKit,readOvniKit};
+if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,OVNI_MOUNTS,OVNI_MOUNT_LIMITS,accessorySlots,ovniAccessories,trimAccessory,restoreOvniKit,readOvniKit};
 function wingFamily(id){
   return id.startsWith("flecha")?"flecha":id.startsWith("arco")?"arco":"outras";
 }

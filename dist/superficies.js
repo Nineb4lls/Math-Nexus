@@ -293,7 +293,7 @@ class OrbitRenderer {
     if(rebuild){
       for(const model of [this.ship,this.distantShip]){
         if(!model)continue;
-        for(const mesh of [model.hull,model.exhaust,model.belt,model.foot,model.movingPart])if(mesh)this.releaseMesh(mesh);
+        for(const mesh of [model.hull,model.exhaust,model.belt,model.foot,...(model.movingParts||[])])if(mesh)this.releaseMesh(mesh);
         for(const patch of model.decals||[])if(patch)this.releaseMesh(patch.mesh);
       }
       const build=polished=>disc?ovniGeometry(polished,outfit.ovniPaint,outfit.ovniKit):shuttleGeometry(polished,outfit);

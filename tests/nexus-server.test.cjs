@@ -1288,3 +1288,26 @@ test('retiring UFO wings preserves saved discs and classic purchases for regular
   assert.equal(kit.blades,'flechaEco');
   assert.equal(kit.decals.length,2);
 });
+
+test('OVNI saves free mixed and repeated accessories with individual paint and surface positions',async()=>{
+  const s=await workshopAccount('student',earnedPlanets(6));
+  const before=await s.journey();
+  const accessories={slot1:{type:'fan'},slot2:{type:'amethyst'},slot4:{type:'radar'},slot9:{type:'fan',color:'#d716af'}};
+  const mountPoses={slot1:{at:[-925,193,50]},slot2:{at:[0,739,0],size:20},
+    slot4:{at:[1216,-54,0],roll:40},slot9:{at:[200,-200,770],tilt:45,direction:-110}};
+  const save=ovniKit=>s.save({model:'ovni',ovniKit});
+  const kit={accessories,mountPoses};
+  const result=await save(kit);
+  assert.equal(result.statusCode,200);
+  assert.equal(result.body.credits,before.credits);
+  assert.deepEqual(result.body.outfit.ovniKit,kit);
+  for(const invalid of [
+    {accessory:'fan',accessories},{accessories:[{type:'fan'}]},{accessories:{slot10:{type:'fan'}}},
+    ...[{type:'none'},{type:'unknown'},{type:'orb',price:0},{type:'jet',color:'red'}].map(part=>({accessories:{slot1:part}})),
+    {accessories,mountPoses:{slot3:{at:[800,209,100]}}},{accessories,mountPoses:{slot1:{at:[1,2,3],orbit:0}}},
+    ...[[],[100,200],[1200,0,1200],[0,1051,0],[0,-951,0],[1,2.5,3],['1',2,3]].map(at=>({accessories,mountPoses:{slot1:{at}}}))
+  ])assert.equal((await save(invalid)).statusCode,400);
+  assert.deepEqual((await s.journey()).outfit.ovniKit,kit);
+  assert.equal((await save({})).statusCode,200);
+  assert.equal((await s.journey()).outfit.ovniKit?.accessories,undefined);
+});

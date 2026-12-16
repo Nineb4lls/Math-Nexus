@@ -276,9 +276,9 @@ test('rotores e sensores ficam imóveis na edição e animam em voo sem mudar o 
   for(const {id:accessory,family} of OVNI_OPTIONS.accessory){
     if(!family||family==='crystals')continue;
     const model=ovniGeometry(false,'solar',{accessory,mountPoses:{slot2:{tilt:15,orbit:32}}});
-    const {vertices,indices}=model.movingPart;
+    const {vertices,indices}=model.movingParts[0];
     assert.ok(vertices.every(Number.isFinite)&&indices.every(i=>i<vertices.length/S));
-    const parts=()=>frame(model).filter(x=>x.mesh===model.movingPart);
+    const parts=()=>frame(model).filter(x=>x.mesh===model.movingParts[0]);
     const orientations=()=>parts().map(p=>p.orientation);
     renderer.ovniPaused=true;
     const fixed=orientations();
@@ -292,4 +292,84 @@ test('rotores e sensores ficam imóveis na edição e animam em voo sem mudar o 
     renderer.ovniPaused=true;
     assert.deepEqual(orientations(),fixed);
   }
+});
+
+test('a oficina expande o conjunto antigo e edita, remove e repete uma unidade por vez',()=>{
+  const {OvniAccessoryEditor}=preview();
+  const initial={accessory:'orb',mountPoses:{slot2:{tilt:15}},decals:[{part:'slot1'},{part:'slot2'},{part:'body'}]};
+  const shop={draft:{model:'ovni',ovniKit:initial},phase:'edit',panel:{dataset:{category:'accessory'}},
+    dialog:{classList:{contains:()=>false}},history:[],remember(){this.history.push({...this.draft});},
+    stopCamera(){},refreshFit(){},queueFit(){},decals:{}};
+  const edit=Object.assign(Object.create(OvniAccessoryEditor.prototype),{shop,id:'slot1',syncValues(){}});
+  const types=()=>Array.from(edit.ids,id=>edit.parts[id].type);
+  const point=[0,739,0];
+  edit.add('fan',point);
+  assert.deepEqual(types(),['orb','orb','fan']);
+  assert.equal(shop.history[0].ovniKit,initial);
+  assert.equal(shop.draft.ovniKit.accessory,undefined);
+  edit.add('diamond',[960,205,0]);
+  edit.add('fan',[0,-250,830]);
+  assert.deepEqual(types(),['orb','orb','fan','diamond','fan']);
+  const drag={};
+  edit.update({at:[1,-245,830]},drag);
+  edit.update({at:[23,-243,830]},drag);
+  assert.equal(shop.history.length,4);
+  edit.update({size:25,tilt:10});
+  edit.update({},null,true);
+  assert.deepEqual({...edit.pose},{at:[23,-243,830]});
+  edit.id='slot1';edit.remove();
+  const kit=shop.draft.ovniKit;
+  assert.deepEqual(types(),['orb','fan','diamond','fan']);
+  assert.deepEqual(kit.mountPoses.slot2,{tilt:15});
+  assert.deepEqual(kit.mountPoses.slot3.at,point);
+  assert.deepEqual(kit.decals,[{part:'slot2'},{part:'body'}]);
+  assert.equal(initial.decals.length,3);
+  edit.add('radar',[0,177,950]);
+  assert.equal(edit.id,'slot1');
+  for(let i=0;i<6;i++)edit.add('jet',[i*100,200,-850]);
+  assert.equal(edit.ids.length,9);
+  assert.equal(edit.parts.slot2.type,'orb');
+  assert.equal(edit.parts.slot4.type,'diamond');
+  for(let i=0;i<9;i++)edit.remove();
+  assert.equal(shop.draft.ovniKit.accessories,undefined);
+  assert.equal(shop.draft.ovniKit.mountPoses,undefined);
+  assert.deepEqual(shop.draft.ovniKit.decals,[{part:'body'}]);
+});
+
+test('os acessórios mistos se apoiam na cabine, na faixa e embaixo do casco em voo e na oficina',()=>{
+  const {ovniGeometry,positionOvniMounts,frame,renderer}=preview();
+  const accessories={slot1:{type:'fan'},slot2:{type:'amethyst'},slot4:{type:'orb'},slot9:{type:'fan'}};
+  const mountPoses={slot1:{at:[0,739,0]},slot2:{at:[1216,-30,0]},slot4:{at:[0,-250,820]},slot9:{at:[900,190,90]}};
+  for(const polished of [false,true]){
+    const model=ovniGeometry(polished,'eclipse',{disc:'vortex',accessories,mountPoses});
+    const {slot1,slot2,slot4,slot9}=model.mounts;
+    assert.ok(slot1.root[1]>.70&&slot1.pivot[1]>slot1.root[1]);
+    assert.ok(slot2.root[0]>1.2&&slot2.pivot[0]>slot2.root[0]);
+    assert.ok(slot4.root[1]<-.12&&slot4.pivot[1]<slot4.root[1]);
+    assert.equal(slot1.movingPart,slot9.movingPart);
+    assert.equal(model.movingParts.length,2);
+    renderer.ovniPaused=false;
+    assert.equal(frame(model).filter(cmd=>model.movingParts.includes(cmd.mesh)).length,3);
+    const changed=positionOvniMounts(model,{...mountPoses,slot9:{at:[0,196,-920],direction:120,tilt:30}});
+    assert.equal(changed.length,1);
+    assert.equal(changed[0],slot9);
+    assert.ok(slot9.root[2]<-.85);
+    assert.ok(model.hull.vertices.every(Number.isFinite));
+  }
+});
+
+test('nove turbinas duplas cabem na malha de 16 bits e usam um único rotor compartilhado',()=>{
+  const {ovniGeometry,VERTEX_SIZE:S,frame}=preview();
+  const accessories={},mountPoses={};
+  for(let i=0;i<9;i++){
+    const key='slot'+(i+1),a=2*Math.PI*i/9;
+    accessories[key]={type:'twinFan'};
+    mountPoses[key]={at:[Math.round(930*Math.sin(a)),190,Math.round(930*Math.cos(a))]};
+  }
+  const model=ovniGeometry(true,'azul',{disc:'saturn',canopy:'sp496',pattern:'rays',drive:'prisma3',accessories,mountPoses});
+  const {vertices,indices}=model.hull;
+  assert.ok(vertices.length/S<65536&&vertices.every(Number.isFinite));
+  assert.ok(indices.every(i=>i<vertices.length/S));
+  assert.equal(model.movingParts.length,1);
+  assert.equal(frame(model).filter(cmd=>cmd.mesh===model.movingParts[0]).length,18);
 });
