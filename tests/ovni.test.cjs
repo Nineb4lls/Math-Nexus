@@ -162,3 +162,71 @@ test('adesivo da asa segue o encaixe selecionado e continua na mesma asa após o
   assert.notDeepEqual(after.mesh.vertices,before.mesh.vertices);
   assert.equal(after.contains(hit()),true);
 });
+
+test('cada disco forma uma superfície contínua entre a cabine e a faixa de luzes',()=>{
+  const {ovniGeometry,OVNI_OPTIONS,VERTEX_SIZE:S}=preview();
+  for(const polished of [false,true]){
+    const shapes=new Set();
+    for(const [i,{id:disc}] of OVNI_OPTIONS.disc.entries()){
+      const canopy=OVNI_OPTIONS.canopy[i%OVNI_OPTIONS.canopy.length].id;
+      const {hull:{vertices:v,indices:idx},zones}=ovniGeometry(polished,'eclipse',{disc,canopy,pattern:'clean'});
+      const first=zones.filter(z=>z.part==='body')[1].start;
+      const last=zones.find(z=>z.part==='mark').start;
+      // Material seams split vertex IDs. Match by position, including the
+      // wrap of the first and last longitude, before counting shared edges.
+      const points=new Map(),edges=new Map(),seat=new Set(),bearing=new Set();
+      const pos=k=>[v[k],v[k+1],v[k+2]].map(x=>Math.round(x*1e6)).join(',');
+      const id=k=>{
+        const key=pos(k);
+        if(!points.has(key)){
+          points.set(key,points.size);
+          const r=Math.hypot(v[k],v[k+2]);
+          if(Math.abs(r-.534)<1e-6&&Math.abs(v[k+1]-.314)<1e-6)seat.add(points.get(key));
+          if(Math.abs(r-1.194)<1e-6&&Math.abs(v[k+1]-.012)<1e-6)bearing.add(points.get(key));
+        }
+        return points.get(key);
+      };
+      for(let n=first;n<last;n+=3){
+        const tri=[id(idx[n]*S),id(idx[n+1]*S),id(idx[n+2]*S)];
+        for(let j=0;j<3;j++){
+          const a=tri[j],b=tri[(j+1)%3];
+          assert.notEqual(a,b,disc);
+          const key=Math.min(a,b)*65536+Math.max(a,b);
+          edges.set(key,(edges.get(key)||0)+1);
+        }
+      }
+      let inner=0,outer=0;
+      for(const [key,count] of edges){
+        const a=Math.floor(key/65536),b=key%65536;
+        if(seat.has(a)&&seat.has(b)){inner++;assert.equal(count,1,disc);}
+        else if(bearing.has(a)&&bearing.has(b)){outer++;assert.equal(count,1,disc);}
+        else assert.equal(count,2,disc);
+      }
+      assert.ok(inner>=48&&inner===seat.size&&outer===bearing.size&&inner===outer,disc);
+      const cabin=zones.find(z=>z.part==='cockpit').start;
+      for(let n=cabin;n<idx.length;n++)seat.delete(points.get(pos(idx[n]*S)));
+      assert.equal(seat.size,0,canopy);
+      shapes.add([...points.keys()].sort().join('|'));
+    }
+    assert.equal(shapes.size,OVNI_OPTIONS.disc.length);
+  }
+});
+
+test('a pintura acompanha o disco e não produz triângulos vazios nas curvas',()=>{
+  const {ovniGeometry,OVNI_OPTIONS,VERTEX_SIZE:S}=preview();
+  for(const {id:pattern} of OVNI_OPTIONS.pattern){
+    if(pattern==='clean')continue;
+    const {hull:{vertices:v,indices:idx},zones}=ovniGeometry(true,'solar',{
+      disc:pattern==='rays'?'saturn':'vortex',pattern,canopy:'sp496',blades:'arcoSatelite',drive:'prisma3'
+    });
+    assert.ok(v.length/S<65536,pattern);
+    const first=zones.find(z=>z.part==='mark').start,last=zones.find(z=>z.part==='blade').start;
+    assert.ok(last>first,pattern);
+    for(let n=first;n<last;n+=3){
+      const a=idx[n]*S,b=idx[n+1]*S,c=idx[n+2]*S;
+      const x=v[b]-v[a],y=v[b+1]-v[a+1],z=v[b+2]-v[a+2];
+      const u=v[c]-v[a],w=v[c+1]-v[a+1],t=v[c+2]-v[a+2];
+      assert.ok(Math.hypot(y*t-z*w,z*u-x*t,x*w-y*u)>1e-10,pattern);
+    }
+  }
+});

@@ -150,111 +150,283 @@ function ovniGeometry(polished,paintId,kit={}){
      }
    }
    mesh=hull;
-   // Smooth upper surface, with the ivory fuselage and orange lip of the starter.
-   lathe([[1.172,.022],[1.205,.017],[1.229,.023],[1.236,.035],[1.234,.048],[1.22,.065],[1.184,.083]],i=>tint(accent,[.45,.74,.94,1,1,1,1][i]),144);
-   zone("body");
-   const roof=[[1.184,.083],[1.162,.092],[1.099,.119],[1.025,.15],[.94,.184],[.861,.213],[.77,.242],[.692,.261],[.612,.272],[.562,.277],[.49,.279],[0,.279]];
-   lathe(roof,i=>tint(ivory,[.97,1,1,1,1,1,1,.985,.845,.72,.64,.65][i]),144);
-   const height=r=>{
-     let z=1;while(z<roof.length-1&&roof[z][0]>r)z++;
-     const [r0,h0]=roof[z-1],[r1,h1]=roof[z];
-     return mix(h0,h1,(r-r0)/(r1-r0));
+   // One continuous set of rings from the canopy seal to the light belt.
+   // Each style changes the shape of this skin, including its rolled edge.
+   // No second saucer, floating panels or hidden roof underneath it.
+   const saturn=disc==="saturn",prism=disc==="prism";
+   const lotus=disc==="lotus",vortex=disc==="vortex",titanDeck=disc==="titan";
+   const columns=polished?192:96,steps=polished?32:16,step=TAU/columns;
+   const rings=[],wrap=j=>(j+columns)%columns;
+   const smooth=x=>{x=min(1,max(0,x));return x*x*(3-2*x)};
+   const range=(x,lo,hi)=>smooth((x-lo)/(hi-lo));
+   const sectors=vortex?3:lotus?8:prism?6:4;
+   const sector=columns/sectors;
+   const phase=j=>((j+sector/2)%sector)-sector/2;
+   const ring=(points,face)=>rings.push({points,face});
+   const circle=(r,y,face)=>ring(Array.from({length:columns},(_,j)=>rp(j*step,r,y)),face);
+   const edgeRim=tint(accent,.86),rimShadow=tint(accent,.52),dark=tint(graphite,.43);
+   const seam=tint(ivory,.54),recess=tint(ivory,.77);
+   // The socket has a gasket, a chamfer and a narrow contact line. All six
+   // canopies share the same first ring at radius .534 and height .314.
+   circle(.534,.314,gasket);
+   circle(.541,.319,graphite);
+   circle(.552,.319,graphite);
+   circle(.565,.307,graphite);
+   circle(.571,.304,accent);
+   circle(.591,.302,accent);
+   circle(.608,.294,accent);
+   circle(.621,.28,edgeRim);
+   circle(.625,.272,rimShadow);
+   circle(.631,.269,dark);
+   circle(.64,.268,ivory);
+   const startDeck=rings.length-1;
+   const shoulder=[];
+   for(let j=0;j<columns;j++){
+     const a=step*j,u=phase(j)/sector;
+     const lobe=.5-.5*cos(TAU*u);
+     let extent=0,raise=0;
+     if(saturn)extent=-.093;
+     if(prism){
+       // Flat faces meet at rounded hexagonal corners rather than sharp caps.
+       const face=TAU/6*(.5-Math.sqrt(u*u+.002));
+       extent=.012+.91*(1/cos(face)-1);
+       raise=.012+.034*(1-lobe);
+     }
+     if(lotus){
+       extent=.002+.108*lobe;
+       raise=.066*pow(lobe,.86)-.014*pow(1-lobe,7);
+     }
+     if(vortex){
+       extent=.022+.055*lobe;
+       raise=.030+.044*sin(TAU*u-.45)-.013*cos(2*TAU*u);
+     }
+     if(titanDeck){
+       const armor=range(lobe,.015,.30);
+       extent=.008+.102*armor+.023*lobe;
+       raise=.05*armor;
+     }
+     shoulder.push({a,u,lobe,extent,raise});
+   }
+   function deckPoint(t,j){
+     const {a,u,lobe,extent,raise}=shoulder[j];
+     const rise=sin(PI*t)**2;
+     const r=.64+.542*t+extent*t*t*(2-t);
+     const baseY=.268-.055*t-.13*t*t;
+     let y=baseY+rise*raise,angle=a;
+     if(saturn)y+=.026*t*t;
+     if(prism||lotus){
+       // Narrow flutes separate the petals and facets, fading into both seals.
+       const flute=Math.exp(-((u*(prism?21:12))**2));
+       y+=t*t*(prism?.018:.016*lobe)-rise*(prism?.014:.019)*flute;
+       const narrow=(polished?.56:.29)*rise*Math.exp(-((u*9)**2));
+       angle-=u*TAU/sectors*narrow;
+     }
+     if(titanDeck){
+       const vent=range(t,.50,.59)*(1-range(t,.72,.80))*range(abs(u),.17,.24);
+       y+=.038*t*t-.018*vent-.011*rise*Math.exp(-((u*16)**2));
+     }
+     if(vortex){
+       // Twist the tessellation itself, keeping the channel on the same
+       // column from the cockpit to the rim. Ease it closed at both ends.
+       const shoulderFade=range(t,.025,.32)*(1-range(t,.68,.99));
+       const width=polished?.72:.30;
+       const compress=(1-width)*shoulderFade*Math.exp(-((u*12)**2));
+       angle+=1.10*smooth(t)-u*TAU/3*compress;
+       y+=.014*t*t-.013*shoulderFade*Math.exp(-((u*24)**2));
+     }
+     return rp(angle,r,y);
+   }
+   const deckPaint=(i,j)=>{
+     const t=(i+.5)/steps,b=abs(phase(j+.5)),f=b/sector;
+     if(vortex&&t>.12&&t<.89){
+       if(b<1&&t>.19&&t<.825)return cyan;
+       if(b<2)return dark;
+       if(b<3)return recess;
+     }
+     if(lotus&&b<1&&t>.24&&t<.81)return recess;
+     if(prism&&b<1&&t>.14)return t>.79?accent:recess;
+     if(titanDeck){
+       if(b<1&&t>.14)return seam;
+       if(f<.063&&t>.14)return recess;
+       if(f>.22&&t>.52&&t<.815){
+         const groove=Math.floor(t*16);
+         if(groove===10)return cyan;
+         if(groove===9||groove===11)return dark;
+       }
+     }
+     return ivory;
    };
-   // Markings follow the domed surface, including on the lighter flight mesh.
+   for(let i=1;i<=steps;i++){
+     ring(shoulder.map((_,j)=>deckPoint(i/steps,j)),j=>deckPaint(i,j));
+   }
+   // Cross-sections of the outer shoulder. The last two rings always meet
+   // the circular bearing above the counter-rotating belt at the same height.
+   const endDeck=rings.length-1;
+   if(saturn){
+     // The ring now grows out of the hull as a machined double lip.
+     for(const [r,y,p] of [
+       [1.107,.102,ivory],[1.117,.094,accent],[1.125,.078,rimShadow],
+       [1.133,.075,dark],[1.159,.075,cyan],[1.171,.075,dark],
+       [1.182,.079,edgeRim],[1.197,.095,accent],[1.222,.105,ivory],
+       [1.254,.104,ivory],[1.291,.092,ivory],[1.321,.074,accent],
+       [1.332,.059,edgeRim],[1.333,.048,graphite],[1.326,.039,graphite],
+       [1.308,.032,rimShadow],[1.241,.023,dark]
+     ])circle(r,y,p);
+   }else{
+     const outer=rings[endDeck].points;
+     const roll=(dr,dy,ratio,p)=>ring(outer.map(([x,y,z])=>{
+       const r=Math.hypot(x,z);
+       const k=(1.182+dr+(r-1.182)*ratio)/r;
+       return [x*k,y*ratio+.083*(1-ratio)+dy,z*k];
+     }),p);
+     roll(.012,-.006,1,ivory);
+     roll(.021,-.011,1,accent);
+     roll(.038,-.020,1,accent);
+     roll(.049,-.032,1,edgeRim);
+     roll(.054,-.044,1,edgeRim);
+     roll(.053,-.052,.98,rimShadow);
+     roll(.047,-.060,.92,titanDeck?graphite:rimShadow);
+     roll(.037,-.064,.70,dark);
+     roll(.028,-.066,.28,dark);
+   }
+   const bearing=vortex?1.1:0;
+   ring(shoulder.map(({a})=>rp(a+bearing,1.204,.017)),dark);
+   ring(shoulder.map(({a})=>rp(a+bearing,1.194,.012)),dark);
+
+   // Share positions and normals at every color boundary. Separate vertex
+   // indices keep glass, metal and luminous materials from bleeding together.
+   for(let i=0;i<rings.length;i++){
+     const prev=rings[max(0,i-1)].points,next=rings[min(rings.length-1,i+1)].points;
+     const {points}=rings[i];
+     for(let j=0;j<columns;j++){
+       points[j].normal=unit(vcross(sub(next[j],prev[j]),sub(points[wrap(j+1)],points[wrap(j-1)])));
+     }
+   }
+   const deckZones={body:[],rim:[],lights:[]};
+   const cache=new Map();
+   function vertex(i,j,p){
+     const pt=rings[i].points[j];
+     let table=cache.get(p);
+     if(!table){table=new Map();cache.set(p,table);}
+     const index=i*columns+j;
+     if(table.has(index))return table.get(index);
+     const id=hull.vertices.length/VERTEX_SIZE;
+     hull.vertices.push(...pt,...pt.normal,j/columns,i/rings.length,...p);
+     table.set(index,id);return id;
+   }
+   for(let i=0;i<rings.length-1;i++){
+     const paint=rings[i].face;
+     for(let j=0;j<columns;j++){
+       const p=typeof paint==="function"?paint(j):paint,k=wrap(j+1);
+       const group=p===cyan?"lights":p===accent||p===edgeRim||p===rimShadow||i<startDeck?"rim":"body";
+       const a=vertex(i,j,p),b=vertex(i,k,p),c=vertex(i+1,j,p),d=vertex(i+1,k,p);
+       deckZones[group].push(a,c,b,b,c,d);
+     }
+   }
+   for(const [part,indices] of Object.entries(deckZones)){
+     if(!indices.length)continue;
+     zone(part);
+     for(const index of indices)hull.indices.push(index);
+   }
+
+   // Cut the graphic ribbons at each deck triangle. All resulting points
+   // lie on the actual metal, even across flutes and the low-detail mesh.
    zone("mark");
-   const paneled=disc==="lotus"||disc==="vortex";
-   const print=paneled?"clean":pattern;
-   const roofRadius=r=>disc==="prism"||disc==="titan"?.645+(r-.64)*.55:r;
-   const line=(a0,a1,path,width,p=stripe,n=polished?44:20)=>{
-     hull.grid(2,n,(i,j)=>{
-       const t=j/n,a=mix(a0,a1,t),rad=path(t)+(i-1)*width(t);
-       const r=roofRadius(rad);
-       const point=rp(a,r,height(r)+.003);
-       point.normal=unit(rp(a,(height(r-.001)-height(r+.001))*500,1));return point;
-     },p,{flip:a1<a0});
-   };
-   if(print==="sweep")for(const side of [-1,1])
-     line(side*.32,side*1.95,t=>1.073-.218*t,t=>.034*sin(PI*t));
-   if(print==="wave")for(const j of [0,1])
-     line(0,TAU,t=>.884+.130*sin(t*TAU*4)+j*.069,()=>j?.011:.034,j?accent:stripe,polished?192:80);
-   if(print==="rays"||print==="compass"||print==="circuit"){
-     const count=print==="compass"?8:print==="rays"?12:6;
-     for(let i=0;i<count;i++){
-       const a=i*TAU/count;
-       if(print==="rays"){
-         line(a,a+.42,t=>.69+.42*t,t=>.074*pow(sin(PI*t),.77),i%3?stripe:accent);
-       }else if(print==="compass"){
-         const major=i%2===0,d=major?.18:.115;
-         line(a-d,a+d,t=>.88+.065*abs(2*t-1),t=>(major?.221:.12)*(1-abs(t*2-1)),major?stripe:accent);
-       }else{
-         line(a-.27,a+.22,()=>.985,()=>.014);
-         line(a+.22,a+.41,t=>.99-.2*t,()=>.018);
-         line(a+.41,a+.65,()=>.79,()=>.013);
-         for(const [b,v] of [[a-.27,.985],[a+.65,.79]]){
-           const r=roofRadius(v);
-           orb(rp(b,r,height(r)+.005),[.038,.013,.038],stripe,mul3(rotY(b),rotX(.32)),12,6);
+   function cut(poly,axis,bound,sign){
+     const out=[];
+     const distance=q=>sign*((axis===2?q[0]+q[1]:q[axis])-bound);
+     if(!poly.length)return out;
+     let prev=poly.at(-1),d=distance(prev);
+     for(const q of poly){
+       const e=distance(q);
+       if((d<0)!==(e<0)){
+         const t=d/(d-e);
+         out.push([mix(prev[0],q[0],t),mix(prev[1],q[1],t)]);
+       }
+       if(e>=0)out.push(q);
+       prev=q;d=e;
+     }
+     return out;
+   }
+   const inks=new Map();
+   function ink(poly,paint){
+     let indices=inks.get(paint);
+     if(!indices){indices=new Map();inks.set(paint,indices);}
+     const xs=poly.map(q=>q[0]),ys=poly.map(q=>q[1]);
+     for(let x=Math.floor(min(...xs));x<max(...xs);x++){
+       const col=cut(cut(poly,0,x,1),0,x+1,-1);
+       if(col.length<3)continue;
+       const j=wrap(x),k=wrap(x+1);
+       for(let y=max(0,Math.floor(min(...ys)));y<min(steps,max(...ys));y++){
+         const pigment=deckPaint(y,j);
+         if(pigment===cyan||pigment===dark)continue;
+         const rect=cut(cut(col,1,y,1),1,y+1,-1);
+         if(rect.length<3)continue;
+         const top=rings[startDeck+y].points,bot=rings[startDeck+y+1].points;
+         for(const side of [-1,1]){
+           const part=cut(rect,2,x+y+1,side);
+           if(part.length<3)continue;
+           const p=side<0?top[j]:bot[k],q=side<0?top[k]:bot[j],r=side<0?bot[j]:top[k];
+           // Adjacent triangles and ribbon segments share their cut points.
+           // Coordinates are in grid units, well below the safe integer limit.
+           function atPoint([a,b]){
+             const key=Math.round(a*1e5)*1e7+Math.round(b*1e5);
+             if(indices.has(key))return indices.get(key);
+             const u=side<0?a-x:1-a+x,v=side<0?b-y:1-b+y;
+             const blend=(x,y,z)=>x.map((n,i)=>n*(1-u-v)+y[i]*u+z[i]*v);
+             const normal=unit(blend(p.normal,q.normal,r.normal));
+             const pos=add(blend(p,q,r),times(normal,.00075));
+             const id=hull.vertices.length/VERTEX_SIZE;
+             indices.set(key,id);
+             hull.vertices.push(...pos,...normal,0,0,...paint);
+             return id;
+           }
+           for(let i=2;i<part.length;i++){
+             const a=part[0],b=part[i-1],c=part[i];
+             const cross=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+             if(abs(cross)<.00002)continue;
+             hull.indices.push(atPoint(a),atPoint(cross<0?b:c),atPoint(cross<0?c:b));
+           }
          }
        }
      }
    }
-   // Raised decks and an independent outer rim give each disc a different silhouette.
-   zone("rim");
-   if(disc==="saturn"){
-     lathe([[1.336,-.004],[1.40,-.003],[1.425,.009],[1.428,.021],[1.4,.035],[1.341,.033],[1.32,.021],[1.336,-.004]],i=>[graphite,graphite,accent,accent,ivory,ivory,accent,graphite][i],160);
-     lathe([[1.425,.009],[1.43,.012],[1.43,.019],[1.425,.022]],cyan,160);
-     for(let i=0;i<6;i++){
-       const a=TAU*i/6;
-       orb(rp(a,1.281,.017),[.061,.026,.08],alloy,rotY(a),20,10,.59);
+   function stroke(a,b,center,width,color=stripe,n=24){
+     let last;
+     for(let i=0;i<=n;i++){
+       const f=i/n,x=mix(a,b,f)/step,y=center(f)*steps,w=width(f)*steps;
+       const pair=[[x,y-w],[x,y+w]];
+       if(last)ink([last[0],last[1],pair[1],pair[0]],color);
+       last=pair;
      }
    }
-   if(disc!=="classic"&&disc!=="saturn"){
-     const count={prism:6,lotus:8,vortex:3,titan:4}[disc],n=polished?40:18;
-     const lotus=disc==="lotus",curve=disc==="vortex",plate=disc==="titan";
-     for(let j=0;j<count;j++){
-       const center=j*TAU/count+(plate?PI/4:0);
-       function shell(t,u,h){
-         const bulge=pow(max(0,cos(t*PI*.5)),lotus?.66:.43);
-         const edge=lotus?1.06+.275*bulge:curve?1.17+.155*bulge:plate?1.26+.06*bulge:1.15/cos(t*.49);
-         const a=center+t*(PI/count)*(curve?.66:plate?.67:.96)+(curve?u*.92:lotus?u*.11:0);
-         const r=mix(plate?.92:curve?.81:lotus?.645:.975,edge,u);
-         const rise=lotus?.157:curve?.125:plate?.082:.061;
-         const y=height(min(1.18,r))+(rise*bulge+.022)*sin(PI*.9*u)+h;
-         return rp(a,r,y);
+   const pitch=TAU/sectors;
+   if(pattern==="sweep"){
+     if(lotus||vortex){
+       for(let j=0;j<sectors;j++){
+         const a=j*pitch;
+         stroke(a+.19*pitch,a+.79*pitch,t=>.66-.32*t,t=>.048*sin(PI*t));
        }
-       // Join the top panels, inlaid rim and lower faces along the same stations.
-       const rows=[0,.08,.18,.28,.38,.48,.58,.68,.77,.81,.92,.971,1];
-       const deck=(i,k,h=0)=>shell(2*k/n-1,rows[i],h+(i===0?-.018:0));
-       zone("body");
-       hull.grid(8,n,(i,k)=>deck(i,k),i=>!i?graphite:i===1?alloy:ivory,{flip:true});
-       zone("rim");
-       hull.grid(4,n,(i,k)=>deck(8+i,k),i=>[ivory,accent,accent,ivory,alloy][i],{flip:true});
-       hull.grid(1,n,(i,k)=>deck(12,k,-i*.066),i=>i?graphite:alloy,{flip:true});
-       hull.grid(12,n,(i,k)=>deck(i,k,-.066),graphite);
-       for(const side of [0,n])hull.grid(1,12,(i,k)=>deck(k,side,-i*.066),graphite,{flip:side===n});
-       if(plate||curve)for(let g=0;g<3;g++){
-         const u=.32+g*.12;
-         hull.grid(1,n,(i,k)=>shell((2*k/n-1)*.57,u+i*.052,.005),g===1?cyan:graphite,{flip:true});
-       }
-       // The original roof is hidden under these panels. Fit the graphic to
-       // each petal or spiral so changing the pattern is always visible.
-       if(paneled&&pattern!=="clean"){
-         zone("mark");
-         const path=(offset,width,p=stripe)=>{
-           hull.grid(2,n,(i,k)=>{
-             const f=k/n,u=offset(f)+(i-1)*width(f),t=(f*2-1)*.80;
-             return shell(t,curve?.12+.17*u:.15+.56*u,.006);
-           },p,{flip:true});
-         };
-         if(pattern==="sweep")path(f=>.24+.45*f,f=>.1*sin(PI*f));
-         if(pattern==="wave")for(const i of [0,1])path(f=>.42+.2*sin(TAU*f)+i*.19,()=>i?.035:.076,i?accent:stripe);
-         if(pattern==="rays")for(const i of [0,1,2])path(f=>.14+i*.27+f*.18,f=>.069*sin(PI*f),i===1?accent:stripe);
-         if(pattern==="compass")path(()=>.48,f=>.43*(1-abs(2*f-1)));
-         if(pattern==="circuit"){
-           path(f=>.31+.37*min(1,max(0,(f-.39)*4.5)),()=>.051);
-           for(const t of [-.8,.8]){
-             const u=t<0?.31:.68;
-             orb(shell(t,curve?.12+.17*u:.15+.56*u,.008),[.036,.014,.036],stripe,I,12,6);
-           }
+     }else for(const side of [-1,1]){
+       stroke(side*.32,side*1.95,t=>(titanDeck?.48:.796)-(titanDeck?.235:.395)*t,t=>.061*sin(PI*t));
+     }
+   }
+   if(pattern==="wave")for(const j of [0,1]){
+     stroke(0,TAU,t=>.40+.20*sin(t*TAU*4)+j*.115,()=>j?.016:.045,j?accent:stripe,polished?144:72);
+   }
+   if(pattern==="rays"||pattern==="compass"||pattern==="circuit"){
+     const count=pattern==="compass"?8:pattern==="rays"?12:6;
+     for(let i=0;i<count;i++){
+       const a=i*TAU/count;
+       if(pattern==="rays"){
+         stroke(a+.03,a+.42,t=>.11+.76*t,t=>.105*pow(sin(PI*t),.77),i%3?stripe:accent);
+       }else if(pattern==="compass"){
+         const major=i%2===0,d=major?.18:.115;
+         stroke(a-d,a+d,t=>.46+.10*abs(2*t-1),t=>(major?.34:.19)*(1-abs(t*2-1)),major?stripe:accent);
+       }else{
+         stroke(a-.27,a+.65,t=>.645-.34*min(1,max(0,(t-.51)*5)),()=>.021,stripe,36);
+         for(const [b,r] of [[a-.27,.645],[a+.65,.305]]){
+           stroke(b-.033,b+.033,()=>r,t=>.057*Math.sqrt(max(0,1-(2*t-1)**2)),stripe,12);
          }
        }
      }
@@ -280,14 +452,22 @@ function ovniGeometry(polished,paintId,kit={}){
        mounts[id]={id,index,offset,source:new Float32Array(hull.vertices.slice(offset)),handle:center(handleIndex,null)};
      }
    }
-   zone("rim");
-   lathe([[.632,.264],[.621,.28],[.604,.297],[.578,.306],[.536,.308],[.508,.295]],i=>tint(accent,[.82,.97,1,1,.86,.49][i]),128);
-   lathe([[.569,.297],[.559,.316],[.546,.325],[.514,.327],[.495,.311]],graphite,128);
    zone("cockpit");
    if(canopy==="bolha"){
-     lathe(seq(polished?33:12,t=>[.534*cos(t*PI/2),.318+.421*sin(t*PI/2)]),glass,128);
+     hull.grid(polished?32:14,columns,(i,j)=>{
+       const a=j*step,t=PI*.5*i/(polished?32:14);
+       const pt=rp(a,.534*cos(t),.314+.425*sin(t));
+       pt.normal=unit(rp(a,.425*cos(t),.534*sin(t)));return pt;
+     },glass,{wrap:true});
    }else if(canopy==="crystal"){
-     const rows=[[.53,.3],[.48,.5],[.306,.698],[.142,.791],[0,.793]];
+     // Circular seat transitions into the eight flat panes of the crystal.
+     const rows=[[.521,.358],[.48,.5],[.306,.698],[.142,.791],[0,.793]];
+     hull.grid(1,columns,(i,j)=>{
+       const sector=j*8/columns,edge=Math.floor(sector),angle=edge*TAU/8;
+       if(!i)return rp(j*step,.534,.314);
+       const a=rp(angle,...rows[0]),b=rp(angle+TAU/8,...rows[0]);
+       return a.map((x,k)=>mix(x,b[k],sector-edge));
+     },graphite,{wrap:true});
      for(let j=0;j<8;j++){
        const a=j*TAU/8,b=a+TAU/8;
        hull.grid(4,1,(i,k)=>rp(k?b:a,...rows[i]),glass);
@@ -296,17 +476,27 @@ function ovniGeometry(polished,paintId,kit={}){
      lathe([[.143,.785],[.146,.795],[.12,.807],[0,.81]],i=>[graphite,accent,accent,cyan][i],32);
    }else{
      const [,width,rise,lean,plan,roofCurve,taper]=CANOPIES[canopy];
-     const lift=rise*1.55,n=polished?28:12,m=polished?96:36;
+     const lift=rise*1.55,n=polished?32:16,m=columns;
      const power=(x,k)=>Math.sign(x)*pow(abs(x),k);
      const shape=(t,a)=>{
        const theta=PI*.5*t,r=.534*max(0,cos(theta))**roofCurve;
        const v=sin(theta),exp=1+(plan-1)*sin(PI*t);
        return [power(sin(a),exp)*r*(1+(width-.315)*v),.314+lift*v,lean*.64*v*v+r*power(cos(a),exp)*(1+taper*v*.58)];
      };
-     hull.grid(n,m,(i,j)=>shape(i/n,j*TAU/m),glass,{wrap:true});
      if(canopy==="sp486"){
-       lathe([[.475,.51],[.519,.536],[.52,.554],[.476,.565]],i=>[graphite,accent,ivory,graphite][i],96);
-     }else if(canopy==="sp496"){
+       // Follow the actual asymmetric glass rather than intersecting a torus.
+       const bands=[[0,.274,0,0,glass],[.274,.283,0,.009,graphite],
+         [.283,.29,.009,.012,edgeRim],[.29,.305,.012,.012,accent],
+         [.305,.312,.012,.009,edgeRim],[.312,.321,.009,0,graphite],[.321,1,0,0,glass]];
+       for(const [lo,hi,d0,d1,paint] of bands){
+         const rows=max(1,Math.round(n*(hi-lo)));
+         hull.grid(rows,m,(i,j)=>{
+           const t=i/rows,a=j*step;
+           return add(shape(mix(lo,hi,t),a),rp(a,mix(d0,d1,t),0));
+         },paint,{wrap:true});
+       }
+     }else hull.grid(n,m,(i,j)=>shape(i/n,j*TAU/m),glass,{wrap:true});
+     if(canopy==="sp496"){
        for(const side of [-1,1])tube(seq(n,t=>shape(t,side*1.05)),t=>.032-.017*t,accent,12);
      }else if(canopy==="sp480"){
        for(let i=0;i<4;i++)tube(seq(n,t=>shape(.75*t,PI*.25+i*PI*.5)),.017,alloy,10);
