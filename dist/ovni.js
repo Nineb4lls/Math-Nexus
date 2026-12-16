@@ -184,7 +184,8 @@ function ovniMovingParts(mount,base,phase,spin){
   const scale=base.size*mount.scale;
   return mount.ports.map(([x,y,z,k],i)=>{
     const center=apply3(orientation,[x,y,z]).map((v,j)=>anchor[j]+v*scale);
-    const animation=sensor?rotY(.41*Math.sin(phase*(mount.index%2+1))):rotZ((i?-1:1)*spin);
+    const sweep=mount.type==="binocular"?.13:mount.type==="antenna"?.82:.41;
+    const animation=sensor?rotY(sweep*Math.sin(phase*(mount.index%2+1))):rotZ((i?-1:1)*spin);
     return {...base,mesh:mount.movingPart,center,size:scale*k,orientation:mul3(orientation,animation)};
   });
 }
@@ -314,18 +315,19 @@ function ovniGeometry(polished,paintId,kit={}){
    // No second saucer, floating panels or hidden roof underneath it.
    const saturn=disc==="saturn",prism=disc==="prism";
    const lotus=disc==="lotus",vortex=disc==="vortex",titanDeck=disc==="titan";
+   const stellar=disc==="stellar",manta=disc==="manta",reactor=disc==="reactor";
    const columns=polished?192:96,steps=polished?32:16,step=TAU/columns;
    const rings=[],wrap=j=>(j+columns)%columns;
    const smooth=x=>{x=min(1,max(0,x));return x*x*(3-2*x)};
    const range=(x,lo,hi)=>smooth((x-lo)/(hi-lo));
-   const sectors=vortex?3:lotus?8:prism?6:4;
+   const sectors=vortex?3:lotus?8:prism||stellar?6:manta?2:reactor?12:4;
    const sector=columns/sectors;
    const phase=j=>((j+sector/2)%sector)-sector/2;
    const ring=(points,face)=>rings.push({points,face});
    const circle=(r,y,face)=>ring(Array.from({length:columns},(_,j)=>rp(j*step,r,y)),face);
    const edgeRim=tint(accent,.86),rimShadow=tint(accent,.52),dark=tint(graphite,.43);
    const seam=tint(ivory,.54),recess=tint(ivory,.77);
-   // The socket has a gasket, a chamfer and a narrow contact line. All six
+   // The socket has a gasket, a chamfer and a narrow contact line. All
    // canopies share the same first ring at radius .534 and height .314.
    circle(.534,.314,gasket);
    circle(.541,.319,graphite);
@@ -364,6 +366,20 @@ function ovniGeometry(polished,paintId,kit={}){
        extent=.008+.102*armor+.023*lobe;
        raise=.05*armor;
      }
+     if(stellar){
+       // Six softly pointed rays. The ridges taper into the valleys.
+       extent=.238*pow(lobe,2.25);
+       raise=.09*pow(lobe,2)-.026*(1-lobe);
+     }
+     if(manta){
+       const fin=pow(lobe,1.7);
+       extent=.014+.224*fin;
+       raise=.042-.074*fin+.03*cos(a);
+     }
+     if(reactor){
+       extent=.084;
+       raise=.084-.02*range(lobe,.18,.38);
+     }
      shoulder.push({a,u,lobe,extent,raise});
    }
    function deckPoint(t,j){
@@ -372,6 +388,23 @@ function ovniGeometry(polished,paintId,kit={}){
      const r=.64+.542*t+extent*t*t*(2-t);
      const baseY=.268-.055*t-.13*t*t;
      let y=baseY+rise*raise,angle=a;
+     if(stellar){
+       // Converge the mesh columns smoothly to taper the lights, without
+       // stair steps from switching painted columns along the ray.
+       const d=Math.sign(u)*.5-u;
+       angle+=d*TAU/sectors*.59*range(t,.2,.94)*Math.exp(-((d*5)**2));
+       y+=.035*t*t*lobe-.014*rise*Math.exp(-((u*10)**2));
+     }
+     if(manta){
+       // Sweep both sides back. The bearing below uses the same longitudes.
+       angle-=.36*sin(a)*smooth(t);
+       const ridge=range(lobe,.27,.49)*(1-range(lobe,.49,.89));
+       y+=.057*rise*ridge+.019*t*t*(1-lobe);
+     }
+     if(reactor){
+       const well=range(t,.47,.56)*(1-range(t,.69,.78))*range(lobe,.12,.39);
+       y+=.044*t*t-.031*well-.022*rise*Math.exp(-((u*11)**2));
+     }
      if(saturn)y+=.026*t*t;
      if(prism||lotus){
        // Narrow flutes separate the petals and facets, fading into both seals.
@@ -397,6 +430,32 @@ function ovniGeometry(polished,paintId,kit={}){
    }
    const deckPaint=(i,j)=>{
      const t=(i+.5)/steps,b=abs(phase(j+.5)),f=b/sector;
+     if(stellar){
+       if(f<.04&&t>.12)return seam;
+       if(t>.32&&t<.91){
+         if(f>.435&&t<.84&&t>.39)return cyan;
+         if(f>.402)return dark;
+         if(f>.37)return accent;
+       }
+     }
+     if(manta){
+       if(f>.268&&f<.305&&t>.17&&t<.96)return f>.278&&f<.295&&t<.86?cyan:dark;
+       if(f>.32&&t>.24&&t<.88){
+         const rib=Math.floor(t*16);
+         if(rib===6||rib===8||rib===10)return f<.475?recess:seam;
+       }
+       if(f<.021&&t>.18&&t<.9)return edgeRim;
+       if(f<.04&&t>.18&&t<.9)return recess;
+     }
+     if(reactor){
+       if(t>.835&&t<.91)return accent;
+       if(t>.455&&t<.775&&f>.12){
+         if(f>.18&&t>.55&&t<.68)return cyan;
+         return dark;
+       }
+       if(f<.055&&t>.12&&t<.84)return seam;
+       if(t>.26&&t<.33)return edgeRim;
+     }
      if(vortex&&t>.12&&t<.89){
        if(b<1&&t>.19&&t<.825)return cyan;
        if(b<2)return dark;
@@ -448,9 +507,9 @@ function ovniGeometry(polished,paintId,kit={}){
      roll(.037,-.064,.70,dark);
      roll(.028,-.066,.28,dark);
    }
-   const bearing=vortex?1.1:0;
-   ring(shoulder.map(({a})=>rp(a+bearing,1.204,.017)),dark);
-   ring(shoulder.map(({a})=>rp(a+bearing,1.194,.012)),dark);
+   const bearing=rings[endDeck].points.map(([x,,z])=>Math.atan2(x,z));
+   ring(bearing.map(a=>rp(a,1.204,.017)),dark);
+   ring(bearing.map(a=>rp(a,1.194,.012)),dark);
 
    // Share positions and normals at every color boundary. Separate vertex
    // indices keep glass, metal and luminous materials from bleeding together.
@@ -563,7 +622,16 @@ function ovniGeometry(polished,paintId,kit={}){
    }
    const pitch=TAU/sectors;
    if(pattern==="sweep"){
-     if(lotus||vortex){
+     if(stellar||reactor){
+       for(let j=0;j<sectors;j++){
+         const a=(j+.5)*pitch;
+         stroke(a-.32*pitch,a+.32*pitch,t=>(stellar?.17:.09)+.09*sin(PI*t),t=>.042*sin(PI*t));
+       }
+     }else if(manta){
+       for(const side of [-1,1])for(const a of [0,PI]){
+         stroke(a+side*.19,a+side*.79,t=>.31+.375*t,t=>.051*sin(PI*t));
+       }
+     }else if(lotus||vortex){
        for(let j=0;j<sectors;j++){
          const a=j*pitch;
          stroke(a+.19*pitch,a+.79*pitch,t=>.66-.32*t,t=>.048*sin(PI*t));
@@ -601,20 +669,34 @@ function ovniGeometry(polished,paintId,kit={}){
      let movingPart=inserts.get(insertKey);
      const turbine=family==="turbines",gem=family==="crystals";
      const twin=accessory==="twinFan",jet=accessory==="jet",radar=accessory==="radar",visor=accessory==="visor";
+     const binocular=accessory==="binocular",antenna=accessory==="antenna",satellite=accessory==="satellite";
+     const trio=accessory==="triFan",ringFan=accessory==="ringFan",pulse=accessory==="pulseJet";
      const port=rotX(PI/2),trim=paint?finishPart.tip:accent;
      const shell=finishPart.ivory,edge=tint(trim,.62),shade=tint(shell,.64);
-     const fanColor=kit.glowColor||"24f6e3",irisColor=kit.glowColor||(visor?"54e9ff":radar?"baff32":"ff9e1c");
+     const fanColor=kit.glowColor||"24f6e3";
+     const irisColor=kit.glowColor||(visor?"54e9ff":radar?"baff32":binocular?"36edff":antenna?"ff7b3d":satellite?"c684ff":"ff9e1c");
      const light=mat(turbine?fanColor:irisColor,2);
-     const jewel=mat(paint||(accessory==="diamond"?"38c1ff":accessory==="cluster"?"38ffc9":"b455ff"),.78);
-     const ports=twin?[[-.108,0,.119,.63],[.108,0,.119,.63]]:[[0,0,turbine?(jet?.242:.181):0,1]];
+     const gems={diamond:"38c1ff",cluster:"38ffc9",sunstone:"ffac22",moonstone:"78aeff",ruby:"ff2452"};
+     const jewel=mat(paint||gems[accessory]||"b455ff",.78);
+     const ports=trio?[[-.101,-.057,.087,.48],[.101,-.057,.087,.48],[0,.116,.087,.48]]:
+       twin?[[-.108,0,.119,.63],[.108,0,.119,.63]]:[[0,0,ringFan?.065:jet?.242:pulse?.191:turbine?.181:0,1]];
      // Identical parts share rotor or lens geometry, but have independent frames.
      if(!gem&&!movingPart){
        mesh=new MeshBuilder();
-       if(turbine){
-         const count=jet?6:10;
+       if(ringFan){
+         // Short curved blades run along the inside of the open annular duct.
+         for(let j=0;j<5;j++){
+           mesh.grid(4,8,(i,k)=>{
+             const t=i/4,f=k/8,a=TAU/5*(j+.26*t+.57*f);
+             const r=.126+.031*t+.022*(2*f-1)**2*(1-t);
+             return [r*sin(a),r*cos(a),.012*sin(PI*t)-.019*f];
+           },i=>[hot,light,light,cold,graphite][i]);
+         }
+       }else if(turbine){
+         const count=jet?6:pulse?5:10;
          for(let n=0;n<count;n++){
            mesh.grid(4,3,(r,c)=>{
-             const t=r/4,f=c/3,a=(n+.43*t*t+(.69-.13*t)*f)*TAU/count;
+             const t=r/4,f=c/3,a=(n+(pulse?-.36:.43)*t*t+(.69-.13*t)*f)*TAU/count;
              const rad=.023+.106*t;
              const q=[sin(a)*rad,cos(a)*rad,.012*sin(f*PI)+.013*(1-t)];
              q.normal=unit([.5*cos(a)*(2*f-1),-.5*sin(a)*(2*f-1),1]);return q;
@@ -622,6 +704,26 @@ function ovniGeometry(polished,paintId,kit={}){
          }
          lathe([[.044,-.009],[.043,.01],[.035,.028],[.026,.034],[0,.035]],
            i=>[graphite,trim,silver,jet?hot:cyan,cyan][i],30,O,port);
+       }else if(binocular||satellite){
+         const lens=(x,r,z)=>{
+           const profile=[[1,-.065],[1,-.01],[.95,.004],[.79,.01],[.74,.006],[.66,.013],
+             [.61,.019],[.54,.018],[.51,.022],[.38,.032],[0,.041]];
+           lathe(profile.map(([a,h])=>[a*r,h]),i=>[shade,edge,trim,trim,gasket,light,light,graphite,
+             mat(irisColor,1.13),mat(irisColor,1.13),mat(irisColor,1.13)][i],32,[x,0,z],port);
+           orb([x-r*.2,r*.24,z+.035],[.011,.009,.004],hot,I,12,8);
+         };
+         if(binocular)for(const side of [-1,1])lens(side*.102,.095,.095);
+         else lens(0,.099,.146);
+       }else if(antenna){
+         // The two curved receivers pivot around a single illuminated mast.
+         lathe([[.071,-.044],[.066,.006],[.044,.034],[.026,.045],[.022,.144],[.034,.151]],
+           i=>[edge,shell,trim,silver,edge,trim][i],24);
+         orb([0,.177,0],[.046,.046,.046],light,I,24,14);
+         for(const side of [-1,1]){
+           const arm=seq(polished?14:7,t=>[side*(.028+.123*sin(1.95*t)),.158*t*t-.02,0]);
+           tube(arm,t=>.022-.01*t,trim,10);
+           orb(arm.at(-1),[.022,.022,.022],light,I,14,10);
+         }
        }else if(visor){
          // Wide scanner with a luminous slit and two separate status dots.
          orb([0,.008,.111],[.158,.074,.051],gasket,I,32,16,.53);
@@ -646,6 +748,24 @@ function ovniGeometry(polished,paintId,kit={}){
        movingPart=mesh.finish();inserts.set(insertKey,movingPart);mesh=hull;
      }
      function pod([x,y,z,k]){
+       if(ringFan){
+         lathe([[.151,-.078],[.167,-.1],[.193,-.088],[.215,-.054],[.222,-.024],
+           [.222,.017],[.214,.048],[.205,.062],[.196,.079],[.171,.081],[.159,.076],
+           [.15,.061],[.15,.025],[.149,-.044],[.151,-.078]],
+           i=>[graphite,trim,edge,shell,shell,edge,light,trim,trim,silver,gasket,light,graphite,graphite,graphite][i],
+           60,O,port);
+         return;
+       }
+       if(pulse){
+         // The luminous bands are inset into the flared exhaust.
+         lathe([[0,-.297],[.074,-.295],[.098,-.252],[.114,-.24],[.117,-.219],[.107,-.21],[.115,-.183],
+           [.132,-.166],[.133,-.141],[.117,-.13],[.126,-.105],[.146,-.086],[.149,-.06],[.137,-.045],
+           [.155,.032],[.193,.13],[.209,.144],[.21,.17],[.198,.197],[.16,.209],[.15,.201],
+           [.139,.18],[.137,.147],[0,.14]],
+           i=>[cold,light,trim,edge,graphite,light,trim,shell,graphite,light,trim,shell,graphite,light,
+             shell,shell,trim,trim,edge,light,light,gasket,gasket,gasket][i],48,O,port);
+         return;
+       }
        const rows=jet?
          [[0,-.30],[.077,-.291],[.095,-.27],[.115,-.236],[.136,-.227],[.139,-.201],
            [.141,-.195],[.145,-.19],[.161,.078],[.184,.111],[.192,.164],[.182,.19],
@@ -656,10 +776,20 @@ function ovniGeometry(polished,paintId,kit={}){
        const paints=jet?
          [cold,edge,graphite,edge,trim,light,edge,shell,shade,trim,edge,light,trim,edge,titan,gasket,gasket,gasket]:
          [graphite,shade,shade,shell,shell,shell,shell,shell,edge,trim,trim,trim,trim,edge,graphite,gasket,gasket,gasket];
-       lathe(rows.map(([r,h])=>[r*k,h*k]),i=>paints[i],48,[x,y,0],port);
+       lathe(rows.map(([r,h])=>[r*k,h*k]),i=>paints[i],trio?30:48,[x,y,0],port);
      }
      // Flat faces with light and dark cuts, including a translucent-looking
      // core simulated with vertex colors in both versions of the renderer.
+     function face(a,b,c,shade,tone=jewel){
+       const normal=unit(vcross(sub(b,a),sub(c,a)));
+       const index=hull.vertices.length/VERTEX_SIZE;
+       for(const pt of [a,b,c]){
+         const light=range(pt[1],.01,.34);
+         const color=tone.slice(0,3).map(v=>min(1,v*shade*(.96+.44*light)+.39*light*light*shade));
+         hull.vertices.push(...pt,...normal,0,0,...color,.81);
+       }
+       hull.indices.push(index,index+1,index+2);
+     }
      function shard(rows,sides,offset,rot,tone){
        const bands=[.57,1.17,.78,1.22,.74,1.03,.63,1.13];
        for(let j=0;j<sides;j++){
@@ -667,25 +797,59 @@ function ovniGeometry(polished,paintId,kit={}){
            const [r,h,twist]=rows[i];
            return at(offset,rot,rp(TAU*(j+c+twist)/sides,r,h));
          };
-         const face=(a,b,c,shade)=>{
-           const normal=unit(vcross(sub(b,a),sub(c,a)));
-           const index=hull.vertices.length/VERTEX_SIZE;
-           for(const pt of [a,b,c]){
-             const light=range(pt[1],.01,.34);
-             const color=tone.slice(0,3).map(v=>min(1,v*shade*(.96+.44*light)+.39*light*light*shade));
-             hull.vertices.push(...pt,...normal,0,0,...color,.81);
-           }
-           hull.indices.push(index,index+1,index+2);
-         };
          for(let i=0;i<rows.length-1;i++){
            const a=point(i,0),b=point(i,1),c=point(i+1,0),d=point(i+1,1);
-           face(a,b,c,bands[(j+3*i)%8]);
-           if(rows[i+1][0])face(b,d,c,bands[(j+3*i+1)%8]);
+           face(a,b,c,bands[(j+3*i)%8],tone);
+           if(rows[i+1][0])face(b,d,c,bands[(j+3*i+1)%8],tone);
          }
        }
      }
      function crystal(){
-       if(accessory==="diamond"){
+       if(accessory==="sunstone"||accessory==="moonstone"){
+         const sun=accessory==="sunstone";
+         // A faceted setting bridges the bottom point to the adjustable base.
+         lathe([[.076,-.026],[.089,.004],[.079,.026],[.066,.04],[.059,.052],[0,.053]],
+           i=>[graphite,edge,trim,trim,edge,edge][i],28);
+         for(const side of [-1,1]){
+           const facet=(a,b,c,k)=>side>0?face(a,b,c,k):face(a,c,b,k);
+           const point=(a,r,z)=>[r*cos(a),.19+r*sin(a),side*z];
+           if(sun){
+             for(let j=0;j<16;j++){
+               const a=j*TAU/16,b=(j+1)*TAU/16;
+               const p=point(a,j%2?.109:.18,0),q=point(b,j%2?.18:.109,0);
+               const u=point(a,.083,.065),v=point(b,.083,.065);
+               facet(p,q,u,j%2?.72:1.15);
+               facet(q,v,u,j%2?.88:1.32);
+               facet(u,v,point(0,0,.091),j%2?1.12:1.38);
+             }
+           }else{
+             // Both arcs meet at the tips. A raised ridge splits the crescent
+             // into bevels on both sides so it also reads from behind.
+             const n=16;
+             const arc=i=>{
+               const t=2*i/n-1,a=2.18*t;
+               const outer=point(PI-a,.175,0);
+               const inner=[.115-.148*cos(1.47*t),.19+.144*sin(1.47*t),0];
+               const mid=times(add(outer,inner),.5);
+               mid[2]=side*.065*(1-t*t);
+               return i===0||i===n?[outer,outer,outer]:[outer,mid,inner];
+             };
+             for(let j=0;j<n;j++){
+               const [a,b,c]=arc(j),[d,e,f]=arc(j+1);
+               if(j){facet(a,b,d,j%2?.74:.88);facet(b,c,e,1.19);}
+               if(j<n-1){facet(d,b,e,1.05);facet(e,c,f,j%2?.85:1.28);}
+             }
+           }
+         }
+       }else if(accessory==="ruby"){
+         const cut=rotX(.41),center=[0,.02,-.048];
+         shard([[.036,-.036,0],[.164,.126,0],[.169,.154,0],[.134,.205,.5],[.091,.233,0],[0,.233,0]],9,center,cut,jewel);
+         for(let i=0;i<4;i++){
+           const a=TAU*i/4+PI*.25,tip=at(center,cut,rp(a,.165,.138));
+           rod(rp(a,.063,-.015),tip,.012,trim,10);
+           orb(tip,[.017,.02,.017],silver,I,12,8);
+         }
+       }else if(accessory==="diamond"){
          shard([[.067,-.024,0],[.143,.118,0],[.142,.14,0],[.083,.23,.5],[0,.235,.5]],8,O,I,jewel);
        }else if(accessory==="cluster"){
          shard([[.048,-.016,0],[.066,.232,0],[0,.364,.27]],6,O,I,jewel);
@@ -700,11 +864,12 @@ function ovniGeometry(polished,paintId,kit={}){
      zones.push({part:"accessory",mount:id,start:hull.indices.length});
      const offset=hull.vertices.length;
      const radius=turbine?.169:gem?.153:.131;
-     const lift=gem?.062:turbine?(twin?.183:.234):.254;
+     const lift=gem?.062:turbine?(twin?.183:trio?.204:ringFan?.298:.234):.254;
      const profile=[[1,-.026],[1,.003],[.974,.017],[.89,.038],[.78,.048],[.695,.046],[.61,.036],[0,.036]];
      lathe(profile.map(([r,h])=>[r*radius,h]),i=>[gasket,edge,trim,trim,edge,graphite,gasket,gasket][i],48);
      if(!gem){
-       if(turbine)lathe([[.111,.004],[.119,.055],[.11,.089],[.084,lift-.016]],i=>i<2?shade:graphite,32);
+       if(ringFan)lathe([[.116,.012],[.108,.058],[.086,.09],[.071,.119]],i=>i===1?edge:shade,32);
+       else if(turbine)lathe([[.111,.004],[.119,.055],[.11,.089],[.084,lift-.016]],i=>i<2?shade:graphite,32);
        else lathe([[.075,.012],[.077,.056],[.053,.081],[.052,.113],[.06,.128],[.06,.207]],
          i=>[graphite,edge,silver,trim,graphite,graphite][i],32);
      }
@@ -712,7 +877,31 @@ function ovniGeometry(polished,paintId,kit={}){
      if(gem)crystal();
      else if(turbine){
        for(const port of ports)pod(port);
+       if(trio)orb([0,-.019,-.023],[.157,.139,.076],shade,I,24,14,.76);
        if(twin)orb(O,[.175,.081,.122],shade,I,24,14,.7);
+     }else if(binocular){
+       orb([0,-.031,-.013],[.16,.074,.079],shade,I,20,12,.66);
+       for(const side of [-1,1])orb([side*.102,0,0],[.101,.105,.103],shell,I,28,16,.72);
+     }else if(antenna){
+       orb([0,-.048,0],[.092,.061,.092],shell,I,24,12,.72);
+     }else if(satellite){
+       orb(O,[.113,.118,.143],shell,I,28,18,.66);
+       const panel=mat("263988",.53),cell=mat("566eff",.72),line=mat("8ac4ff",.82);
+       for(const side of [-1,1]){
+         const turn=mul3(rotZ(side*.21),rotX(-.32)),p=q=>apply3(turn,q);
+         const mid=side*.215;
+         rod(p([side*.083,0,0]),p([mid,0,0]),.02,trim,12);
+         orb(p([mid,0,0]),[.088,.125,.019],trim,turn,24,14,.22);
+         // Six blue solar cells with a thin silver grid, attached to the hinge.
+         for(const face of [-1,1]){
+           const tile=(x,y,w,h,depth,color)=>mesh.grid(1,1,(i,j)=>
+             p([mid+x+(j-.5)*w,y+(i-.5)*h,face*depth]),color,{flip:face<0});
+           tile(0,0,.149,.22,.0195,line);
+           for(let row=-1;row<=1;row++)for(const col of [-1,1]){
+             tile(col*.036,row*.072,.068,.067,.021,row*col===-1?cell:panel);
+           }
+         }
+       }
      }else{
        const dims=visor?[.19,.108,.137]:radar?[.112,.112,.112]:[.146,.146,.146];
        orb(O,dims,shell,I,40,24,visor?.61:1);
@@ -733,6 +922,53 @@ function ovniGeometry(polished,paintId,kit={}){
        const pt=rp(a,.534*cos(t),.314+.425*sin(t));
        pt.normal=unit(rp(a,.425*cos(t),.534*sin(t)));return pt;
      },glass,{wrap:true});
+   }else if(canopy==="horizon"||canopy==="triad"||canopy==="beacon"){
+     // Each row gives the radius, height and material of the strip above it.
+     // Split at material changes while keeping the same contact circle and normals.
+     const triad=canopy==="triad";
+     const profile=canopy==="horizon"?[
+       [.534,.314,graphite],[.54,.335,glass],[.546,.37,glass],[.542,.405,glass],
+       [.51,.461,glass],[.451,.514,glass],[.415,.534,gasket],[.414,.542,accent],
+       [.422,.55,accent],[.405,.559,ivory],[.348,.573,ivory],[.185,.591,ivory],
+       [.129,.591,edgeRim],[.11,.582,graphite],[.094,.583,cyan],[.082,.587,glass],
+       [0,.593]
+     ]:triad?[
+       [.534,.314,glass],[.528,.354,glass],[.487,.456,glass],[.436,.557,glass],
+       [.368,.654,glass],[.292,.731,glass],[.207,.78,glass],[.13,.8,gasket],
+       [.122,.811,accent],[.107,.82,accent],[.077,.824,cyan],[0,.827]
+     ]:[
+       [.534,.314,ivory],[.504,.358,ivory],[.452,.388,edgeRim],[.426,.4,graphite],
+       [.415,.42,cyan],[.415,.438,graphite],[.422,.452,accent],[.418,.47,glass],
+       [.407,.52,glass],[.401,.69,glass],[.39,.751,gasket],[.393,.763,accent],
+       [.4,.778,accent],[.387,.795,ivory],[.335,.828,ivory],[.251,.852,ivory],
+       [.159,.867,graphite],[.143,.874,accent],[.118,.885,cyan],[.098,.922,cyan],
+       [.06,.949,hot],[0,.956]
+     ];
+     const shape=(i,a)=>{
+       const [radius,y]=profile[i];
+       if(!triad)return rp(a,radius,y);
+       const t=range(y,.314,.8);
+       return rp(a,radius*(1+.135*sin(PI*t)*cos(3*a)),y);
+     };
+     for(let lo=0,hi;lo<profile.length-1;lo=hi){
+       const paint=profile[lo][2];
+       hi=lo+1;
+       while(profile[hi][2]===paint)hi++;
+       hull.grid(hi-lo,columns,(i,j)=>{
+         const k=lo+i,a=j*step,p=shape(k,a);
+         const slope=sub(shape(min(k+1,profile.length-1),a),shape(max(0,k-1),a));
+         p.normal=profile[k][0]?unit(vcross(sub(shape(k,a+step),shape(k,a-step)),slope)):[0,1,0];
+         return p;
+       },paint,{wrap:true});
+     }
+     if(triad){
+       for(let i=0;i<3;i++){
+         const a=PI*(2*i+1)/3;
+         const arc=profile.slice(0,9).map((_,j)=>shape(j,a));
+         tube(arc,t=>.045-.022*t,accent,polished?14:8);
+         tube(arc.slice(1,7).map((p,j)=>add(p,rp(a,.039-.0027*j,.009+j*.0025))),.008,cyan,8);
+       }
+     }
    }else if(canopy==="crystal"){
      // Circular seat transitions into the eight flat panes of the crystal.
      const rows=[[.521,.358],[.48,.5],[.306,.698],[.142,.791],[0,.793]];

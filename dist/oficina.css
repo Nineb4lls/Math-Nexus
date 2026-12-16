@@ -416,7 +416,13 @@
 }
 @media(max-width:740px) and (orientation:portrait){
   .mount-control{position:relative;top:auto;right:auto;width:100%;font-size:12px;flex:none}
-  #oficina-opcoes[data-category=accessory] #category-options{max-height:23dvh;padding-block:3px}
+  #oficina-opcoes:is([data-category=disc],[data-category=canopy]) #category-options{max-height:min(30dvh,224px);padding-block:2px}
+  #oficina-opcoes fieldset:is([data-part=disc],[data-part=canopy])>div{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:3px}
+  #oficina-opcoes fieldset:is([data-part=disc],[data-part=canopy]) span{min-height:0;line-height:1.12}
+  #oficina-opcoes fieldset[data-part=canopy] .part-price{min-height:1.25em}
+  #oficina-opcoes fieldset[data-part=canopy] canvas{height:clamp(25px,9dvh - 28px,40px);object-fit:contain}
+  #oficina-opcoes[data-category=disc] fieldset[data-part=disc] canvas{height:clamp(30px,9dvh - 15px,47px);object-fit:contain}
+  #oficina-opcoes[data-category=accessory] #category-options{max-height:min(24dvh,174px);padding-block:3px}
   #oficina-opcoes [data-part=accessory] .drive-tabs{margin-bottom:2px}
   #oficina-opcoes [data-part=accessory] .drive-tabs button{padding:2px 0}
   #oficina .accessory-add{font-size:12px;padding:1px 0 2px}
@@ -432,9 +438,9 @@
   #oficina.editing-accessory:not(.bay-clean) .bay-tip{display:none}
 }
 @media(max-width:740px) and (orientation:portrait) and (max-height:770px){
-  #oficina-opcoes[data-category=accessory] #category-options{max-height:112px}
-  #oficina-opcoes fieldset[data-part=accessory] canvas{height:28px}
-  #oficina.editing-accessory:not(.bay-clean) .bay-tip{display:none}
+  #oficina-opcoes[data-category=accessory] fieldset[data-part=accessory] canvas{height:clamp(23px,4dvh,29px)}
+  #oficina-opcoes fieldset[data-part=accessory]>div{row-gap:2px}
+  #oficina .accessory-add{line-height:1.1}
 }
 @media(max-width:360px) and (orientation:portrait){
   .mount-axes{gap:3px}
@@ -449,4 +455,17 @@
   .mount-control{width:min(52vw,410px);font-size:11px;top:1.5dvh}
   #oficina .mount-row .mount-reset{min-height:25px}
   #oficina .mount-axes button{height:1.6em}
+}
+
+@media(max-width:740px) and (max-height:665px) and (orientation:portrait){
+  #oficina .accessory-add{flex-direction:row;justify-content:flex-start;gap:2px;font-size:11px;min-height:30px}
+  #oficina-opcoes[data-category=accessory] fieldset[data-part=accessory] canvas{width:34px;height:24px}
+  #oficina .accessory-add::after{font-size:10px;right:0;top:0}
+  #oficina .mount-row .mount-reset,#oficina .mount-row .mount-remove{min-height:27px}
+  #oficina .mount-axes button{height:27px}
+}
+@media(max-width:740px) and (max-height:600px) and (orientation:portrait){
+  #oficina.editing-accessory .bay-actions button{min-height:30px}
+  #oficina-opcoes[data-category=accessory] .category-window{height:40px}
+  #oficina-opcoes[data-category=accessory] .oficina-categorias{padding-top:2px}
 }

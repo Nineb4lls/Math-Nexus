@@ -247,10 +247,10 @@ test('trocar o conjunto de três peças por duas limpa só a posição e o adesi
   kit.accessory='none';trimAccessory(kit);
   assert.deepEqual(kit,{accessory:'none',decals:[{...stamp,part:'body'}]});
 });
-test('as bases seguem o relevo dos seis discos ao mover, girar e redimensionar as peças',()=>{
+test('as bases seguem o relevo de todos os discos ao mover, girar e redimensionar as peças',()=>{
   const {ovniGeometry,OVNI_OPTIONS,positionOvniMounts,VERTEX_SIZE:S}=preview();
   for(const [n,{id:disc}] of OVNI_OPTIONS.disc.entries()){
-    const accessory=['amethyst','orb','fan','cluster','radar','twinFan'][n];
+    const accessory=['amethyst','orb','fan','cluster','radar','twinFan','moonstone','satellite','triFan'][n];
     const model=ovniGeometry(false,'eclipse',{disc,accessory});
     assert.equal(Object.keys(model.mounts).length,n%3===0?3:2);
     const {vertices:v}=model.hull;
@@ -282,7 +282,7 @@ test('rotores e sensores ficam imóveis na edição e animam em voo sem mudar o 
     const orientations=()=>parts().map(p=>p.orientation);
     renderer.ovniPaused=true;
     const fixed=orientations();
-    assert.equal(fixed.length,accessory==='twinFan'?4:2);
+    assert.equal(fixed.length,accessory==='triFan'?6:accessory==='twinFan'?4:2);
     assert.deepEqual(orientations(),fixed);
     renderer.ovniPaused=false;
     assert.notDeepEqual(orientations(),orientations());
@@ -372,4 +372,68 @@ test('nove turbinas duplas cabem na malha de 16 bits e usam um único rotor comp
   assert.ok(indices.every(i=>i<vertices.length/S));
   assert.equal(model.movingParts.length,1);
   assert.equal(frame(model).filter(cmd=>cmd.mesh===model.movingParts[0]).length,18);
+});
+
+test('pontas e lentes selecionam o acessório em vez da superfície atrás dele',()=>{
+  const workshop=fs.readFileSync(path.join(__dirname,'../dist/oficina.js'),'utf8');
+  const {ShipWorkshop,ovniGeometry,apply3,IDENTITY3}=vm.runInNewContext(
+    source+'\n'+workshop+'\n({ShipWorkshop,ovniGeometry,apply3,IDENTITY3})',{
+      BAY_SHIP:{position:[0,0,0],size:1},mix:(a,b,t)=>a+(b-a)*t,
+      limit:(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
+    });
+  const shop=Object.assign(Object.create(ShipWorkshop.prototype),{
+    renderer:{},panel:{dataset:{category:'accessory'}},
+    bench:{getBoundingClientRect:()=>({left:0,top:0,width:1280,height:720})},
+    camera:{orientation:IDENTITY3,eye:([x,y,z])=>[x,y,z-6],focal:840}
+  });
+  for(const [type,local] of [['antenna',[0,.177,0]],['binocular',[.102,0,.127]],['satellite',[0,0,.185]]]){
+    const model=shop.renderer.ship=ovniGeometry(false,'azul',{
+      disc:'reactor',canopy:'beacon',accessories:{slot4:{type}},mountPoses:{slot4:{at:[0,240,930]}}
+    });
+    const m=model.mounts.slot4;
+    const [x,y,z]=apply3(m.rotation,local).map((v,i)=>m.pivot[i]+v);
+    const event={clientX:640+840*x/(6-z),clientY:360-840*y/(6-z)};
+    for(const category of ['accessory','paint']){
+      shop.panel.dataset.category=category;
+      const hit=shop.pickSurface(event);
+      assert.ok(hit?.insert,type);
+      assert.equal(model.zones[hit.zone].mount,'slot4');
+    }
+    assert.notEqual(shop.pickSurface(event,true)?.part,'accessory');
+    shop.panel.dataset.category='decals';
+    assert.ok(!shop.pickSurface(event)?.insert);
+  }
+});
+
+test('as três turbinas do Trio têm seus rotores e nove unidades cabem no mesmo OVNI',()=>{
+  const {ovniGeometry,frame,VERTEX_SIZE:S}=preview();
+  const accessories=Object.fromEntries(Array.from({length:9},(_,i)=>['slot'+(i+1),{type:'triFan'}]));
+  const model=ovniGeometry(true,'eclipse',{disc:'stellar',canopy:'triad',drive:'triplo',pattern:'rays',accessories});
+  assert.ok(model.hull.vertices.length/S<65536);
+  assert.ok(model.hull.vertices.every(Number.isFinite));
+  assert.equal(model.movingParts.length,1);
+  const rotors=frame(model).filter(x=>x.mesh===model.movingParts[0]);
+  assert.equal(rotors.length,27);
+  assert.equal(new Set(rotors.slice(0,3).map(x=>x.center.join(','))).size,3);
+});
+
+test('arraste seguido de toque adiciona só uma peça por gesto, mesmo sem o clique do navegador',()=>{
+  const {OvniAccessoryEditor}=preview(),added=[],events={};
+  const button={dataset:{accessory:'satellite'},setPointerCapture(){},addEventListener(k,fn){events[k]=fn;}};
+  const edit={editable:true,shop:{stopCamera(){},bench:{getBoundingClientRect:()=>({left:0,top:0})}},
+    target:{classList:{toggle(){}},style:{}},atScreen:()=>[444,123,740],add:(type,at)=>added.push([type,at])};
+  OvniAccessoryEditor.prototype.bindAdd.call(edit,button);
+  const send=(type,x)=>events[type]({type,pointerId:3,isPrimary:true,button:0,clientX:x,clientY:40});
+  send('pointerdown',4);send('pointermove',175);send('pointerup',175);send('lostpointercapture',175);
+  button.onclick({detail:1,pointerType:'touch'});
+  assert.deepEqual(added,[['satellite',[444,123,740]]]);
+  send('pointerdown',4);send('pointerup',4);
+  assert.equal(added.length,2);
+  send('pointerdown',5);send('pointerup',5);button.onclick({detail:1,pointerType:'mouse'});
+  assert.equal(added.length,3);
+  send('pointerdown',6);send('pointercancel',6);
+  assert.equal(added.length,3);
+  button.onclick({detail:0,pointerType:''});
+  assert.equal(added.length,4);
+  assert.ok(added.slice(1).every(([type,at])=>type==='satellite'&&at===undefined));
 });

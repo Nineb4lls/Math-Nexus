@@ -296,7 +296,7 @@ class ShipWorkshop {
       const accessory=part==="accessory";
       const model=ovniGeometry(false,accessory?"eclipse":"azul",accessory?{accessories:{slot1:{type:id}}}:{[part]:id});
       const [pitch,yaw,shift,zoom]={
-        disc:[.53,-.38,-.07,23],canopy:[.21,-.64,-.49,47],lights:[.02,0,.055,62],
+        disc:[.64,-.38,-.07,22],canopy:id==="beacon"?[.21,-.64,-.59,42]:[.21,-.64,-.49,47],lights:[.02,0,.055,62],
         pattern:[1.13,-.32,0,17],accessory:[.36,-.42,0,20],drive:[-1.18,-.28,.15,34]
       }[part];
       const orientation=mul3(rotX(pitch),rotY(yaw));
@@ -656,41 +656,55 @@ class ShipWorkshop {
     // Pointer hover can run every frame. Reuse the projected vertices until
     // either the mesh or its view changes, including resizing and clean view.
     const cache=bare?"baseProjection":"projection";
-    const view=[cam.focal,...cam.orientation,...cam.eye(BAY_SHIP.position),bare?null:this.renderer.mountPoseKey].join("/");
+    const inserts=!bare&&model.movingParts?.length&&this.panel?.dataset.category!=="decals";
+    const view=[cam.focal,...cam.orientation,...cam.eye(BAY_SHIP.position),bare?null:this.renderer.mountPoseKey,inserts].join("/");
     if(this[cache]?.hull!==model.hull||this[cache].view!==view){
-      const points=[];
-      for(const {vertices:v} of model.belt?[model.hull,model.belt]:[model.hull]){
+      const layers=[];
+      const project=(mesh,pose,zone)=>{
+        const v=mesh.vertices,points=[];
         for(let j=0;j<v.length;j+=VERTEX_SIZE){
-          const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+v[j+k]*BAY_SHIP.size));
+          const p=pose?apply3(pose.orientation,v.subarray(j,j+3)):null;
+          const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+BAY_SHIP.size*
+            (pose?pose.center[k]+p[k]*pose.size:v[j+k])));
           points.push([-a*cam.focal/c,-b*cam.focal/c,-1/c]);
         }
+        layers.push({mesh,points,zone});
+      };
+      project(model.hull);
+      if(model.belt)project(model.belt);
+      // The antenna tips, lenses and rotors are separate flight meshes. In
+      // the workshop they are stationary and select the same part as the base.
+      if(inserts){
+        const base={orientation:IDENTITY3,center:[0,0,0],size:1};
+        for(const [i,z] of model.zones.entries()){
+          if(!z.mount)continue;
+          for(const pose of ovniMovingParts(model.mounts[z.mount],base,0,0))project(pose.mesh,pose,i);
+        }
       }
-      this[cache]={hull:model.hull,view,points};
+      this[cache]={hull:model.hull,view,layers};
     }
-    const {points}=this[cache];
-    let depth=0,hit=null,zone=-1;
-    const {vertices:v,indices:idx}=model.hull;
-    const total=idx.length+(model.belt?.indices.length||0);
-    let faces=idx,offset=0;
-    for(let j=0;j<total;j+=3){
-      if(j===idx.length){faces=model.belt.indices;offset=v.length/VERTEX_SIZE;}
-      const i=j<idx.length?j:j-idx.length;
-      while(model.zones[zone+1]?.start<=j)zone++;
-      if(bare&&model.zones[zone]?.mount)continue;
-      const a=points[offset+faces[i]],b=points[offset+faces[i+1]],c=points[offset+faces[i+2]];
-      const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1],det=bx*cy-by*cx;
-      if(Math.abs(det)<.00001)continue;
-      const u=((x-a[0])*cy-(y-a[1])*cx)/det,w=(bx*(y-a[1])-by*(x-a[0]))/det;
-      if(u<0||w<0||u+w>1)continue;
-      const d=(1-u-w)*a[2]+u*b[2]+w*c[2];
-      // The fuselage is built before the first named zone. Empty space stays null.
-      if(d>depth){
-        depth=d;
-        hit={zone,part:j>=idx.length?"lights":model.zones[zone]?.part??"body",start:i,
-          belt:j>=idx.length,weights:[(1-u-w)*a[2]/d,u*b[2]/d,w*c[2]/d]};
+    let depth=0,hit=null;
+    for(const {mesh,points,zone:mountZone} of this[cache].layers){
+      const faces=mesh.indices,belt=mesh===model.belt;
+      let zone=mountZone??-1;
+      for(let i=0;i<faces.length;i+=3){
+        if(mesh===model.hull)while(model.zones[zone+1]?.start<=i)zone++;
+        if(bare&&model.zones[zone]?.mount)continue;
+        const a=points[faces[i]],b=points[faces[i+1]],c=points[faces[i+2]];
+        const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1],det=bx*cy-by*cx;
+        if(Math.abs(det)<.00001)continue;
+        const u=((x-a[0])*cy-(y-a[1])*cx)/det,w=(bx*(y-a[1])-by*(x-a[0]))/det;
+        if(u<0||w<0||u+w>1)continue;
+        const d=(1-u-w)*a[2]+u*b[2]+w*c[2];
+        if(d>depth){
+          depth=d;
+          hit=mountZone!=null?{zone,part:"accessory",insert:true}:
+            {zone,part:belt?"lights":model.zones[zone]?.part??"body",start:i,
+              belt,weights:[(1-u-w)*a[2]/d,u*b[2]/d,w*c[2]/d]};
+        }
       }
     }
-    if(!hit||(!bare&&hit.part==="lights"))return hit;
+    if(!hit||hit.insert||(!bare&&hit.part==="lights"))return hit;
     // Undo perspective before interpolating the local position and surface normal.
     const mesh=hit.belt?model.belt:model.hull;
     const sample=k=>hit.weights.reduce((x,q,j)=>x+q*mesh.vertices[mesh.indices[hit.start+j]*VERTEX_SIZE+k],0);
@@ -1338,10 +1352,11 @@ class ShipWorkshop {
     const stacked=compact&&!clean;
     const heightLimit=stacked?Math.max(h*.4,h-304):h*1.34;
     const kit=disc&&this.draft.ovniKit;
-    const extended=kit&&(kit.disc==="saturn"||Object.keys(ovniAccessories(kit)).length);
+    const wideDisc=kit&&(kit.disc==="stellar"||kit.disc==="manta");
+    const extended=kit&&(["saturn","reactor"].includes(kit.disc)||Object.keys(ovniAccessories(kit)).length);
     const editingAccessory=!clean&&this.accessoryEditor?.open;
     const accessoryScale=editingAccessory ? (compact ? .79 : .805) : (kit?.mountPoses ? .79 : 0);
-    camera.focal=Math.min(w*(compact?1.12:.86),heightLimit)*(accessoryScale||(extended?.81:wide));
+    camera.focal=Math.min(w*(compact?1.12:.86),heightLimit)*(wideDisc?.775:accessoryScale||(extended?.81:wide));
     const dx=clean||compact?0:Math.min(w*.16,244);
     let dy=editingAccessory?-h*.052:stacked?(disc?-h*.125:(editingWings?61:39)-h*.16):0;
     if(editingAccessory&&compact){

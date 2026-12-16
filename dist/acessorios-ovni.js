@@ -186,13 +186,16 @@ class OvniAccessoryEditor{
     const end=e=>{
       if(!start||e.pointerId!==start.pointer)return;
       start=null;this.target.hidden=true;
-      if(!dragged||e.type!=="pointerup"||!this.editable)return;
+      if(e.type!=="pointerup"||!this.editable)return;
+      // Some touch browsers suppress the click immediately after a drag.
+      // End taps and drops here once, leaving click for keyboard activation.
+      if(!dragged)return this.add(type);
       const b=s.bench.getBoundingClientRect();
       const at=this.atScreen(e.clientX-b.left,e.clientY-b.top);
       if(at)this.add(type,at);
     };
     for(const name of ["pointerup","pointercancel","lostpointercapture"])button.addEventListener(name,end);
-    button.onclick=e=>{if(!dragged||!e.detail)this.add(type);};
+    button.onclick=e=>{if(!e.detail&&!e.pointerType)this.add(type);};
   }
   get pose(){return this.shop.draft.ovniKit?.mountPoses?.[this.id]||{};}
   pick(e){

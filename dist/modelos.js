@@ -257,8 +257,10 @@ function readDecals(list,disc=false){
 // The disc has its own fittings, but shared designs keep their original unlock keys.
 const OVNI_OPTIONS={
   disc:[{id:"classic",name:"Clássico"},{id:"saturn",name:"Saturno"},{id:"prism",name:"Prisma"},
-    {id:"lotus",name:"Lótus"},{id:"vortex",name:"Vórtice"},{id:"titan",name:"Titã"}],
-  canopy:[...SHIP_OPTIONS.cockpit,{id:"crystal",name:"Cristal"}],
+    {id:"lotus",name:"Lótus"},{id:"vortex",name:"Vórtice"},{id:"titan",name:"Titã"},
+    {id:"stellar",name:"Estelar"},{id:"manta",name:"Arraia"},{id:"reactor",name:"Reator"}],
+  canopy:[...SHIP_OPTIONS.cockpit,{id:"crystal",name:"Cristal"},
+    {id:"horizon",name:"Horizonte"},{id:"triad",name:"Tríade"},{id:"beacon",name:"Farol"}],
   lights:[{id:"oval",name:"Ovais"},{id:"pulse",name:"Pulso"},{id:"arc",name:"Arcos"},
     {id:"twin",name:"Gêmeas"},{id:"star",name:"Estrelas"},{id:"ion",name:"Íon"}],
   pattern:[{id:"sweep",name:"Rastro"},{id:"clean",name:"Liso"},{id:"rays",name:"Raios"},
@@ -268,12 +270,21 @@ const OVNI_OPTIONS={
     {id:"fan",name:"Hélice",family:"turbines"},
     {id:"jet",name:"Impulso",family:"turbines"},
     {id:"twinFan",name:"Dupla",family:"turbines"},
+    {id:"ringFan",name:"Aro",family:"turbines"},
+    {id:"pulseJet",name:"Pulso",family:"turbines"},
+    {id:"triFan",name:"Trio",family:"turbines"},
     {id:"amethyst",name:"Ametista",family:"crystals"},
     {id:"diamond",name:"Diamante",family:"crystals"},
     {id:"cluster",name:"Aurora",family:"crystals"},
+    {id:"sunstone",name:"Sol",family:"crystals"},
+    {id:"moonstone",name:"Lua",family:"crystals"},
+    {id:"ruby",name:"Rubi",family:"crystals"},
     {id:"orb",name:"Órbita",family:"sensors"},
     {id:"visor",name:"Visor",family:"sensors"},
-    {id:"radar",name:"Radar",family:"sensors"}
+    {id:"radar",name:"Radar",family:"sensors"},
+    {id:"binocular",name:"Binóculo",family:"sensors"},
+    {id:"antenna",name:"Antena",family:"sensors"},
+    {id:"satellite",name:"Satélite",family:"sensors"}
   ],
   drive:SHIP_OPTIONS.engine
 };

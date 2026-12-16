@@ -1311,3 +1311,20 @@ test('OVNI saves free mixed and repeated accessories with individual paint and s
   assert.equal((await save({})).statusCode,200);
   assert.equal((await s.journey()).outfit.ovniKit?.accessories,undefined);
 });
+
+test('OVNI new discs, cabins and nine individual accessories persist without consuming credits',async()=>{
+  const s=await workshopAccount('student',earnedPlanets(6));
+  const types=['ringFan','pulseJet','triFan','sunstone','moonstone','ruby','binocular','antenna','satellite'];
+  const accessories=Object.fromEntries(types.map((type,i)=>['slot'+(i+1),{type}]));
+  const mountPoses={slot2:{at:[740,220,520],size:15},slot8:{at:[0,950,0],tilt:10},slot9:{at:[0,-210,860],direction:-65}};
+  const before=await s.journey();
+  for(const [disc,canopy] of [['stellar','triad'],['manta','horizon'],['reactor','beacon']]){
+    const ovniKit={disc,canopy,accessories,mountPoses};
+    const saved=await s.save({model:'ovni',ovniKit});
+    assert.equal(saved.statusCode,200);
+    assert.equal(saved.body.credits,before.credits);
+    const loaded=await s.journey();
+    assert.deepEqual(loaded.outfit.ovniKit,ovniKit);
+    assert.deepEqual(loaded.workshop.purchases,before.workshop.purchases);
+  }
+});
