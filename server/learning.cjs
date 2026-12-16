@@ -315,10 +315,7 @@ function journeyRewards(record){
     (sum,[key,price])=>colorPurchase(key)?sum:sum+price,0);
   return {points,credits:Math.max(0,credits-spent),byAttempt};
 }
-// Temporary student flight test. Use the server clock, including on saves.
-const OVNI_TEST_START=Date.parse('2026-12-16T08:30:00-03:00');
-const OVNI_TEST_END=Date.parse('2026-12-16T17:00:00-03:00');
-function workshopFor(record,role,at=Date.now()){
+function workshopFor(record,role){
   const unlimited=role==='teacher'||role==='admin';
   const starter={...SHIP_BONUS,...record?.workshop?.starter};
   // Preserve an existing student's design as their one bonus in each category.
@@ -336,18 +333,13 @@ function workshopFor(record,role,at=Date.now()){
     for(const {id} of readDecals(record.outfit.decals)||[])purchases['decals:'+id]??=0;
   }
   // The first system includes the final challenge. Its optional moons never gate the reward.
-  const earned=role==='admin'||role==='dev'||PLANETS.every(id=>record?.planets?.[id]?.completed===true);
-  const trial=role==='student'&&!earned&&at>=OVNI_TEST_START&&at<OVNI_TEST_END;
-  return {unlimited,starter,purchases,ovniUnlocked:earned||trial,...(trial?{ovniTrialUntil:OVNI_TEST_END}:{})};
+  const ovniUnlocked=role==='admin'||role==='dev'||PLANETS.every(id=>record?.planets?.[id]?.completed===true);
+  return {unlimited,starter,purchases,ovniUnlocked};
 }
 function outfitFor(record,workshop){
   let outfit=record?.outfit??null;
   const restored=restoreOvniKit(outfit?.ovniKit);
   if(restored!==outfit?.ovniKit)outfit={...outfit,ovniKit:restored};
-  if(workshop.ovniTrialUntil&&record?.ovniTrial?.until===workshop.ovniTrialUntil){
-    const {paint,kit,inactive}=record.ovniTrial;
-    return {...outfit,...(inactive?{}:{model:'ovni'}),ovniPaint:paint,...(kit?{ovniKit:restoreOvniKit(kit)}:{})};
-  }
   if(outfit?.model==='ovni'&&!workshop.ovniUnlocked){
     const classic={...outfit};delete classic.model;
     return classic;
@@ -356,8 +348,8 @@ function outfitFor(record,workshop){
 }
 // Test builds could be saved before the OVNI had prices. Keep that design as
 // a preview in the bay, without spending credits or granting permanent items.
-function publicEquipment(record,role,at){
-  const workshop=workshopFor(record,role,at);
+function publicEquipment(record,role){
+  const workshop=workshopFor(record,role);
   const outfit=outfitFor(record,workshop);
   if(!workshop.unlimited&&(outfit?.ovniKit||outfit?.ovniPaint)){
     const {ovniPaint,ovniKit}=outfit;
@@ -369,7 +361,7 @@ function publicEquipment(record,role,at){
   }
   return {workshop,outfit};
 }
-function publicJourney(record,role=null,at=Date.now()){
+function publicJourney(record,role=null){
   const {credits,byAttempt}=journeyRewards(record);
   const question=q=>publicQuestion(q,role);
   const publicMoon=(m,title)=>m?{id:m.id,number:1,title,questions:m.questions.map(question),
@@ -379,7 +371,7 @@ function publicJourney(record,role=null,at=Date.now()){
   for(const spec of Object.values(MOONS)){
     if(record?.[spec.field]&&canPlayMoon(record,spec,role))extras[spec.field]=publicMoon(record[spec.field],spec.title);
   }
-  const {workshop,outfit}=publicEquipment(record,role,at);
+  const {workshop,outfit}=publicEquipment(record,role);
   return {...extras,credits,workshop,outfit,...(canGuideLesson(role)?{canSkipVideo:true}:{}),planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{

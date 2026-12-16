@@ -1042,51 +1042,44 @@ test('selecting an OVNI preserves the saved classic ship and cannot smuggle in a
   assert.deepEqual((await s.journey()).outfit,{...base,ovniPaint:'solar'});
 });
 
-test('temporary student OVNI expires on the server without replacing the saved ship',async()=>{
-  const start=Date.parse('2026-12-16T08:30:00-03:00'),end=Date.parse('2026-12-16T17:00:00-03:00');
+test('past OVNI trials never grant students access to flights, saves or purchases',async()=>{
   const s=setup(),base={paint:'solar',wings:'arco',engine:'triplo',span:18};
-  const previousTrial={until:Date.parse('2026-12-15T17:00:00-03:00'),paint:'violeta'};
-  s.data.set('students/alice',{outfit:base,ovniTrial:previousTrial});
-  const login=async()=>{const a=await s.login();return {cookie:a.cookie,'x-math-csrf':a.csrf};};
-  s.setTime(start-1);
-  let headers=await login();
-  const journey=async()=>(await s.request('/journey',undefined,headers)).body;
-  const save=()=>s.request('/outfit',{model:'ovni',ovniPaint:'solar',span:88,ovniTrialUntil:end+999999},headers);
-  const before=await journey();
-  assert.equal(before.workshop.ovniUnlocked,false);
-  assert.equal((await save()).statusCode,403);
-  s.setTime(start);
-  assert.equal((await journey()).workshop.ovniTrialUntil,end);
-  assert.deepEqual((await journey()).outfit,base);
-  assert.equal((await save()).statusCode,200);
-  assert.deepEqual((await journey()).outfit,{...base,model:'ovni',ovniPaint:'solar'});
-  assert.deepEqual(s.data.get('students/alice').outfit,base);
-  assert.equal((await journey()).workshop.unlimited,false);
-  assert.equal((await s.request('/outfit',base,headers)).statusCode,200);
-  assert.deepEqual((await journey()).outfit,base);
-  s.setTime(end-1);
-  // The test window is longer than one eight-hour session.
-  headers=await login();
-  assert.equal((await save()).statusCode,200);
-  s.setTime(end);
-  assert.equal((await save()).statusCode,403);
-  assert.deepEqual(await journey(),before);
+  const until=Date.parse('2026-12-16T17:00:00-03:00'),kit={disc:'prism'};
+  const purchases={'disc:prism':210};
+  const record={...earnedPlanets(5),outfit:base,workshop:{purchases},ovniTrial:{until,paint:'violeta',kit}};
+  s.data.set('students/alice',record);
+  for(const time of [until-5*3600000,until-1,until+1]){
+    s.setTime(time);
+    const user=await s.login(),headers={cookie:user.cookie,'x-math-csrf':user.csrf};
+    const journey=async()=>(await s.request('/journey',undefined,headers)).body;
+    const before=await journey();
+    assert.equal(before.workshop.ovniUnlocked,false);
+    assert.equal(before.workshop.ovniTrialUntil,undefined);
+    assert.equal(before.workshop.ovniPreview,undefined);
+    assert.deepEqual(before.outfit,base);
+    assert.deepEqual(before.workshop.purchases,purchases);
+    assert.equal(before.credits,90);
+    const stale={model:'ovni',ovniKit:kit,ovniPaint:'violeta',ovniTrialUntil:until,ovniUnlocked:true};
+    assert.equal((await s.request('/outfit',stale,headers)).statusCode,403);
+    const buy={...stale,ovniKit:{lights:'pulse'},purchaseOnly:true,purchase:{'lights:pulse':150}};
+    assert.equal((await s.request('/outfit',buy,headers)).statusCode,403);
+    assert.deepEqual(await journey(),before);
+  }
 });
 
-test('the student flight test does not change teacher access or earned OVNI choices',()=>{
-  const at=Date.parse('2026-12-16T16:00:00-03:00');
-  const later=Date.parse('2026-12-16T18:00:00-03:00');
-  assert.equal(publicJourney(null,'teacher',at).workshop.ovniUnlocked,false);
-  const planets=Object.fromEntries(require('../server/learning.cjs').PLANETS.map(id=>[id,{completed:true}]));
-  const outfit={model:'ovni',ovniPaint:'azul'};
-  for(const time of [at,later]){
-    for(const role of ['dev','admin','student']){
-      const view=publicJourney({outfit,planets:role==='student'?planets:{}},role,time);
-      assert.equal(view.workshop.ovniUnlocked,true);
-      assert.equal(view.workshop.ovniTrialUntil,undefined);
-      assert.deepEqual(view.outfit,outfit);
-    }
+test('an old OVNI selection cannot bypass the first system or affect staff access',()=>{
+  const outfit={model:'ovni',ovniPaint:'azul',paint:'solar',wings:'delta',engine:'central'};
+  for(const role of ['student','teacher','dev','admin']){
+    const view=publicJourney({outfit},role);
+    const allowed=role==='dev'||role==='admin';
+    assert.equal(view.workshop.ovniUnlocked,allowed);
+    assert.equal(view.outfit.model==='ovni',allowed);
+    assert.equal(view.outfit.paint,'solar');
+    assert.equal(view.workshop.unlimited,role==='teacher'||role==='admin');
   }
+  const earned=publicJourney({...earnedPlanets(6),outfit},'student');
+  assert.equal(earned.workshop.ovniUnlocked,true);
+  assert.deepEqual(earned.outfit,outfit);
 });
 
 test('somente ADM e professor recebem o gabarito e podem pular a aula sem perder o reforço',async()=>{
@@ -1220,23 +1213,23 @@ test('OVNI staff access allows paid shapes and rejects unknown parts, colors and
   }
   assert.deepEqual((await s.journey()).outfit,valid.body.outfit);
 });
-test('temporary OVNI keeps fittings across model switches only during the trial',async()=>{
-  const s=setup(),classic={paint:'solar',wings:'delta',engine:'central'};
-  const purchases={'lights:ion':300,'disc:vortex':300,'canopy:crystal':250};
-  s.data.set('students/alice',{outfit:classic,workshop:{purchases}});
-  const end=Date.parse('2026-12-16T17:00:00-03:00');
-  s.setTime(end-60000);
-  const a=await s.login(),headers={cookie:a.cookie,'x-math-csrf':a.csrf};
-  const save=body=>s.request('/outfit',body,headers);
-  const kit={lights:'ion',disc:'vortex',canopy:'crystal',glowColor:'#ffee22'};
+test('finishing the first system keeps purchases from the trial without replacing the classic ship',async()=>{
+  const classic={paint:'solar',wings:'delta',engine:'central'};
+  const purchases={'disc:vortex':300},kit={disc:'vortex',glowColor:'#ffee22'};
+  const initial={...earnedPlanets(6),outfit:classic,workshop:{purchases},
+    ovniTrial:{kit,until:Date.parse('2026-12-16T17:00:00-03:00'),paint:'azul'}};
+  const s=await workshopAccount('student',initial);
+  const unlocked=await s.journey();
+  assert.equal(unlocked.workshop.ovniUnlocked,true);
+  assert.deepEqual(unlocked.outfit,classic);
+  assert.equal(unlocked.credits,200);
   const disc={model:'ovni',ovniKit:kit,ovniPaint:'azul'};
-  assert.deepEqual((await save(disc)).body.outfit,{...classic,...disc});
-  assert.deepEqual(s.data.get('students/alice').outfit,classic);
-  assert.deepEqual((await save(classic)).body.outfit,{...classic,ovniKit:kit,ovniPaint:'azul'});
-  assert.equal((await save(disc)).statusCode,200);
-  s.setTime(end);
-  assert.equal((await save(disc)).statusCode,403);
-  assert.deepEqual((await s.request('/journey',undefined,headers)).body.outfit,classic);
+  assert.deepEqual((await s.save(disc)).body.outfit,{...classic,...disc});
+  assert.deepEqual((await s.save(classic)).body.outfit,{...classic,ovniKit:kit,ovniPaint:'azul'});
+  assert.equal((await s.save(disc)).statusCode,200);
+  const loaded=await s.journey();
+  assert.equal(loaded.credits,unlocked.credits);
+  assert.deepEqual(loaded.workshop.purchases,purchases);
 });
 
 test('OVNI saves individual accessory transforms without extra charges and rejects invalid transforms',async()=>{
@@ -1271,17 +1264,16 @@ test('OVNI saves individual accessory transforms without extra charges and rejec
   assert.deepEqual((await s.journey()).outfit.ovniKit,stamped);
 });
 
-test('retiring UFO wings preserves saved discs and classic purchases for regular and trial pilots',()=>{
+test('retiring UFO wings preserves saved discs and classic purchases for staff and students',()=>{
   const {shipOutfit}=require('../dist/modelos.js');
-  const before=Date.parse('2026-12-16T12:00:00-03:00'),until=Date.parse('2026-12-16T17:00:00-03:00');
   const expected={disc:'prism',canopy:'sp486',rimColor:'#552299',decals:[flame]};
   const kit={...expected,blades:'flechaEco',bladeColor:'#123abc',bladePoses:{wing2:{tilt:20}},
     decals:[flame,{...flame,part:'wing2'}]};
   const classic={paint:'solar',engine:'central',wings:'flechaEco'};
   const purchases={'wings:flechaEco':150,'decals:fire':200,'disc:prism':210,'cockpit:sp486':180};
   const regular={outfit:{...classic,model:'ovni',ovniKit:kit},workshop:{purchases}};
-  const trial={outfit:classic,workshop:{purchases},ovniTrial:{kit,until,paint:'azul'}};
-  for(const state of [publicJourney(regular,'admin',before),publicJourney(trial,'student',before)]){
+  const student={...earnedPlanets(6),...regular};
+  for(const state of [publicJourney(regular,'admin'),publicJourney(student,'student')]){
     assert.deepEqual(state.outfit.ovniKit,expected);
     assert.equal(state.outfit.wings,classic.wings);
     assert.deepEqual(state.workshop.purchases,purchases);
@@ -1409,7 +1401,7 @@ test('a disc and two copies of a turbine require the exact confirmed order and d
 });
 
 test('old OVNI builds keep unpaid preview items only in the workshop, with no automatic debit',()=>{
-  const saved=earnedPlanets(6),at=Date.parse('2026-12-16T12:00:00-03:00');
+  const saved=earnedPlanets(6);
   const pose={at:[900,201,300]},purchases={'disc:prism':210,'accessory:fan':180};
   const paid={disc:'prism',accessories:{slot1:{type:'fan',color:'#aabbcc'}},mountPoses:{slot1:pose}};
   const kit={disc:'prism',canopy:'triad',accessories:{slot1:{type:'fan',color:'#aabbcc'},slot2:{type:'orb'}},
@@ -1417,16 +1409,13 @@ test('old OVNI builds keep unpaid preview items only in the workshop, with no au
   saved.outfit={model:'ovni',ovniPaint:'azul',ovniKit:kit};
   saved.workshop={purchases};
   const before=structuredClone(saved);
-  const trial={ovniTrial:{until:Date.parse('2026-12-16T17:00:00-03:00'),paint:'azul',kit},workshop:{purchases}};
-  for(const record of [saved,trial]){
-    const view=publicJourney(record,'student',at);
-    assert.deepEqual(view.outfit,{model:'ovni',ovniPaint:'azul',ovniKit:paid});
-    assert.deepEqual(view.workshop.ovniPreview,{ovniPaint:'azul',ovniKit:kit});
-    assert.deepEqual(view.workshop.purchases,purchases);
-    assert.deepEqual(shipOrder(view.outfit,view.workshop),{});
-  }
-  assert.equal(publicJourney(saved,'student',at).credits,110);
-  assert.deepEqual(publicJourney(saved,'admin',at).outfit,saved.outfit);
+  const view=publicJourney(saved,'student');
+  assert.deepEqual(view.outfit,{model:'ovni',ovniPaint:'azul',ovniKit:paid});
+  assert.deepEqual(view.workshop.ovniPreview,{ovniPaint:'azul',ovniKit:kit});
+  assert.deepEqual(view.workshop.purchases,purchases);
+  assert.deepEqual(shipOrder(view.outfit,view.workshop),{});
+  assert.equal(view.credits,110);
+  assert.deepEqual(publicJourney(saved,'admin').outfit,saved.outfit);
   assert.deepEqual(saved,before);
 });
 

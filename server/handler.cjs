@@ -11,10 +11,10 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const challenge=value=>createHash('sha256').update(value).digest('base64url');
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const opaque=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
-function saveOutfit(current,role,outfit,{purchase,purchaseOnly},at){
+function saveOutfit(current,role,outfit,{purchase,purchaseOnly}){
   // Rebuild both the balance and order on each database transaction retry.
   const record=syncRewards(current);
-  const workshop=workshopFor(current,role,at);
+  const workshop=workshopFor(current,role);
   const disc=outfit.model==='ovni';
   if(disc)requireValue(workshop.ovniUnlocked,403,'Conclua o primeiro sistema solar para usar o OVNI.');
   const items=shipOrder(outfit,workshop);
@@ -29,18 +29,10 @@ function saveOutfit(current,role,outfit,{purchase,purchaseOnly},at){
     if(disc){
       // The classic fittings never come from a disc order, or vice versa.
       const paint=outfit.ovniPaint||'solar',kit=outfit.ovniKit;
-      if(workshop.ovniTrialUntil){
-        record.ovniTrial={until:workshop.ovniTrialUntil,paint,...(kit?{kit}:{})};
-      }else{
-        delete record.ovniTrial;
-        record.outfit={...record.outfit,model:'ovni',ovniPaint:paint};
-        if(kit)record.outfit.ovniKit=kit;
-        else delete record.outfit.ovniKit;
-      }
+      record.outfit={...record.outfit,model:'ovni',ovniPaint:paint};
+      if(kit)record.outfit.ovniKit=kit;
+      else delete record.outfit.ovniKit;
     }else{
-      if(record.ovniTrial?.kit&&record.ovniTrial.until===workshop.ovniTrialUntil)
-        record.ovniTrial={...record.ovniTrial,inactive:true};
-      else delete record.ovniTrial;
       if(record.outfit?.ovniPaint)outfit={...outfit,ovniPaint:record.outfit.ovniPaint};
       if(record.outfit?.ovniKit)outfit={...outfit,ovniKit:record.outfit.ovniKit};
       record.outfit=outfit;
@@ -143,7 +135,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           delete current.planets[body.planetId];
           return syncRewards(current);
         });
-        send(200,publicJourney(updated,student.role,now()));return;
+        send(200,publicJourney(updated,student.role));return;
       }
       if(route==='/api/math/outfit'){
         requireValue(body.model===undefined||body.model==='classic'||body.model==='ovni',400,'Modelo de nave inválido.');
@@ -180,19 +172,19 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           requireValue(decals!==null,400,'Adesivos inválidos.');
           if(decals.length)outfit.decals=decals;
         }
-        const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body,now()));
-        const equipment=publicEquipment(updated,student.role,now());
+        const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body));
+        const equipment=publicEquipment(updated,student.role);
         send(200,{...equipment,credits:updated.credits});return;
       }
       if(route==='/api/math/journey'){
         let record=await services.get(path);
-        // The live ranking reads cached credits, including during the OVNI trial.
+        // The live ranking reads cached credits, including refunds for past paint purchases.
         if(record?.planets?.final?.completed||hasColorPurchases(record)){
           const expected=syncRewards(record);
           if(record.rankingPoints!==expected.rankingPoints||record.credits!==expected.credits)
             record=await services.transaction(path,current=>current?syncRewards(current):current);
         }
-        send(200,publicJourney(record,student.role,now()));return;
+        send(200,publicJourney(record,student.role));return;
       }
       let updated;
       if(route==='/api/math/attempts'){
@@ -219,7 +211,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           return record.planets[body.planetId]?.completed?syncRewards(record):record;
         });
       }
-      send(200,publicJourney(updated,student.role,now()));
+      send(200,publicJourney(updated,student.role));
     }catch(error){
       // Never send token, Firebase internals, student data or exception traces.
       send(error instanceof ApiError?error.status:503,{error:error instanceof ApiError?error.message:'Serviço indisponível. Tente novamente.'});

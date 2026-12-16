@@ -370,3 +370,46 @@ test('gabarito de ADM e professor pode ser ocultado sem alterar a escolha nem a 
     ctx.question();assert.deepEqual(marks(),['right','wrong']);
   }
 });
+
+test('only a student who passes the final sees the animated OVNI reward on the result screen',()=>{
+  for(const [role,passed] of [['student',false],['admin',true],['student',true]]){
+    const final=world('final',32),correct=passed?23:22;
+    final.serverManaged=true;
+    final.serverResult={total:32,correct,finished:true,passed,required:23,points:passed?144:0,credits:passed?71:0};
+    const state={completed:[true,passed],solved:[15,32],responses:[answers(15,15),answers(32,correct)],attempts:[0,0]};
+    const nexus={session:{student:{role}},state};
+    const {ctx,nodes}=setup(new Map(),{nexus,worlds:[world('soma',15),final]});
+    const slot=nodes['ovni-recompensa'],canvas=new Element(),backup=new Element();
+    let now=0,draw;
+    const frames=[];
+    // Exercise the same 3D geometry and software renderer used without WebGL.
+    canvas.getContext=()=>null;
+    backup.getContext=()=>({
+      createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+      putImageData:frame=>frames.push(frame.data.slice())
+    });
+    Object.assign(slot,{clientWidth:200,clientHeight:100,querySelectorAll:()=>[canvas,backup],
+      closest:selector=>selector==='dialog'?nodes.quiz:nodes['lesson-result']});
+    Object.assign(ctx,{devicePixelRatio:1,performance:{now:()=>now},matchMedia:()=>({matches:false}),
+      requestAnimationFrame:fn=>{draw=fn;return 1;}});
+    if(passed&&role==='student'){
+      for(const file of ['modelos','asteroide','raster','superficies','espaco']){
+        vm.runInContext(fs.readFileSync(path.join(root,file+'.js'),'utf8'),ctx);
+      }
+    }
+    vm.runInContext('active=1;openLesson(true)',ctx);
+    if(!passed||role!=='student'){
+      assert.equal(slot.hidden,true);assert.doesNotMatch(nodes.feedback.textContent,/OVNI/);
+      continue;
+    }
+    assert.equal(slot.hidden,false);
+    assert.match(nodes.feedback.textContent,/OVNI desbloqueado! Escolha a nave na Oficina/);
+    for(now of [0,1100,1800])draw(now);
+    const pixels=frame=>frame.reduce((n,v,i)=>n+Number(i%4===3&&v>0),0);
+    assert.ok(pixels(frames[0])>0);
+    assert.ok(pixels(frames[1])>pixels(frames[0]));
+    assert.notDeepEqual(frames[2],frames[1]);
+    nodes.quiz.close();draw(1900);
+    assert.equal(frames.length,3);
+  }
+});
