@@ -145,6 +145,33 @@ test('equal error rates prioritize more affected students and use the exact 70% 
   assert.equal(rows[2].needsAttention,false);
 });
 
+test('historical Subtração attempts and practice stay separate from Mapas e figuras',async()=>{
+  const {questionSkill}=require('../server/report-skills.cjs');
+  const questions=Array.from({length:15},(_,i)=>({
+    id:'subtracao-p'+(i+1)+'-v1',position:i+1,difficulty:['easy','medium','hard'][Math.floor(i/5)],choices:[]
+  }));
+  const old={id:'old',number:1,title:'Subtração',bankVersion:'base-v1',startedAt:now,questions,
+    responses:questions.map((q,i)=>({questionId:q.id,correct:i<11,answeredAt:now+1})),
+    practicePool:questions.map(q=>({...q,id:q.id.replace('v1','v2')}))};
+  const stored={planets:{subtracao:{attempts:{old}}}};
+  const service={...db,get:async path=>path==='students/x'?stored:null};
+  const query=url('a');query.searchParams.set('planetId','subtracao');
+  const {report:r}=await report(service,{uid:'p'},query);
+  assert.equal(r.skillsBreakdown.length,6);
+  assert.equal(r.skillsBreakdown.reduce((n,s)=>n+s.total,0),15);
+  assert.equal(r.skillsBreakdown[0].skillLabel,'Subtrações sucessivas');
+  assert.equal(r.skillsBreakdown[0].correct,1);
+  assert.equal(r.skillsBreakdown[0].total,5);
+  assert.equal(r.skillsBreakdown[0].incorrectStudentCount,1);
+  assert.equal(r.skillsBreakdown[0].studentCount,1);
+  const {detail}=await report(service,{uid:'p'},query,'x');
+  assert.equal(detail.attempts[0].planetLabel,'Subtração');
+  assert.equal(detail.attempts[0].items[14].reinforcement.skillLabel,'Subtrações sucessivas');
+  assert.equal(questionSkill({id:'subtracao-p1-v1'},'base-v1').skillKey,'subtracao-retirada');
+  assert.equal(questionSkill({id:'mapas-p1-v1'},'mapas-c2-v1').skillKey,'posicao-relativa');
+  assert.equal(questionSkill({id:'subtracao-p16-v1'},'base-v1').skillKey,null);
+});
+
 test('routes accept portal preflight and require credentials',async()=>{
   const handle=reportsHandler(()=>{throw Error('unexpected');});
   for(const [method,code] of [['OPTIONS',204],['GET',401]]){

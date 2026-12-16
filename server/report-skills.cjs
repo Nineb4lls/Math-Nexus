@@ -90,7 +90,18 @@ const banks={
     ['planejamento-de-gastos','Planejamento de gastos','Divida R$ 30 entre duas compras e uma quantia para guardar.']
   ]
 };
+// Before Mapas e figuras, the second planet repeated five subtraction
+// scenarios in slots 1–10. Slots 11–15 always involved two withdrawals.
+const subtraction=[
+  ['subtracao-retirada','Subtração por retirada','Separe 35 fichas, retire 12 e confira quantas sobraram.'],
+  ['subtracao-capacidade','Cálculo da capacidade restante','Calcule quantos litros ainda cabem em um tanque de 50 litros que já tem 18.'],
+  ['subtracao-distancia','Cálculo da distância restante','Marque 35 km percorridos em uma rota de 80 km e calcule quanto falta.'],
+  ['subtracao-comparacao','Subtração por comparação','Compare duas coleções de 35 e 18 peças e calcule a diferença.'],
+  ['subtracao-parte','Cálculo da parte desconhecida','Divida 40 peças entre duas caixas e descubra quantas ficam na segunda se a primeira tem 16.'],
+  ['subtracoes-sucessivas','Subtrações sucessivas','Comece com 50 fichas, retire 12 e depois mais 8. Calcule quantas restaram.']
+];
 const legacy=[
+  ...subtraction,
   ['multiplicacao','Multiplicação','Represente três grupos de quatro objetos e calcule o total.'],
   ['divisao','Divisão em partes iguais','Distribua doze fichas igualmente entre três grupos.'],
   ['nucleo','Problemas com mais de uma operação','Separe um problema em duas operações e resolva uma de cada vez.']
@@ -124,6 +135,11 @@ function lookup(q,bankVersion){
   // In the original base bank these IDs really meant multiplication or
   // division. They were later reused as planet IDs for unrelated lessons.
   if(bankVersion==='base-v1'){
+    const sub=/^subtracao-p([1-9]|1[0-5])-v(?:[1-9]|10)$/.exec(q.id);
+    if(sub){
+      const slot=Number(sub[1])-1;
+      return catalog.get(subtraction[slot<10?slot%5:5][0]);
+    }
     const old=/^(multiplicacao|divisao|nucleo)-p\d+-v\d+$/.exec(q.id);
     if(old)return catalog.get(old[1]);
   }

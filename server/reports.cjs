@@ -47,7 +47,9 @@ function history(record,end){
       return {reinforcement,position:q.position,questionId:q.id,difficulty:q.difficulty,difficultyLabel:labels[q.difficulty],...skill,prompt:q.prompt,story:q.story||null,art:q.art||null,explanation:q.explanation||null,choices:q.choices,correctAnswerId:q.answerId,chosenChoiceId:r?.choiceId??null,chosenChoiceText:text(r?.choiceId),correctChoiceText:text(q.answerId),isAnswered:!!r,isCorrect:r?.correct??null,answeredAt:r?.answeredAt??null,activeMs:r?.activeMs??null};
     });
     const times=items.filter(i=>i.activeMs!==null);
-    return {attemptId:a.id,planetId,planetLabel:((planetId==='multiplicacao'&&a.title==='Multiplicação')||(planetId==='divisao'&&a.title==='Divisão')||(planetId==='nucleo'&&a.title==='Desafio final'))?a.title:names[index],number:a.number,bankVersion:a.bankVersion??null,startedAt:a.startedAt,finishedAt:done?a.finishedAt:null,status:done?(done.passed?'Completo':'Incompleto'):'Em andamento',correct:items.filter(i=>i.isCorrect).length,total:items.length,answeredCount:responses.size,percent:done?Math.round(done.percent):null,activeMs:done?.activeMs??(times.length?times.reduce((s,i)=>s+i.activeMs,0):null),difficultyBreakdown:difficulty(items),items};
+    const oldTitle={subtracao:'Subtração',multiplicacao:'Multiplicação',divisao:'Divisão',nucleo:'Desafio final'}[planetId];
+    const planetLabel=oldTitle&&a.title===oldTitle?oldTitle:names[index];
+    return {attemptId:a.id,planetId,planetLabel,number:a.number,bankVersion:a.bankVersion??null,startedAt:a.startedAt,finishedAt:done?a.finishedAt:null,status:done?(done.passed?'Completo':'Incompleto'):'Em andamento',correct:items.filter(i=>i.isCorrect).length,total:items.length,answeredCount:responses.size,percent:done?Math.round(done.percent):null,activeMs:done?.activeMs??(times.length?times.reduce((s,i)=>s+i.activeMs,0):null),difficultyBreakdown:difficulty(items),items};
   })).sort((a,b)=>a.startedAt-b.startedAt||a.number-b.number);
 }
 function activity(a){return Math.max(a.startedAt,a.finishedAt||0,...a.items.map(i=>Math.max(i.answeredAt||0,i.reinforcement?.answeredAt||0)));}
