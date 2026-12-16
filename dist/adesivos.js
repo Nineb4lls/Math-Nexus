@@ -120,21 +120,21 @@ const ShipDecals=(()=>{
   const meshes=new WeakMap();
   function slot(model,zone){
     const part=model.zones[zone]?.part||"body";
-    if(model.belt)return model.zones[zone]?.blade||(part==="cockpit"||part==="engine"?part:"body");
+    if(model.belt)return model.zones[zone]?.mount||(part==="cockpit"||part==="engine"?part:"body");
     if(part!=="wings")return part;
     return zone===model.zones.findIndex(z=>z.part==="wings")?"leftWing":"rightWing";
   }
-  // The attachment coordinates follow the individual wing even after banking,
+  // The attachment coordinates follow the individual part even after banking,
   // mirroring or resizing it. The two detail levels need not share triangles.
   function surface(model,outfit,part){
     let parts=meshes.get(model);
     if(!parts){parts=new Map();meshes.set(model,parts);}
-    const blade=model.blades?.[part];
-    if(parts.has(part)&&parts.get(part).rotation===blade?.rotation)return parts.get(part);
+    const mount=model.mounts?.[part];
+    if(parts.has(part)&&parts.get(part).rotation===mount?.rotation)return parts.get(part);
     const side=part==="leftWing"?-1:part==="rightWing"?1:0;
     const axes=[[1,0,0],[0,1,0],[0,0,1]];
     const pose=side&&wingPose(outfit);
-    const basis=blade?axes.map(axis=>apply3(blade.rotation,axis)):side?axes.map(axis=>pose(axis,side,true)):axes;
+    const basis=mount?axes.map(axis=>apply3(mount.rotation,axis)):side?axes.map(axis=>pose(axis,side,true)):axes;
     const {vertices:v,indices:idx}=model.hull;
     const index=new Map(),points=[],triangles=[],min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
     function vertex(i){
@@ -147,28 +147,19 @@ const ShipDecals=(()=>{
     }
     for(let z=-1;z<model.zones.length;z++){
       if(slot(model,z)!==part)continue;
-      const start=model.zones[z]?.start||0,end=model.zones[z+1]?.start??idx.length;
+      // Only the head rotates with the accessory. The socket conforms to the disc.
+      const start=mount?.headStart??model.zones[z]?.start??0,end=model.zones[z+1]?.start??idx.length;
       for(let i=start;i<end;i+=3)triangles.push([vertex(idx[i]),vertex(idx[i+1]),vertex(idx[i+2])]);
     }
-    // Earlier OVNI stamps used the full, unadjusted silhouette as their
-    // coordinate range. Retain that range without binding paint on the deck
-    // to moving wings.
-    if(part==="body"&&model.blades)for(const {index,source} of Object.values(model.blades)){
-      const {place}=ovniBladeFrame(index);
-      for(let j=0;j<source.length;j+=VERTEX_SIZE){
-        const q=place(source.subarray(j,j+3));
-        for(let k=0;k<3;k++){min[k]=Math.min(min[k],q[k]);max[k]=Math.max(max[k],q[k]);}
-      }
-    }
     const span=max.map((x,i)=>Math.max(1e-6,x-min[i]));
-    const result={points,triangles,basis,min,span,rotation:blade?.rotation};
+    const result={points,triangles,basis,min,span,rotation:mount?.rotation};
     parts.set(part,result);
     return result;
   }
   function anchor(model,outfit,hit){
     if(!hit||hit.part==="engine"||hit.part==="lights")return null;
     const part=slot(model,hit.zone);
-    if(part==="engine")return null;
+    if(part==="engine"||hit.start<model.mounts?.[part]?.headStart)return null;
     const {basis,min,span}=surface(model,outfit,part);
     const p=project(basis,hit.point).map((x,i)=>Math.round(1000*Math.min(1,Math.max(0,(x-min[i])/span[i]))));
     const n=unit(project(basis,hit.normal)).map(x=>Math.round(1000*x));
@@ -249,8 +240,8 @@ const ShipDecals=(()=>{
       visible.push([a,b,c]);
     }
     const aspect=design.aspect,acrossX=section(visible,0),acrossY=section(visible,1);
-    const blade=model.blades?.[decal.part];
-    const cap=blade ? .46*blade.scale : model.belt ? (decal.part==="body" ? .84 : .64) :
+    const mount=model.mounts?.[decal.part];
+    const cap=mount ? .27*mount.scale : model.belt ? (decal.part==="body" ? .84 : .64) :
       decal.part==="body"?1.32:decal.part==="cockpit"?.85:decal.part==="nose"?.46:decal.part==="fin"?.64:1.06;
     const reach=Math.max(.12,Math.min(cap,acrossX,acrossY*aspect));
     const width=reach*(aspect>=3?.98:.85)*decal.scale/100,height=width/aspect;

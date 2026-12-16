@@ -1,33 +1,86 @@
 "use strict";
 
-// A wing moves in its own local frame. Its root follows the sloped deck
-// while the blade can tilt, turn and roll about that root independently.
-function ovniBladeFrame(index,pose={}){
+// Project the shoulder triangles into a small XZ grid. Only equipped discs
+// need this lookup. Dragging a socket samples the same surface as the paint.
+function ovniDeckHeight({vertices:v,indices:ix},start,end){
+  const bins=new Map(),cell=n=>Math.floor((n+1.6)*16);
+  for(let n=start;n<end;n+=3){
+    const a=ix[n]*VERTEX_SIZE,b=ix[n+1]*VERTEX_SIZE,c=ix[n+2]*VERTEX_SIZE;
+    const x=v[a],z=v[a+2],u=v[b]-x,w=v[b+2]-z,s=v[c]-x,t=v[c+2]-z;
+    if(w*s-u*t<=1e-10)continue; // Keep only upward facing triangles.
+    const l=cell(x+Math.min(0,u,s)),r=cell(x+Math.max(0,u,s));
+    const f=cell(z+Math.min(0,w,t)),h=cell(z+Math.max(0,w,t));
+    for(let j=f;j<=h;j++)for(let i=l;i<=r;i++){
+      const key=64*j+i;
+      if(!bins.has(key))bins.set(key,[]);
+      bins.get(key).push(n);
+    }
+  }
+  return (x,z)=>{
+    for(const n of bins.get(64*cell(z)+cell(x))||[]){
+      const a=ix[n]*VERTEX_SIZE,b=ix[n+1]*VERTEX_SIZE,c=ix[n+2]*VERTEX_SIZE;
+      const u=v[b]-v[a],w=v[b+2]-v[a+2],s=v[c]-v[a],t=v[c+2]-v[a+2];
+      const dx=x-v[a],dz=z-v[a+2],det=u*t-w*s;
+      const p=(dx*t-dz*s)/det,q=(dz*u-dx*w)/det;
+      if(p>=-1e-5&&q>=-1e-5&&p+q<=1.00001)return v[a+1]*(1-p-q)+v[b+1]*p+v[c+1]*q;
+    }
+    return .12;
+  };
+}
+
+function ovniMountFrame(mount,pose={}){
   const deg=Math.PI/180;
   const {orbit=0,reach=0,tilt=0,direction=0,roll=0,size=0}=pose;
-  const mount=rotY(index*TAU/3+.14+orbit*deg);
-  const turn=mul3(rotY(direction*deg),mul3(rotX(-tilt*deg),rotZ(roll*deg)));
-  const rotation=mul3(mount,turn),scale=1+size/100;
-  const root=apply3(mount,[0,.136-.00062*reach,.83+.002*reach]);
-  const place=([x,y,z])=>apply3(rotation,[x,y-.136,z-.83]).map((v,i)=>root[i]+v*scale);
-  return {place,rotation,scale};
+  const scale=1+size/100,angle=mount.azimuth+orbit*deg;
+  const travel=Math.min(.14,.265-mount.radius*scale);
+  const radius=.91+travel*reach/100;
+  const x=Math.sin(angle)*radius,z=Math.cos(angle)*radius;
+  const root=[x,mount.height(x,z),z],pivot=[x,root[1]+mount.lift*scale,z];
+  const gem=mount.family==="crystals";
+  const yaw=(gem?angle:orbit*deg+mount.toe)+direction*deg;
+  const bank=gem?rotY(roll*deg):rotZ(roll*deg);
+  const rotation=mul3(rotY(yaw),mul3(rotX(-mount.pitch-tilt*deg),bank));
+  const place=p=>apply3(rotation,p).map((v,i)=>pivot[i]+v*scale);
+  return {root,pivot,rotation,scale,place,grip:place(mount.handle)};
 }
-function positionOvniBlades(model,poses){
+
+function positionOvniMounts(model,poses){
   const changed=[];
-  for(const blade of Object.values(model.blades)){
-    const pose=poses?.[blade.id],signature=JSON.stringify(pose||{});
-    if(blade.signature===signature)continue;
-    const {place,rotation,scale}=ovniBladeFrame(blade.index,pose);
-    const {source,offset}=blade,v=model.hull.vertices;
-    // Always start with the unmodified profile, never with the prior frame.
-    for(let i=0;i<source.length;i+=VERTEX_SIZE){
+  for(const mount of Object.values(model.mounts)){
+    const pose=poses?.[mount.id],signature=JSON.stringify(pose||{});
+    if(mount.signature===signature)continue;
+    const {root,pivot,rotation,scale,place,grip}=ovniMountFrame(mount,pose);
+    const {source,offset}=mount,v=model.hull.vertices;
+    // Keep the foot planted even when the head tilts or turns. The lower
+    // lip follows the relief all the way around, including on the ring.
+    for(let i=0;i<mount.fixed;i+=VERTEX_SIZE){
+      const x=root[0]+scale*source[i],y=scale*source[i+1],z=root[2]+scale*source[i+2];
+      const contact=mount.height(x,z),blend=source[i+1]<=.018?1:source[i+1]<=.065?.62:0;
+      v[offset+i]=x;v[offset+i+1]=mix(root[1],contact,blend)+y;v[offset+i+2]=z;
+    }
+    for(let i=mount.fixed;i<source.length;i+=VERTEX_SIZE){
       v.set(place(source.subarray(i,i+3)),offset+i);
       v.set(apply3(rotation,source.subarray(i+3,i+6)),offset+i+3);
     }
-    Object.assign(blade,{signature,rotation,scale,grip:place(blade.handle)});
-    changed.push(blade);
+    Object.assign(mount,{signature,root,pivot,rotation,scale,grip});
+    changed.push(mount);
   }
   return changed;
+}
+
+// Rotors and optical lenses use one reusable local mesh per design. The
+// workshop and catalogue use the same transforms with the animation stopped.
+function ovniMovingParts(mount,base,phase,spin){
+  if(!mount.movingPart)return [];
+  const sensor=mount.family==="sensors";
+  const orientation=mul3(base.orientation,mount.rotation);
+  const anchor=apply3(base.orientation,mount.pivot).map((v,i)=>base.center[i]+v*base.size);
+  const scale=base.size*mount.scale;
+  return mount.ports.map(([x,y,z,k],i)=>{
+    const center=apply3(orientation,[x,y,z]).map((v,j)=>anchor[j]+v*scale);
+    const animation=sensor?rotY(.41*Math.sin(phase*(mount.index+1))):rotZ((i?-1:1)*spin);
+    return {...base,mesh:mount.movingPart,center,size:scale*k,orientation:mul3(orientation,animation)};
+  });
 }
 
 // Same vertex layout as the original spacecraft. Separate meshes keep the feet
@@ -47,14 +100,14 @@ function ovniGeometry(polished,paintId,kit={}){
    const accent=tintedFinish(base,kit.rimColor).orange;
    const stripe=kit.markColor?mat(kit.markColor,.39):base.stripe;
    const glass=kit.glassColor?mat(kit.glassColor,1.12):base.glass;
-   const drive=tintedFinish(base,kit.driveColor),fin=tintedFinish(base,kit.bladeColor);
+   const drive=tintedFinish(base,kit.driveColor),finishPart=tintedFinish(base,kit.accessoryColor);
    const silver=mat('a6b5d5',.68),titan=mat('7486a6',.71),
          navy=mat('202041',.43),gasket=mat('10142c',.15),slate=mat('414974',.55),
          apricot=mat('ffce50',.47),cyan=mat(kit.glowColor||'39ffdf',2);
    const glow=cyan.slice(0,3),hot=kit.glowColor?[...glow.map(v=>.5+.5*v),2]:mat('edfff5',2);
    const plasma=kit.glowColor?cyan:mat('45efe8',2.3),cold=kit.glowColor?tint(cyan,.44):mat('0fadba',2);
    const zones=[],zone=part=>zones.push({part,start:hull.indices.length});
-   const {disc="classic",lights:lamp="oval",pattern="sweep",canopy="bolha",blades="none"}=kit;
+   const {disc="classic",lights:lamp="oval",pattern="sweep",canopy="bolha",accessory="none"}=kit;
    let mesh=hull;
    // Cross sections in ascending Y. The local axis can point in any direction.
    function lathe(profile,paint,n=96,org=O,R=I,lo=0,hi=TAU,scaleX=1,scaleZ=1){
@@ -323,6 +376,7 @@ function ovniGeometry(polished,paintId,kit={}){
        deckZones[group].push(a,c,b,b,c,d);
      }
    }
+   const firstDeck=hull.indices.length;
    for(const [part,indices] of Object.entries(deckZones)){
      if(!indices.length)continue;
      zone(part);
@@ -331,6 +385,7 @@ function ovniGeometry(polished,paintId,kit={}){
 
    // Cut the graphic ribbons at each deck triangle. All resulting points
    // lie on the actual metal, even across flutes and the low-detail mesh.
+   const lastDeck=hull.indices.length;
    zone("mark");
    function cut(poly,axis,bound,sign){
      const out=[];
@@ -431,25 +486,136 @@ function ovniGeometry(polished,paintId,kit={}){
        }
      }
    }
-   const mounts={};
-   if(blades!=="none"){
-     const profile=WING_PROFILES[blades],last=profile.at(-1)[0],cols=polished?24:12;
-     const center=(i,c)=>{
-       const [r,back,front,h,w]=profile[i],t=(r-.29)/(last-.29);
-       const x=(back+front+(c===null?0:(front-back)*cos(c)))*.235;
-       return [x,.162+(.32*t+.055)*t*.28+h*.64+(c===null?0:sin(c)*w*.68),.83+.565*t];
-     };
-     const handleIndex=profile.findIndex(row=>row[0]>=.29+.7*(last-.29));
-     for(const [index,id] of OVNI_BLADES.entries()){
-       zones.push({part:"blade",blade:id,start:hull.indices.length});
+   const mounts={},family=accessoryFamily(accessory);
+   let movingPart;
+   if(family){
+     const turbine=family==="turbines",gem=family==="crystals";
+     const twin=accessory==="twinFan",jet=accessory==="jet",radar=accessory==="radar",visor=accessory==="visor";
+     const port=rotX(PI/2),trim=kit.accessoryColor?finishPart.tip:accent;
+     const shell=finishPart.ivory,edge=tint(trim,.62),shade=tint(shell,.64);
+     const fanColor=kit.glowColor||"24f6e3",irisColor=kit.glowColor||(visor?"54e9ff":radar?"baff32":"ff9e1c");
+     const light=mat(turbine?fanColor:irisColor,2);
+     const jewel=mat(kit.accessoryColor||(accessory==="diamond"?"38c1ff":accessory==="cluster"?"38ffc9":"b455ff"),.78);
+     const ports=twin?[[-.108,0,.119,.63],[.108,0,.119,.63]]:[[0,0,turbine?(jet?.242:.181):0,1]];
+     // Moving inserts are shared by the left and right housings.
+     if(!gem){
+       mesh=new MeshBuilder();
+       if(turbine){
+         const count=jet?6:10;
+         for(let n=0;n<count;n++){
+           mesh.grid(4,3,(r,c)=>{
+             const t=r/4,f=c/3,a=(n+.43*t*t+(.69-.13*t)*f)*TAU/count;
+             const rad=.023+.106*t;
+             const q=[sin(a)*rad,cos(a)*rad,.012*sin(f*PI)+.013*(1-t)];
+             q.normal=unit([.5*cos(a)*(2*f-1),-.5*sin(a)*(2*f-1),1]);return q;
+           },(r,c)=>[cold,mat(fanColor,.64),light,light][c]);
+         }
+         lathe([[.044,-.009],[.043,.01],[.035,.028],[.026,.034],[0,.035]],
+           i=>[graphite,trim,silver,jet?hot:cyan,cyan][i],30,O,port);
+       }else if(visor){
+         // Wide scanner with a luminous slit and two separate status dots.
+         orb([0,.008,.111],[.158,.074,.051],gasket,I,32,16,.53);
+         orb([0,.009,.155],[.126,.019,.013],light,I,26,12,.57);
+         for(const x of [-.14,.14])orb([x,-.023,.15],[.008,.008,.009],hot,I,12,8);
+       }else if(radar){
+         lathe([[.061,.037],[.088,.049],[.132,.093],[.166,.144],[.169,.16],[.159,.17],
+           [.144,.164],[.126,.138],[.082,.094],[.041,.075],[0,.075]],
+           i=>[shade,shell,shell,trim,edge,light,trim,alloy,slate,graphite,graphite][i],48,O,port);
+         rod([0,0,.066],[0,0,.185],.013,silver,12);
+         orb([0,0,.19],[.036,.036,.036],light);
+       }else{
+         // A convex amber lens is seated inside a dark bevel. The optical
+         // cap turns on the spherical housing without exposing its inside.
+         lathe([[.121,.062],[.126,.081],[.124,.097],[.115,.114],[.104,.119],[.097,.116],
+           [.091,.112],[.082,.126],[.064,.141],[.041,.15],[0,.156]],
+           i=>[edge,trim,graphite,gasket,light,light,tint(light,.48),mat(irisColor,1.12),
+             mat(irisColor,1.12),mat(irisColor,1.12),mat(irisColor,1.12)][i],52,O,port);
+         orb([-.039,.045,.145],[.016,.012,.006],hot,I,14,8);
+         orb([-.016,.062,.141],[.006,.006,.004],hot,I,10,6);
+       }
+       movingPart=mesh.finish();mesh=hull;
+     }
+     function pod([x,y,z,k]){
+       const rows=jet?
+         [[0,-.30],[.077,-.291],[.095,-.27],[.115,-.236],[.136,-.227],[.139,-.201],
+           [.141,-.195],[.145,-.19],[.161,.078],[.184,.111],[.192,.164],[.182,.19],
+           [.178,.226],[.164,.25],[.138,.261],[.131,.245],[.131,.211],[0,.205]]:
+         [[0,-.247],[.062,-.234],[.101,-.214],[.128,-.183],[.148,-.139],[.16,-.087],
+           [.166,-.035],[.169,.051],[.17,.093],[.176,.104],[.18,.125],[.179,.172],
+           [.17,.193],[.151,.202],[.136,.195],[.132,.166],[.13,.139],[0,.138]];
+       const paints=jet?
+         [cold,edge,graphite,edge,trim,light,edge,shell,shade,trim,edge,light,trim,edge,titan,gasket,gasket,gasket]:
+         [graphite,shade,shade,shell,shell,shell,shell,shell,edge,trim,trim,trim,trim,edge,graphite,gasket,gasket,gasket];
+       lathe(rows.map(([r,h])=>[r*k,h*k]),i=>paints[i],48,[x,y,0],port);
+     }
+     // Flat faces with light and dark cuts, including a translucent-looking
+     // core simulated with vertex colors in both versions of the renderer.
+     function shard(rows,sides,offset,rot,tone){
+       const bands=[.57,1.17,.78,1.22,.74,1.03,.63,1.13];
+       for(let j=0;j<sides;j++){
+         const point=(i,c)=>{
+           const [r,h,twist]=rows[i];
+           return at(offset,rot,rp(TAU*(j+c+twist)/sides,r,h));
+         };
+         const face=(a,b,c,shade)=>{
+           const normal=unit(vcross(sub(b,a),sub(c,a)));
+           const index=hull.vertices.length/VERTEX_SIZE;
+           for(const pt of [a,b,c]){
+             const light=range(pt[1],.01,.34);
+             const color=tone.slice(0,3).map(v=>min(1,v*shade*(.96+.44*light)+.39*light*light*shade));
+             hull.vertices.push(...pt,...normal,0,0,...color,.81);
+           }
+           hull.indices.push(index,index+1,index+2);
+         };
+         for(let i=0;i<rows.length-1;i++){
+           const a=point(i,0),b=point(i,1),c=point(i+1,0),d=point(i+1,1);
+           face(a,b,c,bands[(j+3*i)%8]);
+           if(rows[i+1][0])face(b,d,c,bands[(j+3*i+1)%8]);
+         }
+       }
+     }
+     function crystal(){
+       if(accessory==="diamond"){
+         shard([[.067,-.024,0],[.143,.118,0],[.142,.14,0],[.083,.23,.5],[0,.235,.5]],8,O,I,jewel);
+       }else if(accessory==="cluster"){
+         shard([[.048,-.016,0],[.066,.232,0],[0,.364,.27]],6,O,I,jewel);
+         for(const side of [-1,1]){
+           shard([[.036,-.016,0],[.052,.123,.04],[0,side===1?.202:.244,.33]],5,
+             [side*.049,0,.024],rotZ(-side*.38),kit.accessoryColor?jewel:mat(side===1?"6fc8ff":"afffe0"));
+         }
+       }else{
+         shard([[.078,-.026,0],[.111,.075,0],[.104,.225,.03],[0,.354,.44]],6,O,I,jewel);
+       }
+     }
+     for(const [index,id] of accessorySlots(accessory).entries()){
+       zones.push({part:"accessory",mount:id,start:hull.indices.length});
        const offset=hull.vertices.length;
-       hull.grid(profile.length+1,cols,(i,j)=>{
-         const cap=i===0||i>profile.length;
-         const pt=center(max(0,min(i-1,profile.length-1)),cap?null:TAU*j/cols);
-         if(cap){pt[2]+=i?.005:-.005;pt.normal=[0,0,i?1:-1];}
-         return pt;
-       },(i,c)=>i>=profile.length-1?fin.orange:c===2||c===3?fin.stripe:fin.ivory,{wrap:true});
-       mounts[id]={id,index,offset,source:new Float32Array(hull.vertices.slice(offset)),handle:center(handleIndex,null)};
+       const radius=turbine?.169:gem?.153:.131;
+       const lift=gem?.062:turbine?(twin?.183:.234):.254;
+       const profile=[[1,-.026],[1,.003],[.974,.017],[.89,.038],[.78,.048],[.695,.046],[.61,.036],[0,.036]];
+       lathe(profile.map(([r,h])=>[r*radius,h]),i=>[gasket,edge,trim,trim,edge,graphite,gasket,gasket][i],48);
+       if(!gem){
+         if(turbine)lathe([[.111,.004],[.119,.055],[.11,.089],[.084,lift-.016]],i=>i<2?shade:graphite,32);
+         else lathe([[.075,.012],[.077,.056],[.053,.081],[.052,.113],[.06,.128],[.06,.207]],
+           i=>[graphite,edge,silver,trim,graphite,graphite][i],32);
+       }
+       const fixed=hull.vertices.length-offset,headStart=hull.indices.length;
+       if(gem)crystal();
+       else if(turbine){
+         for(const port of ports)pod(port);
+         if(twin)orb(O,[.175,.081,.122],shade,I,24,14,.7);
+       }else{
+         const dims=visor?[.19,.108,.137]:radar?[.112,.112,.112]:[.146,.146,.146];
+         orb(O,dims,shell,I,40,24,visor?.61:1);
+         if(!radar)for(const side of [-1,1]){
+           lathe([[.054,-.014],[.056,.003],[.049,.018],[.035,.024],[0,.025]],
+             i=>[edge,trim,trim,shade,shade][i],24,[side*dims[0],0,0],rotZ(-side*PI/2));
+         }
+       }
+       mounts[id]={id,index,family,offset,fixed,headStart,radius,lift,ports,movingPart,
+         source:new Float32Array(hull.vertices.slice(offset)),color:jewel.slice(0,3),
+         azimuth:gem?[0,-1.835,1.835][index]:(index?1:-1)*1.52,toe:(index?1:-1)*.09,
+         pitch:gem?.26:turbine?.115:.17,handle:[0,gem?(accessory==="diamond"?.115:.168):0,0]};
      }
    }
    zone("cockpit");
@@ -510,8 +676,12 @@ function ovniGeometry(polished,paintId,kit={}){
    orb(p1,[.061,.058,.06],graphite,I,18,12);
    orb(p2,[.102,.049,.122],accent,I,24,12,.76);
    orb([0,-.59,.915],[.103,.031,.124],graphite,I,24,12,.63);
-   const model={hull:hull.finish(),belt:belt.finish(),foot:foot.finish(),lights,p0,zones,glow,blades:mounts};
-   positionOvniBlades(model,kit.bladePoses);
+   const model={hull:hull.finish(),belt:belt.finish(),foot:foot.finish(),lights,p0,zones,glow,mounts,movingPart};
+   if(family){
+     const height=ovniDeckHeight(model.hull,firstDeck,lastDeck);
+     for(const mount of Object.values(mounts))mount.height=height;
+     positionOvniMounts(model,kit.mountPoses);
+   }
    return model;
 }
 
@@ -521,7 +691,7 @@ function submitOvni(renderer,model,command,heat,gear,suspension,whiteGlow,bayPla
   const {orientation,center,size,thrust}=command;
   const now=performance.now()/1000;
   const m=renderer.ovniMotion??={
-    time:now,body:.23,band:.11,phase:0,
+    time:now,spin:0,body:.23,band:.11,phase:0,
     reduced:globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")
   };
   const dt=renderer.ovniPaused||m.reduced?.matches?0:Math.max(0,Math.min(.10,now-m.time));
@@ -531,10 +701,18 @@ function submitOvni(renderer,model,command,heat,gear,suspension,whiteGlow,bayPla
   const power=Math.min(1,Math.max(0,heat,thrust*.62));
   m.body=(m.body-dt*(.89+.105*Math.cos(m.phase*2)+power*.69)*airborne)%TAU;
   m.band=(m.band+dt*(.282+.052*Math.sin(m.phase)+power*.13))%TAU;
+  m.spin=(m.spin+dt*airborne*(3.2+power*8.4))%TAU;
   const hull=renderer.ovniPaused?orientation:mul3(orientation,rotY(m.body));
   const belt=renderer.ovniPaused?orientation:mul3(orientation,rotY(m.band));
   const base={...command,kind:MATERIAL.ship,ovni:true,thrust:power,whiteGlow,bayPlane};
   renderer.solid.push({...base,mesh:model.hull,orientation:hull},{...base,mesh:model.belt,orientation:belt});
+  if(model.movingPart){
+    const frame={...base,orientation:hull};
+    const phase=renderer.ovniPaused?0:m.phase;
+    for(const mount of Object.values(model.mounts)){
+      renderer.solid.push(...ovniMovingParts(mount,frame,phase,renderer.ovniPaused?0:m.spin));
+    }
+  }
   for(const patch of model.decals||[]){
     if(patch)renderer.solid.push({...base,mesh:patch.mesh,orientation:hull,decal:patch.image});
   }
@@ -556,6 +734,11 @@ function submitOvni(renderer,model,command,heat,gear,suspension,whiteGlow,bayPla
   if(whiteGlow>0)glow(center,2.12,[1,1,1],.40*whiteGlow);
   glow(eye(orientation,[0,-.378,0]),.53+power*.28,model.glow,.29+.28*power);
   if(renderer.ready&&size*renderer.focal/Math.max(.11,-center[2])>37){
+    for(const mount of Object.values(model.mounts)){
+      if(mount.family!=="crystals")continue;
+      const pulse=renderer.ovniPaused?0:Math.sin(3*m.phase+mount.index*TAU/3);
+      glow(eye(hull,mount.grip),.255*mount.scale,mount.color,.41+.19*pulse);
+    }
     for(const pos of model.lights){
       const at=eye(belt,pos);
       if(at[2]>center[2])glow(at,.185,model.glow,.32+.085*Math.sin(m.phase*4));

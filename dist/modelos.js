@@ -235,7 +235,7 @@ const DECAL_DESIGNS=[
   {id:"orbit",name:"Órbita",price:200,aspect:1.75}
 ];
 function readDecals(list,disc=false){
-  const parts=disc?["body","cockpit",...OVNI_BLADES]:["body","nose","cockpit","leftWing","rightWing","fin"];
+  const parts=disc?["body","cockpit",...OVNI_MOUNTS]:["body","nose","cockpit","leftWing","rightWing","fin"];
   if(!Array.isArray(list)||list.length>DECAL_LIMIT)return null;
   const result=[];
   const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
@@ -263,40 +263,70 @@ const OVNI_OPTIONS={
     {id:"twin",name:"Gêmeas"},{id:"star",name:"Estrelas"},{id:"ion",name:"Íon"}],
   pattern:[{id:"sweep",name:"Rastro"},{id:"clean",name:"Liso"},{id:"rays",name:"Raios"},
     {id:"compass",name:"Bússola"},{id:"circuit",name:"Circuito"},{id:"wave",name:"Ondas"}],
-  blades:[{id:"none",name:"Sem asas"},...SHIP_OPTIONS.wings.filter(w=>!w.mesh)],
+  accessory:[
+    {id:"none",name:"Nenhum"},
+    {id:"fan",name:"Hélice",family:"turbines"},
+    {id:"jet",name:"Impulso",family:"turbines"},
+    {id:"twinFan",name:"Dupla",family:"turbines"},
+    {id:"amethyst",name:"Ametista",family:"crystals"},
+    {id:"diamond",name:"Diamante",family:"crystals"},
+    {id:"cluster",name:"Aurora",family:"crystals"},
+    {id:"orb",name:"Órbita",family:"sensors"},
+    {id:"visor",name:"Visor",family:"sensors"},
+    {id:"radar",name:"Radar",family:"sensors"}
+  ],
   drive:SHIP_OPTIONS.engine
 };
-const OVNI_SHARED={canopy:"cockpit",drive:"engine",blades:"wings"};
-const OVNI_TINTS={bodyColor:"Disco",rimColor:"Aro",glassColor:"Cabine",markColor:"Grafismo",bladeColor:"Asas",driveColor:"Propulsores",glowColor:"Luzes"};
-// Keep stable mount names in storage even when only the last wing has moved.
-// Rotation is in degrees. Size is a percentage change from the original mesh.
-const OVNI_BLADES=["wing1","wing2","wing3"];
-const OVNI_BLADE_LIMITS={orbit:[-180,180],reach:[-100,100],tilt:[-30,85],direction:[-90,90],roll:[-180,180],size:[-40,50]};
-function readBladePoses(input){
+const OVNI_SHARED={canopy:"cockpit",drive:"engine"};
+const OVNI_TINTS={bodyColor:"Disco",rimColor:"Aro",glassColor:"Cabine",markColor:"Grafismo",accessoryColor:"Acessórios",driveColor:"Propulsores",glowColor:"Luzes"};
+// The accessory set determines which sockets exist. A hidden third socket
+// must never keep a sticker, an extra charge or a stale transform.
+const OVNI_MOUNTS=["slot1","slot2","slot3"];
+const OVNI_MOUNT_LIMITS={orbit:[-180,180],reach:[-100,100],tilt:[-30,55],direction:[-180,180],roll:[-180,180],size:[-40,50]};
+function accessoryFamily(id){return OVNI_OPTIONS.accessory.find(item=>item.id===id)?.family;}
+function accessorySlots(id){
+  const family=accessoryFamily(id);
+  return !family?[]:family==="crystals"?OVNI_MOUNTS:OVNI_MOUNTS.slice(0,2);
+}
+function readMountPoses(input,slots){
   if(!input||typeof input!=="object"||Array.isArray(input))return null;
   const poses={};
   for(const [id,axes] of Object.entries(input)){
-    if(!OVNI_BLADES.includes(id)||!axes||typeof axes!=="object"||Array.isArray(axes))return null;
+    if(!slots.includes(id)||!axes||typeof axes!=="object"||Array.isArray(axes))return null;
     for(const [key,value] of Object.entries(axes)){
-      if(!Object.hasOwn(OVNI_BLADE_LIMITS,key)||!Number.isInteger(value))return null;
-      const [lo,hi]=OVNI_BLADE_LIMITS[key];
+      if(!Object.hasOwn(OVNI_MOUNT_LIMITS,key)||!Number.isInteger(value))return null;
+      const [lo,hi]=OVNI_MOUNT_LIMITS[key];
       if(value<lo||value>hi)return null;
       if(value)(poses[id]??={})[key]=value;
     }
   }
   return poses;
 }
-function stripMissingBlades(kit){
-  if(kit.blades&&kit.blades!=="none")return;
-  delete kit.bladePoses;
+function trimAccessory(kit){
+  const slots=accessorySlots(kit.accessory);
+  if(kit.mountPoses){
+    const poses=Object.entries(kit.mountPoses).filter(([id])=>slots.includes(id));
+    if(poses.length)kit.mountPoses=Object.fromEntries(poses);else delete kit.mountPoses;
+  }
   if(kit.decals){
-    const keep=kit.decals.filter(d=>!OVNI_BLADES.includes(d.part));
+    const keep=kit.decals.filter(d=>!OVNI_MOUNTS.includes(d.part)||slots.includes(d.part));
     if(keep.length)kit.decals=keep;else delete kit.decals;
   }
 }
+// Read older saves without applying a wing pose or its decals to a different
+// object. Purchases and the classic ship's own wings live outside this kit.
+function restoreOvniKit(input){
+  if(!input||!["blades","bladePoses","bladeColor"].some(k=>Object.hasOwn(input,k)))return input;
+  const {blades,bladePoses,bladeColor,...kit}=input;
+  if(Array.isArray(kit.decals)){
+    kit.decals=kit.decals.filter(d=>!/^wing[123]$/.test(d?.part));
+    if(!kit.decals.length)delete kit.decals;
+  }
+  return kit;
+}
 function readOvniKit(input){
   if(!input||typeof input!=="object"||Array.isArray(input))return null;
-  const kit={};
+  const kit={},slots=accessorySlots(input.accessory);
   for(const [k,v] of Object.entries(input)){
     if(Object.hasOwn(OVNI_OPTIONS,k)){
       if(!OVNI_OPTIONS[k].some(item=>item.id===v))return null;
@@ -304,13 +334,13 @@ function readOvniKit(input){
     }else if(Object.hasOwn(OVNI_TINTS,k)){
       if(typeof v!=="string"||!/^#[0-9a-f]{6}$/i.test(v))return null;
       kit[k]=v.toLowerCase();
-    }else if(k==="bladePoses"){
-      const poses=readBladePoses(v);
-      if(!poses||!input.blades||input.blades==="none")return null;
-      if(Object.keys(poses).length)kit.bladePoses=poses;
+    }else if(k==="mountPoses"){
+      const poses=readMountPoses(v,slots);
+      if(!slots.length||!poses)return null;
+      if(Object.keys(poses).length)kit.mountPoses=poses;
     }else if(k==="decals"){
       const decals=readDecals(v,true);
-      if(!decals||((!input.blades||input.blades==="none")&&decals.some(d=>OVNI_BLADES.includes(d.part))))return null;
+      if(!decals||decals.some(d=>OVNI_MOUNTS.includes(d.part)&&!slots.includes(d.part)))return null;
       if(decals.length)kit.decals=decals;
     }else return null;
   }
@@ -319,7 +349,7 @@ function readOvniKit(input){
 function shipOutfit(input){
   const outfit={};
   if(input?.model==="ovni")outfit.model="ovni";
-  const kit=readOvniKit(input?.ovniKit);
+  const kit=readOvniKit(restoreOvniKit(input?.ovniKit));
   if(kit&&Object.keys(kit).length)outfit.ovniKit=kit;
   if(SHIP_OPTIONS.paint.some(p=>p.id===input?.ovniPaint))outfit.ovniPaint=input.ovniPaint;
   for(const [part,options] of Object.entries(SHIP_OPTIONS)){
@@ -372,7 +402,7 @@ function shipOrder(outfit,workshop){
   for(const decal of active.decals||[])add("decals",decal.id);
   return items;
 }
-if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,OVNI_BLADES,OVNI_BLADE_LIMITS,stripMissingBlades,readOvniKit};
+if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,OVNI_MOUNTS,OVNI_MOUNT_LIMITS,accessorySlots,trimAccessory,restoreOvniKit,readOvniKit};
 function wingFamily(id){
   return id.startsWith("flecha")?"flecha":id.startsWith("arco")?"arco":"outras";
 }

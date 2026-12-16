@@ -1,7 +1,7 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
 const {lessonRewards}=require('../dist/progresso.js');
-const {SHIP_BONUS,SHIP_PRICES,shipOutfit,readDecals}=require('../dist/modelos.js');
+const {SHIP_BONUS,SHIP_PRICES,shipOutfit,readDecals,restoreOvniKit}=require('../dist/modelos.js');
 const {finalQuestions}=require('./final.cjs');
 const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo','final'];
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
@@ -332,10 +332,12 @@ function workshopFor(record,role,at=Date.now()){
   return {unlimited,starter,purchases,ovniUnlocked:earned||trial,...(trial?{ovniTrialUntil:OVNI_TEST_END}:{})};
 }
 function outfitFor(record,workshop){
-  const outfit=record?.outfit??null;
+  let outfit=record?.outfit??null;
+  const restored=restoreOvniKit(outfit?.ovniKit);
+  if(restored!==outfit?.ovniKit)outfit={...outfit,ovniKit:restored};
   if(workshop.ovniTrialUntil&&record?.ovniTrial?.until===workshop.ovniTrialUntil){
     const {paint,kit,inactive}=record.ovniTrial;
-    return {...outfit,...(inactive?{}:{model:'ovni'}),ovniPaint:paint,...(kit?{ovniKit:kit}:{})};
+    return {...outfit,...(inactive?{}:{model:'ovni'}),ovniPaint:paint,...(kit?{ovniKit:restoreOvniKit(kit)}:{})};
   }
   if(outfit?.model==='ovni'&&!workshop.ovniUnlocked){
     const classic={...outfit};delete classic.model;

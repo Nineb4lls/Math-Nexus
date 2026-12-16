@@ -1,11 +1,11 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const source=['modelos.js','ovni.js','asas-ovni.js','adesivos.js'].map(f=>fs.readFileSync(path.join(__dirname,'../dist',f),'utf8')).join('\n');
+const source=['modelos.js','ovni.js','acessorios-ovni.js','adesivos.js'].map(f=>fs.readFileSync(path.join(__dirname,'../dist',f),'utf8')).join('\n');
 function preview(){
   let now=0;
   const reduced={matches:false};
-  const api=vm.runInNewContext(source+'\n({ovniGeometry,submitOvni,IDENTITY3,VERTEX_SIZE,OVNI_OPTIONS,positionOvniBlades,closestBladePose,ShipDecals,OvniBladeEditor})',{
+  const api=vm.runInNewContext(source+'\n({ovniGeometry,submitOvni,IDENTITY3,VERTEX_SIZE,OVNI_OPTIONS,positionOvniMounts,closestMountPose,ShipDecals,OvniAccessoryEditor})',{
     performance:{now:()=>now},matchMedia:()=>reduced,MATERIAL:{ship:1},mix:(a,b,t)=>a+(b-a)*t,limit:(n,lo,hi)=>Math.min(hi,Math.max(lo,n))
   });
   const renderer={glow(){this.transparent.push({});}};
@@ -77,7 +77,7 @@ test('as combinações do catálogo geram superfícies válidas na oficina e em 
         assert.ok(vertices.every(Number.isFinite));
         assert.ok(indices.length%3===0&&indices.every(j=>j<n));
       }
-      assert.equal(zones.some(z=>z.part==='blade'),kit.blades!=='none');
+      assert.equal(zones.some(z=>z.part==='accessory'),kit.accessory!=='none');
       assert.ok(zones.some(z=>z.part==='cockpit'));
       assert.ok(zones.every((z,i)=>z.start%3===0&&z.start<hull.indices.length&&(!i||z.start>=zones[i-1].start)));
     }
@@ -96,68 +96,68 @@ test('o adesivo acompanha o casco e não gira com a faixa de luzes',()=>{
   assert.equal(decal.decal,model.decals[0].image);
 });
 
-test('mover uma asa mantém as outras duas e o casco intactos nos dois níveis de detalhe',()=>{
-  const {ovniGeometry,positionOvniBlades}=preview();
+test('mover uma peça mantém as outras duas e o casco intactos nos dois níveis de detalhe',()=>{
+  const {ovniGeometry,positionOvniMounts}=preview();
   for(const polished of [false,true]){
-    const mesh=ovniGeometry(polished,'eclipse',{disc:'titan',blades:'flechaEco'});
-    const v=mesh.hull.vertices,initial=v.slice(),wing=mesh.blades.wing2;
-    const zone=mesh.zones.filter(z=>z.part==='blade');
-    assert.deepEqual(Array.from(zone,z=>z.blade),['wing1','wing2','wing3']);
+    const mesh=ovniGeometry(polished,'eclipse',{disc:'titan',accessory:'amethyst'});
+    const v=mesh.hull.vertices,initial=v.slice(),slot=mesh.mounts.slot2;
+    const zone=mesh.zones.filter(z=>z.part==='accessory');
+    assert.deepEqual(Array.from(zone,z=>z.mount),['slot1','slot2','slot3']);
     const pose={orbit:47,reach:59,tilt:37,direction:-13,roll:-86,size:15};
-    const changed=positionOvniBlades(mesh,{wing2:pose});
-    assert.equal(changed.length,1);assert.equal(changed[0],wing);
-    const start=wing.offset,end=start+wing.source.length;
+    const changed=positionOvniMounts(mesh,{slot2:pose});
+    assert.equal(changed.length,1);assert.equal(changed[0],slot);
+    const start=slot.offset,end=start+slot.source.length;
     assert.deepEqual(v.subarray(0,start),initial.subarray(0,start));
     assert.deepEqual(v.subarray(end),initial.subarray(end));
     assert.notDeepEqual(v.subarray(start,end),initial.subarray(start,end));
-    assert.equal(positionOvniBlades(mesh,{wing2:pose}).length,0);
-    const loaded=ovniGeometry(polished,'eclipse',{disc:'titan',blades:'flechaEco',bladePoses:{wing2:pose}});
+    assert.equal(positionOvniMounts(mesh,{slot2:pose}).length,0);
+    const loaded=ovniGeometry(polished,'eclipse',{disc:'titan',accessory:'amethyst',mountPoses:{slot2:pose}});
     assert.deepEqual(v,loaded.hull.vertices);
-    positionOvniBlades(mesh,{wing1:{size:50,roll:180},wing3:{tilt:85,reach:-100}});
+    positionOvniMounts(mesh,{slot1:{size:50,roll:180},slot3:{tilt:55,reach:-100}});
     assert.ok(v.every(Number.isFinite));
-    positionOvniBlades(mesh,{});
+    positionOvniMounts(mesh,{});
     assert.deepEqual(v,initial);
   }
 });
 test('o arraste encontra a posição no disco mesmo ao atravessar o limite de 180 graus',()=>{
-  const {ovniGeometry,positionOvniBlades,closestBladePose}=preview();
+  const {ovniGeometry,positionOvniMounts,closestMountPose}=preview();
   const pose={orbit:174,reach:0,tilt:20,roll:-30};
-  const mesh=ovniGeometry(false,'solar',{blades:'flecha',bladePoses:{wing3:pose}});
-  const before={...mesh.blades.wing3};
+  const mesh=ovniGeometry(false,'solar',{accessory:'cluster',mountPoses:{slot3:pose}});
+  const before={...mesh.mounts.slot3};
   const project=([x,y,z])=>({x:500+240*x/(1-.1*z),y:300+210*z/(1-.1*z),z:z-10});
-  positionOvniBlades(mesh,{wing3:{...pose,orbit:-163,reach:45}});
-  const p=project(mesh.blades.wing3.grip);
-  const result=closestBladePose(before,pose,project,p.x,p.y);
+  positionOvniMounts(mesh,{slot3:{...pose,orbit:-163,reach:45}});
+  const p=project(mesh.mounts.slot3.grip);
+  const result=closestMountPose(before,pose,project,p.x,p.y);
   assert.equal(result.orbit,-163);assert.equal(result.reach,45);
 });
-test('restaurar uma asa e desfazer um arraste preservam as outras poses e o modelo anterior',()=>{
-  const {OvniBladeEditor}=preview();
-  const initial={blades:'arco',bladePoses:{wing2:{tilt:30}}};
-  const shop={draft:{model:'ovni',ovniKit:initial},phase:'edit',panel:{dataset:{category:'blades'}},
+test('restaurar uma peça e desfazer um arraste preservam as outras poses e o modelo anterior',()=>{
+  const {OvniAccessoryEditor}=preview();
+  const initial={accessory:'orb',mountPoses:{slot2:{tilt:30}}};
+  const shop={draft:{model:'ovni',ovniKit:initial},phase:'edit',panel:{dataset:{category:'accessory'}},
     dialog:{classList:{contains:()=>false}},history:[],remember(){this.history.push({...this.draft});},queueFit(){}};
-  const edit=Object.assign(Object.create(OvniBladeEditor.prototype),{shop,id:'wing1',syncValues(){}});
+  const edit=Object.assign(Object.create(OvniAccessoryEditor.prototype),{shop,id:'slot1',syncValues(){}});
   const drag={};
   for(let i=0;i<10;i++)edit.update({orbit:i,reach:i*6},drag);
   assert.equal(shop.history.length,1);assert.equal(shop.history[0].ovniKit,initial);
-  assert.equal(initial.bladePoses.wing1,undefined);
+  assert.equal(initial.mountPoses.slot1,undefined);
   edit.update({},null,true);
-  assert.deepEqual({...shop.draft.ovniKit.bladePoses},{wing2:{tilt:30}});
+  assert.deepEqual({...shop.draft.ovniKit.mountPoses},{slot2:{tilt:30}});
   shop.draft=shop.history.pop();
   assert.equal(edit.pose.orbit,9);assert.equal(edit.pose.reach,54);
   shop.draft=shop.history.pop();assert.equal(shop.draft.ovniKit,initial);
 });
-test('adesivo da asa segue o encaixe selecionado e continua na mesma asa após o giro',()=>{
-  const {ovniGeometry,positionOvniBlades,ShipDecals,VERTEX_SIZE}=preview();
-  const model=ovniGeometry(false,'solar',{blades:'delta'});
-  const wing=model.blades.wing2,zone=model.zones.findIndex(z=>z.blade==='wing2');
+test('adesivo da peça segue o encaixe selecionado e continua na mesma peça após o giro',()=>{
+  const {ovniGeometry,positionOvniMounts,ShipDecals,VERTEX_SIZE}=preview();
+  const model=ovniGeometry(false,'solar',{accessory:'fan'});
+  const slot=model.mounts.slot2,zone=model.zones.findIndex(z=>z.mount==='slot2');
   const hit=()=>{
-    const start=wing.offset+VERTEX_SIZE*42,v=model.hull.vertices;
-    return {part:'blade',zone,point:[...v.slice(start,start+3)],normal:[...v.slice(start+3,start+6)]};
+    const start=slot.offset+slot.fixed+VERTEX_SIZE*42,v=model.hull.vertices;
+    return {part:'accessory',zone,point:[...v.slice(start,start+3)],normal:[...v.slice(start+3,start+6)]};
   };
   const sticker={id:'fire',angle:0,scale:100,flip:false,...ShipDecals.anchor(model,{},hit())};
-  assert.equal(sticker.part,'wing2');
+  assert.equal(sticker.part,'slot2');
   const before=ShipDecals.patch(model,{},sticker);
-  positionOvniBlades(model,{wing2:{orbit:60,tilt:40,roll:120}});
+  positionOvniMounts(model,{slot2:{orbit:60,tilt:40,roll:120}});
   const after=ShipDecals.patch(model,{},sticker);
   assert.notDeepEqual(after.mesh.vertices,before.mesh.vertices);
   assert.equal(after.contains(hit()),true);
@@ -217,10 +217,10 @@ test('a pintura acompanha o disco e não produz triângulos vazios nas curvas',(
   for(const {id:pattern} of OVNI_OPTIONS.pattern){
     if(pattern==='clean')continue;
     const {hull:{vertices:v,indices:idx},zones}=ovniGeometry(true,'solar',{
-      disc:pattern==='rays'?'saturn':'vortex',pattern,canopy:'sp496',blades:'arcoSatelite',drive:'prisma3'
+      disc:pattern==='rays'?'saturn':'vortex',pattern,canopy:'sp496',accessory:'jet',drive:'prisma3'
     });
     assert.ok(v.length/S<65536,pattern);
-    const first=zones.find(z=>z.part==='mark').start,last=zones.find(z=>z.part==='blade').start;
+    const first=zones.find(z=>z.part==='mark').start,last=zones.find(z=>z.part==='accessory').start;
     assert.ok(last>first,pattern);
     for(let n=first;n<last;n+=3){
       const a=idx[n]*S,b=idx[n+1]*S,c=idx[n+2]*S;
@@ -228,5 +228,68 @@ test('a pintura acompanha o disco e não produz triângulos vazios nas curvas',(
       const u=v[c]-v[a],w=v[c+1]-v[a+1],t=v[c+2]-v[a+2];
       assert.ok(Math.hypot(y*t-z*w,z*u-x*t,x*w-y*u)>1e-10,pattern);
     }
+  }
+});
+
+test('trocar o conjunto de três peças por duas limpa só a posição e o adesivo que perderam o encaixe',()=>{
+  const {OVNI_OPTIONS,trimAccessory,readOvniKit}=require('../dist/modelos.js');
+  assert.equal(OVNI_OPTIONS.blades,undefined);
+  const stamp={id:'fire',p:[500,500,500],n:[0,1000,0],scale:100,angle:0,flip:false};
+  const kit={accessory:'amethyst',mountPoses:{slot1:{roll:10},slot3:{size:50}},
+    decals:['body','slot1','slot3'].map(part=>({...stamp,part}))};
+  assert.deepEqual(readOvniKit(kit),kit);
+  kit.accessory='orb';
+  assert.equal(readOvniKit(kit),null);
+  trimAccessory(kit);
+  assert.deepEqual(kit.mountPoses,{slot1:{roll:10}});
+  assert.deepEqual(kit.decals.map(d=>d.part),['body','slot1']);
+  assert.deepEqual(readOvniKit(kit),kit);
+  kit.accessory='none';trimAccessory(kit);
+  assert.deepEqual(kit,{accessory:'none',decals:[{...stamp,part:'body'}]});
+});
+test('as bases seguem o relevo dos seis discos ao mover, girar e redimensionar as peças',()=>{
+  const {ovniGeometry,OVNI_OPTIONS,positionOvniMounts,VERTEX_SIZE:S}=preview();
+  for(const [n,{id:disc}] of OVNI_OPTIONS.disc.entries()){
+    const accessory=['amethyst','orb','fan','cluster','radar','twinFan'][n];
+    const model=ovniGeometry(false,'eclipse',{disc,accessory});
+    assert.equal(Object.keys(model.mounts).length,n%3===0?3:2);
+    const {vertices:v}=model.hull;
+    for(const reach of [-100,0,100]){
+      const pose={orbit:reach+37,reach,tilt:40,roll:75,direction:15,size:reach===0?50:-20};
+      positionOvniMounts(model,{slot1:pose});
+      const m=model.mounts.slot1;
+      let samples=0;
+      for(let i=0;i<m.fixed;i+=S){
+        if(m.source[i+1]>=0)continue;
+        const j=m.offset+i;
+        const depth=m.height(v[j],v[j+2])-v[j+1];
+        assert.ok(depth>.01&&depth<.05,disc);
+        samples++;
+      }
+      assert.ok(samples>=12);
+      assert.ok(m.grip.every(Number.isFinite));
+    }
+  }
+});
+test('rotores e sensores ficam imóveis na edição e animam em voo sem mudar o ajuste',()=>{
+  const {ovniGeometry,OVNI_OPTIONS,frame,renderer,reduced,VERTEX_SIZE:S}=preview();
+  for(const {id:accessory,family} of OVNI_OPTIONS.accessory){
+    if(!family||family==='crystals')continue;
+    const model=ovniGeometry(false,'solar',{accessory,mountPoses:{slot2:{tilt:15,orbit:32}}});
+    const {vertices,indices}=model.movingPart;
+    assert.ok(vertices.every(Number.isFinite)&&indices.every(i=>i<vertices.length/S));
+    const parts=()=>frame(model).filter(x=>x.mesh===model.movingPart);
+    const orientations=()=>parts().map(p=>p.orientation);
+    renderer.ovniPaused=true;
+    const fixed=orientations();
+    assert.equal(fixed.length,accessory==='twinFan'?4:2);
+    assert.deepEqual(orientations(),fixed);
+    renderer.ovniPaused=false;
+    assert.notDeepEqual(orientations(),orientations());
+    reduced.matches=true;
+    assert.deepEqual(orientations(),orientations());
+    reduced.matches=false;
+    renderer.ovniPaused=true;
+    assert.deepEqual(orientations(),fixed);
   }
 });

@@ -983,7 +983,7 @@ test('removing pending OVNI purchases leaves the free design, owned decals and c
   const {shop,byId}=checkoutBench({credits:10,purchases:{'decals:fire':200}});
   const own={id:'fire'},classic={id:'dragon'};
   Object.assign(shop.draft,{model:'ovni',wings:'flecha',decals:[classic],ovniKit:{
-    disc:'prism',canopy:'crystal',drive:'prisma3',blades:'arco',decals:[{id:'bolt'},own]
+    disc:'prism',canopy:'crystal',drive:'prisma3',accessory:'fan',decals:[{id:'bolt'},own]
   }});
   shop.decals.selected=1;
   await shop.depart(true);
@@ -995,7 +995,7 @@ test('removing pending OVNI purchases leaves the free design, owned decals and c
   assert.equal(shop.draft.ovniKit.drive,undefined);
   assert.equal(shop.draft.ovniKit.disc,'prism');
   assert.equal(shop.draft.ovniKit.canopy,'crystal');
-  assert.equal(shop.draft.ovniKit.blades,'arco');
+  assert.equal(shop.draft.ovniKit.accessory,'fan');
   assert.equal(shop.draft.wings,'flecha');
   assert.equal(shop.draft.decals[0],classic);
   assert.equal(shop.history.at(-1).ovniKit.drive,'prisma3');

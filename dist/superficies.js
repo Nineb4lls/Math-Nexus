@@ -280,10 +280,10 @@ class OrbitRenderer {
     if(this.decalPreview)this.setDecalPreview(null);
     const outfit=shipOutfit(input);
     const disc=outfit.model==="ovni";
-    const {decals:stickers,bladePoses,...fittings}=outfit.ovniKit||{};
-    const poseKey=disc?JSON.stringify(bladePoses||{}):null;
-    const moving=this.bladePoseKey!==poseKey;
-    this.bladePoseKey=poseKey;
+    const {decals:stickers,mountPoses,...fittings}=outfit.ovniKit||{};
+    const poseKey=disc?JSON.stringify(mountPoses||{}):null;
+    const moving=this.mountPoseKey!==poseKey;
+    this.mountPoseKey=poseKey;
     const fitKey=disc?JSON.stringify([outfit.ovniPaint,fittings]):null;
     const rebuild=!this.outfit||this.outfit.model!==outfit.model||this.ovniFitKey!==fitKey||
       (!disc&&Object.keys(outfit).some(part=>!["decals","ovniKit","ovniPaint"].includes(part)&&this.outfit[part]!==outfit[part]));
@@ -293,7 +293,7 @@ class OrbitRenderer {
     if(rebuild){
       for(const model of [this.ship,this.distantShip]){
         if(!model)continue;
-        for(const mesh of [model.hull,model.exhaust,model.belt,model.foot])if(mesh)this.releaseMesh(mesh);
+        for(const mesh of [model.hull,model.exhaust,model.belt,model.foot,model.movingPart])if(mesh)this.releaseMesh(mesh);
         for(const patch of model.decals||[])if(patch)this.releaseMesh(patch.mesh);
       }
       const build=polished=>disc?ovniGeometry(polished,outfit.ovniPaint,outfit.ovniKit):shuttleGeometry(polished,outfit);
@@ -301,7 +301,7 @@ class OrbitRenderer {
     }
     for(const model of [this.ship,this.distantShip]){
       if(!rebuild&&moving&&disc){
-        const changed=positionOvniBlades(model,bladePoses);
+        const changed=positionOvniMounts(model,mountPoses);
         // Only upload the edited spans. The deck, cabin and light belt stay intact.
         const buffers=this.ready&&this.buffers.get(model.hull);
         if(buffers&&changed.length){
@@ -314,7 +314,7 @@ class OrbitRenderer {
       }
       const prev=model.decals||[];
       model.decals=decals.map((d,i)=>{
-        const signature=JSON.stringify(d)+(model.blades?.[d.part]?.signature||"");
+        const signature=JSON.stringify(d)+(model.mounts?.[d.part]?.signature||"");
         if(prev[i]?.signature===signature)return prev[i];
         const patch=ShipDecals.patch(model,outfit,d);
         if(patch){patch.signature=signature;patch.image=ShipDecals.artwork(d);}
