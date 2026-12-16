@@ -1,7 +1,7 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
 const {lessonRewards}=require('../dist/progresso.js');
-const {SHIP_BONUS,SHIP_PRICES,shipOutfit,readDecals,restoreOvniKit}=require('../dist/modelos.js');
+const {SHIP_BONUS,SHIP_PRICES,shipOutfit,shipOrder,withoutPendingOvni,readDecals,restoreOvniKit}=require('../dist/modelos.js');
 const {finalQuestions}=require('./final.cjs');
 const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo','final'];
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
@@ -345,6 +345,21 @@ function outfitFor(record,workshop){
   }
   return outfit;
 }
+// Test builds could be saved before the OVNI had prices. Keep that design as
+// a preview in the bay, without spending credits or granting permanent items.
+function publicEquipment(record,role,at){
+  const workshop=workshopFor(record,role,at);
+  const outfit=outfitFor(record,workshop);
+  if(!workshop.unlimited&&(outfit?.ovniKit||outfit?.ovniPaint)){
+    const {ovniPaint,ovniKit}=outfit;
+    const pending=shipOrder({model:'ovni',ovniPaint,ovniKit},workshop);
+    if(Object.keys(pending).length){
+      if(workshop.ovniUnlocked)workshop.ovniPreview={ovniPaint,ovniKit};
+      return {workshop,outfit:withoutPendingOvni(outfit,pending)};
+    }
+  }
+  return {workshop,outfit};
+}
 function publicJourney(record,role=null,at=Date.now()){
   const {credits,byAttempt}=journeyRewards(record);
   const question=q=>publicQuestion(q,role);
@@ -355,8 +370,7 @@ function publicJourney(record,role=null,at=Date.now()){
   for(const spec of Object.values(MOONS)){
     if(record?.[spec.field]&&canPlayMoon(record,spec,role))extras[spec.field]=publicMoon(record[spec.field],spec.title);
   }
-  const workshop=workshopFor(record,role,at);
-  const outfit=outfitFor(record,workshop);
+  const {workshop,outfit}=publicEquipment(record,role,at);
   return {...extras,credits,workshop,outfit,...(canGuideLesson(role)?{canSkipVideo:true}:{}),planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
@@ -369,4 +383,4 @@ function publicJourney(record,role=null,at=Date.now()){
     }:null}];
   }))};
 }
-module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,workshopFor,outfitFor,publicJourney};
+module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,workshopFor,outfitFor,publicEquipment,publicJourney};

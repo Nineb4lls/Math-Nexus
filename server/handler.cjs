@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,outfitFor,publicJourney}=require('./learning.cjs');
+const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -158,7 +158,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         }
         if(body.ovniPaint!==undefined){
           requireValue(SHIP_OPTIONS.paint.some(p=>p.id===body.ovniPaint),400,'Pintura do OVNI inválida.');
-          outfit.ovniPaint=body.ovniPaint;
+          if(outfit.model==='ovni')outfit.ovniPaint=body.ovniPaint;
         }
         for(const part of ['paint',...Object.keys(SHIP_PRICES)]){
           if(body[part]===undefined&&(outfit.model==='ovni'||!['paint','wings','engine'].includes(part)))continue;
@@ -181,8 +181,8 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           if(decals.length)outfit.decals=decals;
         }
         const updated=await services.transaction(path,current=>saveOutfit(current,student.role,outfit,body,now()));
-        const workshop=workshopFor(updated,student.role,now());
-        send(200,{outfit:outfitFor(updated,workshop),credits:updated.credits,workshop});return;
+        const equipment=publicEquipment(updated,student.role,now());
+        send(200,{...equipment,credits:updated.credits});return;
       }
       if(route==='/api/math/journey'){
         let record=await services.get(path);

@@ -382,7 +382,7 @@ function readOvniKit(input){
       kit[k]=v;
     }else if(Object.hasOwn(OVNI_TINTS,k)){
       if(typeof v!=="string"||!/^#[0-9a-f]{6}$/i.test(v))return null;
-      kit[k]=v.toLowerCase();
+      if(k!=="glowColor"||v.toLowerCase()!==OVNI_GLOWS[0].color)kit[k]=v.toLowerCase();
     }else if(k==="mountPoses"){
       const poses=readMountPoses(v,slots);
       if(!slots.length||!poses)return null;
@@ -427,31 +427,107 @@ const SHIP_PRICES={
   fin:{reta:0,sp727:150,sp753:150,sp764:210,vela:150,lince:180,gemini:180,auroraV:210,tesoura:180,andorinha:210,coroa:210,tridente:250,leque:300}
 };
 const SHIP_BONUS={wings:"arco",engine:"triplo",cockpit:"sp469",nose:"sp7",fin:"sp727"};
+// The two ships share purchases, but the Clássica's welcome bonuses only
+// cover that ship. Only the original OVNI configuration has a zero price.
+const OVNI_PRICES={
+  disc:{classic:0,saturn:250,prism:210,lotus:250,vortex:300,titan:300,stellar:350,manta:300,reactor:350},
+  canopy:{crystal:250,horizon:210,triad:300,beacon:350},
+  lights:{oval:0,pulse:150,arc:180,twin:210,star:250,ion:300},
+  pattern:{sweep:0,clean:150,rays:180,compass:210,circuit:250,wave:250},
+  accessory:{none:0,fan:180,jet:210,twinFan:250,ringFan:300,pulseJet:300,triFan:350,
+    amethyst:180,diamond:210,cluster:250,sunstone:300,moonstone:300,ruby:250,
+    orb:180,visor:210,radar:250,binocular:250,antenna:210,satellite:350},
+  ovniPaint:{solar:0,azul:150,menta:150,violeta:180,coral:150,grafite:180,eclipse:250,ouro:250,gelo:180,
+    magma:210,jade:210,rosa:180,cosmos:250,abissal:210,cobre:210,limonada:180,rubi:250,perola:250,orange:150,custom:350},
+  glow:{turquoise:0,blue:150,violet:180,pink:180,red:180,gold:210,white:150,custom:300}
+};
+const OVNI_GLOWS=[
+  {id:"turquoise",name:"Turquesa",color:"#39ffdf"},{id:"blue",name:"Azul",color:"#3997ff"},
+  {id:"violet",name:"Violeta",color:"#9656ff"},{id:"pink",name:"Rosa",color:"#ff51b7"},
+  {id:"red",name:"Vermelho",color:"#ff4339"},{id:"gold",name:"Dourado",color:"#ffb929"},
+  {id:"white",name:"Branco",color:"#ffffff"},{id:"custom",name:"Cores personalizadas"}
+];
+// Solar is the original two-tone finish. With the brush the same swatch
+// applies solid orange. Arbitrary shades use a single permanent unlock.
+const OVNI_PAINTS=[...SHIP_OPTIONS.paint,{id:"orange",name:"Laranja"},{id:"custom",name:"Cores personalizadas"}];
+function ovniTintProduct(hex,glow=false){
+  // The brush can also reach the lights. A palette paint keeps its price
+  // and unlock there, independent of which surface the pilot picked first.
+  const color=hex.toLowerCase();
+  const paint=SHIP_OPTIONS.paint.find(p=>p.color===color);
+  if(paint)return ["ovniPaint",paint.id==="solar"?"orange":paint.id];
+  return glow?["glow",OVNI_GLOWS.find(p=>p.color===color)?.id||"custom"]:["ovniPaint","custom"];
+}
+function productPart(part,id){
+  const shared=OVNI_SHARED[part];
+  return shared&&Object.hasOwn(SHIP_PRICES[shared],id)?shared:part;
+}
 function shipPrice(part,id,workshop){
   if(part==="decals")return DECAL_DESIGNS.find(design=>design.id===id)?.price;
+  const source=productPart(part,id);
+  if(source!==part)return SHIP_PRICES[source][id];
+  if(Object.hasOwn(OVNI_PRICES,part))return OVNI_PRICES[part][id];
   const starter=workshop?.starter?.[part]??SHIP_BONUS[part];
   return id===starter?0:SHIP_PRICES[part][id];
 }
+function productKey(part,id){return productPart(part,id)+":"+id;}
 function shipOrder(outfit,workshop){
   const items={};
   if(workshop.unlimited)return items;
-  // A design is unlocked once, regardless of the number of copies or colors.
+  // A design is unlocked once, regardless of the number of copies.
   function add(part,id){
-    const key=part+":"+id;
-    if(!id||Object.hasOwn(workshop.purchases,key)||Object.hasOwn(items,key))return;
+    if(!id)return;
+    const key=productKey(part,id);
+    if(Object.hasOwn(workshop.purchases,key)||Object.hasOwn(items,key))return;
     const price=shipPrice(part,id,workshop);
-    if(price)items[key]=price;
+    if(price>0)items[key]=price;
   }
   const disc=outfit.model==="ovni",active=disc?outfit.ovniKit||{}:outfit;
   if(disc){
-    for(const [part,source] of Object.entries(OVNI_SHARED)){
-      if(Object.hasOwn(SHIP_PRICES[source],active[part]))add(source,active[part]);
+    for(const part of Object.keys(OVNI_OPTIONS))if(part!=="accessory")add(part,active[part]);
+    add("ovniPaint",outfit.ovniPaint);
+    for(const field of Object.keys(OVNI_TINTS)){
+      const hex=active[field];
+      if(hex)add(...ovniTintProduct(hex,field==="glowColor"));
+    }
+    for(const item of Object.values(ovniAccessories(active))){
+      add("accessory",item.type);
+      if(item.color)add(...ovniTintProduct(item.color));
     }
   }else for(const part of Object.keys(SHIP_PRICES))add(part,active[part]);
   for(const decal of active.decals||[])add("decals",decal.id);
   return items;
 }
-if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,OVNI_MOUNTS,OVNI_MOUNT_LIMITS,accessorySlots,ovniAccessories,trimAccessory,restoreOvniKit,readOvniKit};
+
+// Used by the server for old test builds and by the workshop's "Usar só
+// itens liberados". Preserve slot IDs, paid paint, poses and valid decals.
+function withoutPendingOvni(outfit,items,equipped={}){
+  const next={...outfit},kit={...outfit.ovniKit},prior=equipped.ovniKit||{};
+  const pending=(part,id)=>id&&Object.hasOwn(items,productKey(part,id));
+  if(pending("ovniPaint",next.ovniPaint))next.ovniPaint=equipped.ovniPaint||"solar";
+  for(const part of Object.keys(OVNI_OPTIONS)){
+    if(part==="accessory"||!pending(part,kit[part]))continue;
+    if(prior[part]&&!pending(part,prior[part]))kit[part]=prior[part];else delete kit[part];
+  }
+  for(const field of Object.keys(OVNI_TINTS)){
+    const glow=field==="glowColor";
+    if(kit[field]&&pending(...ovniTintProduct(kit[field],glow)))delete kit[field];
+  }
+  if(pending("accessory",kit.accessory))delete kit.accessory;
+  if(kit.accessories){
+    const kept={};
+    for(const [id,part] of Object.entries(kit.accessories)){
+      if(pending("accessory",part.type))continue;
+      kept[id]=part.color&&pending(...ovniTintProduct(part.color))?{type:part.type}:part;
+    }
+    if(Object.keys(kept).length)kit.accessories=kept;else delete kit.accessories;
+  }
+  if(kit.decals)kit.decals=kit.decals.filter(d=>!pending("decals",d.id));
+  trimAccessory(kit);
+  if(Object.keys(kit).length)next.ovniKit=kit;else delete next.ovniKit;
+  return next;
+}
+if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,productKey,withoutPendingOvni,OVNI_PRICES,OVNI_PAINTS,OVNI_GLOWS,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,OVNI_MOUNTS,OVNI_MOUNT_LIMITS,accessorySlots,ovniAccessories,trimAccessory,restoreOvniKit,readOvniKit};
 function wingFamily(id){
   return id.startsWith("flecha")?"flecha":id.startsWith("arco")?"arco":"outras";
 }

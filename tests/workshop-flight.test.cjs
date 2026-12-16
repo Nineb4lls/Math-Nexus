@@ -472,7 +472,7 @@ test('keyboard and wheel work without animations when reduced motion is requeste
 function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
   const model=require('../dist/modelos.js');
   const node=()=>({
-    dataset:{},classList:{toggle(){}},attributes:{},children:[],
+    dataset:{},classList:{toggle(){}},attributes:{},children:[],style:{setProperty(){}},prepend(...nodes){this.children.unshift(...nodes);},
     setAttribute(k,v){this.attributes[k]=v;},append(...nodes){this.children.push(...nodes);},
     replaceChildren(){this.children=[];},showModal(){this.open=true;},close(){this.open=false;}
   });
@@ -486,7 +486,7 @@ function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
       credits:this.journey.credits-Object.values(purchase||{}).reduce((sum,n)=>sum+n,0),
       workshop:{...workshop,purchases:{...this.journey.workshop.purchases,...purchase}}};
   }};
-  const sandbox=vm.createContext({...model,byId,document:{createElement:node},MathNexusConnection:client,cancelAnimationFrame(){}});
+  const sandbox=vm.createContext({...model,byId,document:{createElement:node,createTextNode:text=>({textContent:text})},MathNexusConnection:client,cancelAnimationFrame(){}});
   const Bench=vm.runInContext(fs.readFileSync(path.join(__dirname,'../dist/oficina.js'),'utf8')+'\nShipWorkshop',sandbox);
   const offers=model.SHIP_OPTIONS.wings.map(item=>({part:'wings',item,badge:node(),label:node(),input:node()}));
   for(const item of model.DECAL_DESIGNS){
@@ -500,7 +500,7 @@ function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
     stopCamera(){},startTransit(){},refreshFit(){this.updateOrder();}
   });
   shop.showPrices();
-  return {shop,byId,client,calls,label:id=>offers.find(o=>o.item.id===id).label.title};
+  return {shop,byId,client,calls,node,label:id=>offers.find(o=>o.item.id===id).label.title};
 }
 test('previewing, cancelling and switching parts only charge the final confirmed selection once',async()=>{
   const {shop,byId,client,calls,label}=checkoutBench({credits:700});
@@ -979,8 +979,8 @@ test('both flight meshes carry decals and the software depth buffer masks hidden
   renderer.setShuttle({});assert.equal(renderer.ship.decals.length,0);
 });
 
-test('removing pending OVNI purchases leaves the free design, owned decals and classic fittings intact',async()=>{
-  const {shop,byId}=checkoutBench({credits:10,purchases:{'decals:fire':200}});
+test('removing pending OVNI purchases leaves the purchased design, owned decals and classic fittings intact',async()=>{
+  const {shop,byId}=checkoutBench({credits:10,purchases:{'decals:fire':200,'disc:prism':210,'canopy:crystal':250,'accessory:fan':180}});
   const own={id:'fire'},classic={id:'dragon'};
   Object.assign(shop.draft,{model:'ovni',wings:'flecha',decals:[classic],ovniKit:{
     disc:'prism',canopy:'crystal',drive:'prisma3',accessory:'fan',decals:[{id:'bolt'},own]
@@ -1000,4 +1000,77 @@ test('removing pending OVNI purchases leaves the free design, owned decals and c
   assert.equal(shop.draft.decals[0],classic);
   assert.equal(shop.history.at(-1).ovniKit.drive,'prisma3');
   assert.equal(shop.history.at(-1).ovniKit.decals.length,2);
+});
+
+test('OVNI options, lamp picker and paint swatches show prices, ownership and only the default as base',()=>{
+  const {OVNI_OPTIONS,OVNI_PAINTS,shipPrice}=require('../dist/modelos.js');
+  for(const unlimited of [false,true]){
+    const {shop,node}=checkoutBench({unlimited,purchases:{'accessory:fan':180}});
+    shop.draft.model='ovni';
+    shop.paintTarget='all';
+    const start=shop.offers.length;
+    for(const part of Object.keys(OVNI_OPTIONS))shop.setupDiscTab({part,field:node()},node());
+    for(const item of OVNI_PAINTS.filter(p=>p.id!=='orange')){
+      const label=node();
+      shop.offer('ovniPaint',item,label,node(),label);
+    }
+    shop.showPrices();
+    const offers=shop.offers.slice(start);
+    assert.equal(offers.filter(o=>o.part==='accessory').length,18);
+    for(const {part,item,label,input} of offers){
+      const price=shipPrice(part,item.id,shop.workshop);
+      const expected=item.id==='fan'&&!unlimited?'Comprado':price?price+' créditos':'Padrão';
+      assert.ok(label.title.includes(expected),label.title);
+      assert.ok(input.attributes['aria-label'].includes(expected));
+    }
+    const orange=offers.find(o=>o.item.id==='solar');
+    shop.paintTarget=null;shop.syncPaintPrices();
+    assert.match(orange.label.title,/Laranja · 150 créditos/);
+    delete shop.draft.model;shop.syncPaintPrices();
+    assert.equal(orange.label.title,'Solar');
+    assert.equal(shop.workshop.unlimited,unlimited);
+  }
+});
+
+test('OVNI checkout lists designs once, updates the balance and restores the original lamps',async()=>{
+  const {shop,byId,client,calls}=checkoutBench({credits:1250});
+  Object.assign(shop.draft,{model:'ovni',ovniPaint:'azul',ovniKit:{
+    disc:'prism',canopy:'sp469',drive:'triplo',pattern:'rays',lights:'pulse',glowColor:'#ff4339',
+    accessories:{slot1:{type:'fan'},slot2:{type:'fan',color:'#5aaaff'}}
+  }});
+  shop.changeDisc('glowColor','#39ffdf');
+  assert.equal(shop.draft.ovniKit.glowColor,undefined);
+  assert.equal(byId('oficina-salvar').dataset.total,1170);
+  await shop.depart(true);
+  assert.deepEqual(byId('compra-itens').children.map(el=>el.children[0].textContent).sort(),[
+    'Disco · Prisma','Cabine · Cometa','Propulsores · Triplo','Grafismo · Raios',
+    'Luzes · Pulso','Turbina · Hélice','Pintura · Azul lunar'
+  ].sort());
+  assert.equal(byId('compra-retirar').hidden,false);
+  assert.equal(calls.length,0);
+  assert.match(byId('compra-saldo').textContent,/80 créditos/);
+  await byId('compra-confirmar').onclick();
+  assert.equal(calls.length,1);
+  assert.equal(client.journey.credits,80);
+  assert.equal(byId('oficina-salvar').dataset.total,0);
+  assert.equal(byId('oficina-salvar').innerHTML,'Salvar e decolar');
+});
+
+test('removing unpaid OVNI choices preserves owned colors and poses without keeping orphaned stickers',async()=>{
+  const purchases={'accessory:fan':180,'ovniPaint:azul':150,'decals:fire':200};
+  const {shop,calls,byId}=checkoutBench({purchases});
+  const kept={id:'fire',part:'slot1'},pose={at:[900,201,300]};
+  Object.assign(shop.draft,{model:'ovni',ovniPaint:'azul',ovniKit:{
+    disc:'stellar',bodyColor:'#5aaaff',glassColor:'#234567',glowColor:'#ff4339',
+    accessories:{slot1:{type:'fan',color:'#123456'},slot3:{type:'ruby'}},
+    mountPoses:{slot1:pose,slot3:{tilt:24}},decals:[kept,{id:'fire',part:'slot3'}]
+  }});
+  await shop.depart(true);
+  shop.removeOrder();
+  assert.equal(calls.length,0);
+  assert.equal(shop.draft.ovniPaint,'azul');
+  assert.deepEqual(structuredClone(shop.draft.ovniKit),{bodyColor:'#5aaaff',
+    accessories:{slot1:{type:'fan'}},mountPoses:{slot1:pose},decals:[kept]});
+  assert.equal(shop.history.at(-1).ovniKit.accessories.slot1.color,'#123456');
+  assert.equal(byId('oficina-salvar').dataset.total,0);
 });
