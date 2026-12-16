@@ -7,6 +7,8 @@ const storageKey="math-nexus.espacial.v1";
 const nexus=globalThis.MathNexusConnection||null;
 const adminAccess=nexus?.session?.student?.role==="admin";
 const lessonStaff=adminAccess||nexus?.session?.student?.role==="teacher";
+const canViewAnswerKey=()=>lessonStaff||
+  (nexus?.session?.student?.role==="student"&&nexus.journey?.canViewAnswerKey===true);
 const canSkipLessonVideo=()=>lessonStaff&&nexus.journey?.canSkipVideo===true;
 const lastAccessible=()=>adminAccess?total-1:firstIncomplete();
 let nexusBusy=false;
@@ -589,21 +591,21 @@ function presentVideo(due){
     if(quiz===current){current.step=current.moon?nexus.moonAttempt(current.moon.id).responses.length:solved[current.world];question();}
   },{canSkip:canSkipLessonVideo()});
 }
-// Read the key only from the staff payload for the question currently on screen.
+// Only show the key supplied by the server for the current question.
 let showAnswerKey=true;
 function displayAnswerKey(){
   const toggle=byId("answer-key");
-  toggle.hidden=!lessonStaff||!(quiz.keyIndex>=0);
-  if(toggle.hidden)return;
+  toggle.hidden=!canViewAnswerKey()||!(quiz.keyIndex>=0);
+  if(toggle.hidden)quiz.keyIndex=-1;
   toggle.setAttribute("aria-pressed",String(showAnswerKey));
   toggle.title=showAnswerKey?"Ocultar gabarito":"Mostrar gabarito";
   for(const [index,item] of [...byId("answers").children].entries()){
     const mark=item.querySelector(".answer-state"),correct=index===quiz.keyIndex;
-    if(showAnswerKey){
+    if(!toggle.hidden&&showAnswerKey){
       item.dataset.key=correct?"right":"wrong";
       item.setAttribute("aria-description",correct?"Resposta correta":"Resposta incorreta");
       mark.textContent=correct?"✓":"×";
-    }else{
+    }else if(item.dataset.key){
       delete item.dataset.key;
       item.setAttribute("aria-description","");
       mark.textContent=item.classList.contains("wrong")?"×":"✓";
@@ -611,7 +613,7 @@ function displayAnswerKey(){
   }
 }
 byId("answer-key").addEventListener("click",()=>{
-  if(!lessonStaff||quiz?.screen!=="questions"||!(quiz.keyIndex>=0))return;
+  if(!canViewAnswerKey()||quiz?.screen!=="questions"||!(quiz.keyIndex>=0))return;
   showAnswerKey=!showAnswerKey;
   displayAnswerKey();
 });
@@ -662,7 +664,7 @@ function question(){
     });choices.append(b);
   }
   quiz.keyIndex=-1;
-  if(lessonStaff){
+  if(canViewAnswerKey()){
     const attempt=quiz.moon?nexus.moonAttempt(w.id):nexus.journey.planets[w.id]?.attempt;
     const remote=quiz.practice||attempt?.questions[quiz.step];
     if(remote?.correctChoiceId)quiz.keyIndex=remote.choices.findIndex(c=>c.id===remote.correctChoiceId);
@@ -675,6 +677,7 @@ function question(){
 }
 function showAnswer(response){
   const w=quiz.moon||WORLDS[quiz.world],q=quiz.practice?[quiz.practice.prompt,quiz.practice.choices.map(c=>c.text),null,null,""]:w.perguntas[quiz.step],feedback=byId("feedback");
+  if(quiz.keyIndex>=0&&!canViewAnswerKey())displayAnswerKey();
   quiz.answered=true;quiz.correct=response?.correct??false;quiz.selected=null;
   for(const [index,item] of [...byId("answers").children].entries()){
     item.disabled=true;item.setAttribute("aria-pressed",String(index===response?.choiceIndex));

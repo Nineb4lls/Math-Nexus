@@ -331,10 +331,10 @@ test('a lua permite pular o vídeo e concluir sem reforço ou segunda tentativa'
   app.review();assert.equal(app.state().quiz.answered,true);
 });
 
-test('gabarito de ADM e professor pode ser ocultado sem alterar a escolha nem a revisão',async()=>{
+test('alunos com liberação, ADM e professor podem ocultar o gabarito sem alterar a escolha nem a revisão',async()=>{
   const {NexusClient,applyNexusJourney}=require('../dist/nexus-client.js');
-  for(const role of ['teacher','admin','student','dev']){
-    const staff=role==='teacher'||role==='admin';
+  for(const [role,open] of [['teacher',false],['admin',false],['student',false],['dev',true],['student',true]]){
+    const visible=role==='teacher'||role==='admin'||role==='student'&&open;
     const client=new NexusClient(),ws=[world('soma',15)];
     const questions=Array.from({length:15},(_,i)=>({
       id:'q'+i,version:'v1',position:i+1,difficulty:['easy','medium','hard'][Math.floor(i/5)],
@@ -342,18 +342,20 @@ test('gabarito de ADM e professor pode ser ocultado sem alterar a escolha nem a 
     }));
     const attempt={id:'a1',number:1,responses:[],questions};
     client.session={student:{role}};
-    client.journey={planets:{soma:{attempt,completed:false}}};
+    client.journey={canViewAnswerKey:open,planets:{soma:{attempt,completed:false}}};
     client.refresh=()=>client.state=applyNexusJourney(client.journey,ws,{});
     client.refresh();
     const {ctx,nodes,state}=setup(new Map(),{nexus:client,worlds:ws});
     ctx.openLesson(true);await nodes['.video-action'].onclick();
     const toggle=nodes['answer-key'],marks=()=>nodes.answers.children.map(b=>b.dataset.key);
-    assert.equal(toggle.hidden,!staff);
-    if(!staff){
+    assert.equal(toggle.hidden,!visible);
+    if(!visible){
       toggle.emit('click');assert.deepEqual(marks(),[undefined,undefined]);
       continue;
     }
     assert.deepEqual(marks(),['wrong','right']);
+    assert.deepEqual(nodes.answers.children.map(b=>b.attrs['aria-description']),['Resposta incorreta','Resposta correta']);
+    assert.equal(state().quiz.selected,null);
     nodes.answers.children[0].emit('click');
     toggle.emit('click');
     assert.equal(toggle.attrs['aria-pressed'],'false');
@@ -368,6 +370,14 @@ test('gabarito de ADM e professor pode ser ocultado sem alterar a escolha nem a 
     state().quiz.review=false;
     attempt.practice={...questions[0],id:'reforco',correctChoiceId:'a'};
     ctx.question();assert.deepEqual(marks(),['right','wrong']);
+    if(role==='student'){
+      client.journey.canViewAnswerKey=false;
+      ctx.showAnswer({choiceIndex:0,correct:true});
+      assert.equal(toggle.hidden,true);
+      assert.deepEqual(marks(),[undefined,undefined]);
+      assert.equal(nodes.answers.children[1].attrs['aria-description'],'');
+      toggle.emit('click');assert.deepEqual(marks(),[undefined,undefined]);
+    }
   }
 });
 

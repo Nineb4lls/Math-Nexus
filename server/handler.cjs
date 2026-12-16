@@ -40,7 +40,7 @@ function saveOutfit(current,role,outfit,{purchase,purchaseOnly}){
   }
   return {...record,credits:record.credits-total,workshop:{starter:workshop.starter,purchases}};
 }
-function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',now=Date.now}){
+function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',now=Date.now,studentAnswerKey=false}){
   return async function handler(req,res){
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
     const route=new URL(req.url,'https://local.invalid').pathname;
@@ -116,6 +116,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         }
         await streamRanking(services,student,query.get('classId'),res);return;
       }
+      const journey=record=>publicJourney(record,student.role,studentAnswerKey);
       const path='students/'+session.uid;
       if(route==='/api/math/reset-challenge'){
         requireValue(student.role==='admin',403,'Apenas administradores podem resetar o próprio desafio.');
@@ -135,7 +136,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           delete current.planets[body.planetId];
           return syncRewards(current);
         });
-        send(200,publicJourney(updated,student.role));return;
+        send(200,journey(updated));return;
       }
       if(route==='/api/math/outfit'){
         requireValue(body.model===undefined||body.model==='classic'||body.model==='ovni',400,'Modelo de nave inválido.');
@@ -184,7 +185,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           if(record.rankingPoints!==expected.rankingPoints||record.credits!==expected.credits)
             record=await services.transaction(path,current=>current?syncRewards(current):current);
         }
-        send(200,publicJourney(record,student.role));return;
+        send(200,journey(record));return;
       }
       let updated;
       if(route==='/api/math/attempts'){
@@ -211,7 +212,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           return record.planets[body.planetId]?.completed?syncRewards(record):record;
         });
       }
-      send(200,publicJourney(updated,student.role));
+      send(200,journey(updated));
     }catch(error){
       // Never send token, Firebase internals, student data or exception traces.
       send(error instanceof ApiError?error.status:503,{error:error instanceof ApiError?error.message:'Serviço indisponível. Tente novamente.'});

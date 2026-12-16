@@ -40,7 +40,7 @@ test('rejects skipped positions and stale attempt; public response never include
   assert.equal(json.includes('answerId'),false);assert.equal(json.includes('Solução secreta'),false);
   assert.throws(()=>validateBank({...bank(),questions:bank().questions.slice(1)}));
 });
-function setup(){
+function setup({studentAnswerKey=false}={}){
   let time=1000000,queue=Promise.resolve();const data=new Map(),users={alice:{disabled:false},bob:{disabled:false}},calls=[];
   const services={
     auth:{verifyIdToken:async value=>{if(!users[value])throw Error('bad');return {uid:value,auth_time:0};},getUser:async uid=>users[uid]},
@@ -48,7 +48,7 @@ function setup(){
     get:async p=>structuredClone(data.get(p)??null),set:async(p,v)=>data.set(p,structuredClone(v)),
     transaction(p,fn){const run=queue.then(()=>{const result=fn(structuredClone(data.get(p)??null));data.set(p,structuredClone(result));return structuredClone(result);});queue=run.catch(()=>{});return run;}
   };
-  const handler=createHandler({getServices:()=>services,now:()=>time});
+  const handler=createHandler({getServices:()=>services,now:()=>time,studentAnswerKey});
   async function request(route,body,headers={},method=body===undefined?'GET':'POST'){
     const response={headers:{},setHeader(k,v){this.headers[k]=v;},end(v){this.body=v?JSON.parse(v):null;}};
     await handler({url:'/api/math'+route,method,body,headers:{origin:'https://math-nexus-ten.vercel.app','content-type':'application/json',...headers}},response);calls.push(response);return response;
@@ -531,14 +531,19 @@ test('somente o ADM acessa luas antes de concluir o planeta, inclusive em tentat
   }
 });
 
+function economyBank(){
+  const data=bank();
+  data.questions=data.questions.map(q=>({...q,art:{type:'real',rows:[{label:'Pagamento',money:[100,50]}]}}));
+  return data;
+}
+
 test('Lua da Economia exige conclusão, sorteia 3 médias e 4 difíceis e aceita reset só do ADM',async()=>{
   for(const role of ['student','admin']){
     const s=setup();s.users.alice.role=role;
     const session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
     const post=(url,body)=>s.request(url,body,headers);
     const planetId='lua-economia',open=()=>post('/attempts',{planetId,retry:false});
-    const data=bank();
-    data.questions=data.questions.map(q=>({...q,art:{type:'real',rows:[{label:'Pagamento',money:[100,50]}]}}));
+    const data=economyBank();
     s.data.set('banks/nucleo',data);
     if(role==='student'){
       assert.equal((await open()).statusCode,403);
@@ -1082,23 +1087,25 @@ test('an old OVNI selection cannot bypass the first system or affect staff acces
   assert.deepEqual(earned.outfit,outfit);
 });
 
-test('somente ADM e professor recebem o gabarito e podem pular a aula sem perder o reforço',async()=>{
-  for(const role of ['student','dev','admin','teacher']){
-    const s=setup(),staff=role==='admin'||role==='teacher',planetId='soma';
+test('liberar o gabarito para alunos inclui o reforço, sem liberar o pulo de vídeo',async()=>{
+  for(const [role,open] of [['student',false],['student',true],['dev',true],['admin',false],['teacher',false]]){
+    const s=setup({studentAnswerKey:open}),staff=role==='admin'||role==='teacher',planetId='soma';
+    const visible=staff||role==='student'&&open;
     s.users.alice.role=role;
     const a=await s.login(),headers={cookie:a.cookie,'x-math-csrf':a.csrf};
     const post=(url,body)=>s.request(url,{planetId,...body},headers);
-    const first=(await post('/attempts',{retry:false,role:'admin'})).body;
+    const first=(await post('/attempts',{retry:false,role:'admin',studentAnswerKey:true,canViewAnswerKey:true})).body;
     let attempt=first.planets.soma.attempt;
     const attemptId=attempt.id;
     const stored=()=>s.data.get('students/alice').planets.soma.attempts[attemptId];
     assert.equal(Boolean(first.canSkipVideo),staff);
-    assert.equal(attempt.questions[0].correctChoiceId,staff?stored().questions[0].answerId:undefined);
-    if(!staff)assert.doesNotMatch(JSON.stringify(first),/correctChoiceId|answerId/);
+    assert.equal(Boolean(first.canViewAnswerKey),visible);
+    assert.equal(attempt.questions[0].correctChoiceId,visible?stored().questions[0].answerId:undefined);
+    if(!visible)assert.doesNotMatch(JSON.stringify(first),/correctChoiceId|answerId/);
     async function send(correct){
       const pos=attempt.responses.length,q=attempt.practice?stored().practicePool[pos-1]:stored().questions[pos];
       const shown=attempt.practice||attempt.questions[pos];
-      assert.equal(shown.correctChoiceId,staff?q.answerId:undefined);
+      assert.equal(shown.correctChoiceId,visible?q.answerId:undefined);
       const choiceId=correct?q.answerId:q.choices.find(c=>c.id!==q.answerId).id;
       const res=await post('/answers',{attemptId,questionId:q.id,choiceId,requestId:attemptId+':'+q.id,activeMs:20});
       assert.equal(res.statusCode,200);attempt=res.body.planets.soma.attempt;
@@ -1106,6 +1113,9 @@ test('somente ADM e professor recebem o gabarito e podem pular a aula sem perder
     await send(false);await send(true);await send(false);
     assert.equal(attempt.videoDue,3);
     const practiceId=attempt.practice.id;
+    const resumed=(await s.request('/journey',undefined,headers)).body;
+    assert.equal(Boolean(resumed.canViewAnswerKey),visible);
+    assert.equal(resumed.planets.soma.attempt.practice.correctChoiceId,visible?stored().practicePool[1].answerId:undefined);
     const skip=checkpoint=>post('/lesson-video',{attemptId,checkpoint,skip:true,role:'admin',canSkipVideo:true});
     if(!staff){
       assert.equal((await skip(3)).statusCode,403);
@@ -1162,13 +1172,35 @@ test('pular uma parte libera só a matéria pendente, sem marcar como assistida'
   }
 });
 
-test('as luas só mostram a resposta correta para ADM e professor',()=>{
+test('sem liberação para alunos, as luas só mostram a resposta correta para ADM e professor',()=>{
   const record=earnedPlanets(1);
   startAttempt(record,'lua-soma',bank());
   for(const role of ['student','teacher','admin','dev',null]){
     const q=publicJourney(record,role).moon.questions[0];
     assert.equal(q.correctChoiceId,role==='teacher'||role==='admin'?record.moon.questions[0].answerId:undefined);
   }
+});
+
+test('gabarito abrange os planetas, o desafio final e todas as luas sem alterar progresso ou permissões',()=>{
+  const record=earnedPlanets(6);
+  startAttempt(record,'lua-soma',bank());
+  startAttempt(record,'lua-media',null);
+  startAttempt(record,'lua-dificil',null);
+  startAttempt(record,'lua-economia',economyBank());
+  const before=structuredClone(record);
+  const open=publicJourney(record,'student',true);
+  assert.equal(open.canViewAnswerKey,true);
+  assert.equal(open.canSkipVideo,undefined);
+  const check=(attempt,source)=>{
+    assert.deepEqual(attempt.questions.map(q=>q.correctChoiceId),source.questions.map(q=>q.answerId));
+    assert.ok(attempt.questions.every(q=>q.choices.some(c=>c.id===q.correctChoiceId)));
+  };
+  for(const [id,planet] of Object.entries(record.planets))check(open.planets[id].attempt,planet.attempts[planet.currentId]);
+  for(const field of ['moon','moonMedium','moonHard','moonSavings'])check(open[field],record[field]);
+  const closed=publicJourney(record,'student',false);
+  assert.doesNotMatch(JSON.stringify(closed),/correctChoiceId|canViewAnswerKey/);
+  assert.equal(closed.credits,open.credits);
+  assert.deepEqual(record,before);
 });
 
 test('OVNI shares purchased parts and decals without changing the classic outfit or charging twice',async()=>{

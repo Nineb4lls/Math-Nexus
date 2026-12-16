@@ -280,9 +280,9 @@ function submitAnswer(record,body,now=Date.now(),role=null){
   finishSubjectAttempt(planet,attempt,now);
   return record;
 }
-function publicQuestion(q,role){
+function publicQuestion(q,showKey){
   return {id:q.id,...(q.part?{part:q.part}:{}),version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text})),
-    ...(canGuideLesson(role)?{correctChoiceId:q.answerId}:{})};
+    ...(showKey?{correctChoiceId:q.answerId}:{})};
 }
 // Keep receipts from the short-lived color catalog. Ignoring them when
 // deriving the balance restores the credits exactly once, even on retries.
@@ -361,9 +361,11 @@ function publicEquipment(record,role){
   }
   return {workshop,outfit};
 }
-function publicJourney(record,role=null){
+function publicJourney(record,role=null,studentAnswerKey=false){
   const {credits,byAttempt}=journeyRewards(record);
-  const question=q=>publicQuestion(q,role);
+  // Showing a key grants no staff actions, including skipping a required lesson.
+  const canViewAnswerKey=canGuideLesson(role)||(role==='student'&&studentAnswerKey===true);
+  const question=q=>publicQuestion(q,canViewAnswerKey);
   const publicMoon=(m,title)=>m?{id:m.id,number:1,title,questions:m.questions.map(question),
     responses:(m.responses||[]).map(({questionId,choiceId,correct})=>({questionId,choiceId,correct})),
     result:m.result||null}:null;
@@ -372,7 +374,8 @@ function publicJourney(record,role=null){
     if(record?.[spec.field]&&canPlayMoon(record,spec,role))extras[spec.field]=publicMoon(record[spec.field],spec.title);
   }
   const {workshop,outfit}=publicEquipment(record,role);
-  return {...extras,credits,workshop,outfit,...(canGuideLesson(role)?{canSkipVideo:true}:{}),planets:Object.fromEntries(PLANETS.map(id=>{
+  return {...extras,credits,workshop,outfit,...(canViewAnswerKey?{canViewAnswerKey:true}:{}),
+    ...(canGuideLesson(role)?{canSkipVideo:true}:{}),planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
       id:a.id,number:a.number,title:a.title,...(bySubject(id,a)?{watched:p.watched||[],videoDue:requiredPart(id,p,a)}:{videoDue:a.videoDue||0}),
