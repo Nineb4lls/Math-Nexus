@@ -500,7 +500,7 @@ function checkoutBench({credits=60,unlimited=false,purchases={}}={}){
     stopCamera(){},startTransit(){},refreshFit(){this.updateOrder();}
   });
   shop.showPrices();
-  return {shop,byId,client,calls,node,label:id=>offers.find(o=>o.item.id===id).label.title};
+  return {shop,byId,client,calls,node,sandbox,label:id=>offers.find(o=>o.item.id===id).label.title};
 }
 test('previewing, cancelling and switching parts only charge the final confirmed selection once',async()=>{
   const {shop,byId,client,calls,label}=checkoutBench({credits:700});
@@ -1093,4 +1093,77 @@ test('painting an OVNI with no balance only offers to save, even with a custom l
   assert.equal(shop.equipped.ovniKit.bodyColor,'#123abc');
   assert.equal(shop.equipped.ovniKit.glassColor,'#fa8340');
   assert.equal(shop.equipped.ovniKit.glowColor,'#cd3aff');
+});
+
+function previewBench(){
+  const app=checkoutBench(),{shop,byId,client,sandbox}=app;
+  const renders=[];
+  let first=true,timer;
+  client.session={student:{role:'student'}};
+  client.firstOvniVisit=async event=>{
+    assert.equal(event,'preview');const value=first;first=false;return value;
+  };
+  Object.assign(sandbox,{
+    setTimeout(fn,ms){assert.equal(ms,5000);timer=fn;return 1;},
+    clearTimeout(id){if(id===1)timer=null;}
+  });
+  for(const id of ['nave-classica','ovni-voltar'])byId(id).focus=()=>{byId(id).focused=true;};
+  byId('ovni-cadeado').toggleAttribute=()=>{};
+  shop.dialog.classList.contains=()=>false;
+  shop.renderer.setShuttle=outfit=>{shop.display=outfit;};
+  shop.preview=()=>renders.push([shop.dialog.dataset.ovniPeek,shop.display?.model]);
+  shop.tabs=[];shop.setupFleet();
+  return {...app,renders,timer:()=>timer};
+}
+
+test('locked OVNI is a five-second display only, then stays blurred and always restores the unsaved classic',async()=>{
+  const {shop,byId,calls,renders,timer}=previewBench();
+  const state=shop.dialog.dataset;
+  shop.draft.paint='azul';shop.history.push({...shop.equipped});
+  const draft=structuredClone(shop.draft),original=structuredClone(shop.equipped);
+  await byId('nave-ovni').onclick();
+  assert.deepEqual(renders,[['visible','ovni']]);
+  assert.ok(byId('oficina-editor').inert&&byId('oficina-salvar').disabled);
+  assert.ok(byId('ovni-voltar').focused);
+  await shop.depart(true);
+  shop.checkout.open=true;await shop.buyParts({'disc:prism':210});
+  await byId('nave-ovni').onclick();
+  assert.equal(state.ovniPeek,'visible');assert.equal(renders.length,1);
+  timer()();assert.equal(state.ovniPeek,'locked');
+  await shop.depart(true);
+  assert.equal(shop.phase,'edit');assert.deepEqual(calls,[]);
+  byId('ovni-voltar').onclick();
+  assert.equal(timer(),null);assert.equal(state.ovniPeek,undefined);
+  assert.ok(!byId('oficina-editor').inert&&!byId('oficina-salvar').disabled);
+  assert.equal(shop.display,shop.draft);assert.deepEqual(shop.draft,draft);
+  assert.equal(shop.history.length,1);assert.deepEqual(shop.equipped,original);
+  await byId('nave-ovni').onclick();
+  assert.deepEqual(renders.at(-1),['locked','ovni']);assert.equal(timer(),null);
+  await shop.depart(false);assert.equal(state.ovniPeek,undefined);assert.equal(shop.phase,'edit');
+});
+
+test('leaving an OVNI preview early cancels its timer and an unlocked pilot gets the normal editor',async()=>{
+  const {shop,byId,client,timer}=previewBench();
+  await byId('nave-ovni').onclick();const stale=timer();
+  byId('ovni-voltar').onclick();
+  assert.equal(timer(),null);
+  stale();assert.equal(shop.dialog.dataset.ovniPeek,undefined);
+  await byId('nave-ovni').onclick();assert.equal(shop.dialog.dataset.ovniPeek,'locked');
+  byId('ovni-voltar').onclick();
+  client.journey.workshop.ovniUnlocked=true;shop.showPrices();
+  shop.resetAngle=()=>{};shop.choose=()=>{};
+  await byId('nave-ovni').onclick();
+  assert.equal(shop.draft.model,'ovni');assert.equal(shop.dialog.dataset.ovniPeek,undefined);
+  assert.equal(byId('oficina-salvar').disabled,false);assert.equal(timer(),null);
+});
+
+test('leaving before the preview response cannot replace the classic ship later',async()=>{
+  const {shop,byId,client,timer}=previewBench();
+  let done;
+  client.firstOvniVisit=()=>new Promise(resolve=>{done=resolve;});
+  const pending=byId('nave-ovni').onclick();
+  assert.equal(shop.dialog.dataset.ovniPeek,'loading');
+  byId('ovni-voltar').onclick();done(true);await pending;
+  assert.equal(shop.dialog.dataset.ovniPeek,undefined);assert.equal(timer(),undefined);
+  assert.equal(shop.display,shop.draft);assert.ok(!byId('oficina-editor').inert);
 });

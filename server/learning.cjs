@@ -370,6 +370,9 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     responses:(m.responses||[]).map(({questionId,choiceId,correct})=>({questionId,choiceId,correct})),
     result:m.result||null}:null;
   const extras={};
+  if(role==='student'&&record?.ovniVisits){
+    extras.ovniVisits={preview:record.ovniVisits.preview===true,reveal:record.ovniVisits.reveal===true};
+  }
   for(const spec of Object.values(MOONS)){
     if(record?.[spec.field]&&canPlayMoon(record,spec,role))extras[spec.field]=publicMoon(record[spec.field],spec.title);
   }

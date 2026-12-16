@@ -57,3 +57,24 @@ test('lesson results use confirmed challenge rewards with practice penalties',()
   assert.equal(w[0].serverResult.points,85);
   assert.equal(w[0].serverResult.credits,43);
 });
+
+test('OVNI events use the session and retry failures without treating a failed request as seen',async()=>{
+  const client=new NexusClient();
+  client.journey=fixture();
+  let calls=0;
+  client.request=async(path,body)=>{
+    assert.equal(path,'/ovni-visit');
+    if(++calls===1)throw new Error('rede');
+    return {first:body.event==='preview'};
+  };
+  await assert.rejects(client.firstOvniVisit('preview'),/rede/);
+  assert.equal(await client.firstOvniVisit('preview'),true);
+  assert.equal(await client.firstOvniVisit('preview'),false);
+  assert.equal(await client.firstOvniVisit('reveal'),false);
+  assert.equal(calls,3);
+  const other=new NexusClient();
+  other.journey=structuredClone(client.journey);
+  other.request=()=>assert.fail('already recorded on another device');
+  assert.equal(await other.firstOvniVisit('preview'),false);
+  assert.equal(await other.firstOvniVisit('reveal'),false);
+});

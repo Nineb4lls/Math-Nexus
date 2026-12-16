@@ -478,3 +478,56 @@
   #oficina-opcoes[data-category=accessory] .category-window{height:40px}
   #oficina-opcoes[data-category=accessory] .oficina-categorias{padding-top:2px}
 }
+
+/* Only the workshop renderer and one way back are present during a locked preview. */
+#ovni-previa{display:none}
+#oficina[data-ovni-peek] .oficina-painel > :not(#bancada),
+#oficina[data-ovni-peek] #bancada > :not(#modelo-oficina),
+#oficina[data-ovni-peek] #modelo-oficina::after{display:none!important}
+#oficina[data-ovni-peek] #ovni-previa{
+  display:block;position:absolute;inset:0;overflow:hidden;text-align:center;
+  background:linear-gradient(180deg,#05081bd9,transparent 32%,transparent 58%,#040817e8 90%);
+  text-shadow:0 2px 12px #050815
+}
+#ovni-previa-titulo{
+  position:absolute;z-index:1;top:8%;left:0;right:0;margin:0;font-size:clamp(20px,min(6vw,4.6dvh),52px);
+  letter-spacing:-.04em;font-weight:740;line-height:1.12
+}
+#oficina[data-ovni-peek=loading] #modelo-oficina{filter:blur(14px) brightness(.45)}
+#oficina[data-ovni-peek=visible] #ovni-previa-titulo::after{
+  content:"";display:block;width:min(52vw,280px);height:3px;border-radius:3px;
+  margin:.48em auto 0;background:var(--aqua);box-shadow:0 0 12px #90e8ff88;
+  animation:ovni-tempo 5s linear forwards
+}
+@keyframes ovni-tempo{to{transform:scaleX(0)}}
+.ovni-trava,.ovni-sombra{display:none;position:absolute;top:45%;left:50%;transform:translate(-50%,-50%)}
+#oficina[data-ovni-peek=locked] :is(.ovni-trava,.ovni-sombra){display:block}
+.ovni-sombra{
+  width:min(118vw,120dvh);height:min(72vw,75dvh);
+  background:#080d2a42;backdrop-filter:blur(clamp(12px,2.6vmin,32px)) saturate(.62);
+  -webkit-backdrop-filter:blur(clamp(12px,2.6vmin,32px)) saturate(.62);
+  mask-image:radial-gradient(ellipse closest-side,#000 76%,transparent)
+}
+.ovni-trava{width:clamp(52px,min(20vw,15dvh),175px);color:#080e21e8;filter:drop-shadow(0 5px 10px #050a2345)}
+.ovni-retorno{
+  position:absolute;bottom:max(7%,env(safe-area-inset-bottom));left:4%;right:4%;
+  display:grid;justify-items:center;gap:clamp(12px,2.6dvh,28px)
+}
+#ovni-previa-dica{font-size:clamp(15px,min(4.5vw,2.5dvh),26px);font-weight:580;line-height:1.25;text-wrap:balance}
+#oficina #ovni-voltar{
+  display:flex;align-items:center;gap:.55em;min-height:44px;padding:.75em 1.45em;
+  border-radius:100px;background:#baf4ff;color:#121431;font-size:clamp(15px,2dvh,22px);font-weight:750
+}
+#oficina #ovni-voltar:hover{background:#e6fcff}
+#ovni-voltar svg{width:1.15em;height:1.15em}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  #oficina[data-ovni-peek=locked] #modelo-oficina{filter:blur(16px)}
+}
+@media(max-height:460px){
+  #ovni-previa-titulo{top:4%}
+  .ovni-retorno{bottom:3%;gap:6px}
+  #oficina #ovni-voltar{padding:.5em 1em}
+}
+@media(prefers-reduced-motion:reduce){
+  #oficina[data-ovni-peek=visible] #ovni-previa-titulo::after{animation:none}
+}

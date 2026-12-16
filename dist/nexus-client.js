@@ -34,6 +34,12 @@ class NexusClient {
     this.journey=await this.request('/journey');
     return this.journey;
   }
+  async firstOvniVisit(event) {
+    if(this.journey.ovniVisits?.[event]===true)return false;
+    const {first}=await this.request('/ovni-visit',{event});
+    (this.journey.ovniVisits??={})[event]=true;
+    return first===true;
+  }
   async attempt(planetId,retry=false) {
     this.journey=await this.request('/attempts',{planetId,retry,previousAttemptId:retry?this.journey?.planets?.[planetId]?.attempt?.id:null});
     return this.journey;

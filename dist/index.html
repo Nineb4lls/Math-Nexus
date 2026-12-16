@@ -211,7 +211,7 @@
           <button id="oficina-pular" type="button" class="outline">Pular animação <svg aria-hidden="true"><use href="#ir-icon"></use></svg></button>
         </div>
       </div>
-      <section class="oficina-painel">
+      <section class="oficina-painel" id="oficina-editor">
         <div id="bancada">
           <div id="modelo-oficina" aria-hidden="true"><canvas id="oficina-gl"></canvas><canvas id="oficina-2d" hidden></canvas></div>
           <p class="sr-only" id="ajuda-camera">Arraste para olhar ao redor da nave. No teclado, use as setas para mover a câmera e Home para voltar à vista inicial.</p>
@@ -253,6 +253,20 @@
         </div>
         <span id="oficina-erro" role="alert"></span>
         <button id="oficina-salvar" type="button" class="primary">Salvar e decolar</button>
+      </section>
+      <section id="ovni-previa" aria-labelledby="ovni-previa-titulo">
+        <h2 id="ovni-previa-titulo" role="status" aria-live="polite"></h2>
+        <div class="ovni-sombra" aria-hidden="true"></div>
+        <svg class="ovni-trava" viewBox="0 0 96 112" aria-hidden="true">
+          <path d="M20 49V35a28 28 0 0 1 56 0v14" fill="none" stroke="currentColor" stroke-width="12"/>
+          <path fill="currentColor" fill-rule="evenodd" d="M16 42H80Q91 42 91 53V96Q91 107 80 107H16Q5 107 5 96V53Q5 42 16 42ZM48 60a10 10 0 0 0-5 18.66L41 90H55L53 78.66A10 10 0 0 0 48 60Z"/>
+        </svg>
+        <div class="ovni-retorno">
+          <p id="ovni-previa-dica">Conclua o primeiro sistema solar para liberar o OVNI.</p>
+          <button type="button" id="ovni-voltar" aria-describedby="ovni-previa-dica">
+            <svg aria-hidden="true"><use href="#voltar-icon"></use></svg>Voltar à Clássica
+          </button>
+        </div>
       </section>
     </dialog>
     <dialog id="oficina-compra" aria-labelledby="compra-titulo" aria-describedby="compra-saldo">

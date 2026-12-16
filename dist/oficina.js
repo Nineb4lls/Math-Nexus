@@ -156,13 +156,16 @@ class ShipWorkshop {
   setupFleet(){
     byId("nave-classica").onclick=()=>this.selectModel("classic");
     byId("nave-ovni").onclick=()=>this.selectModel("ovni");
+    byId("ovni-voltar").onclick=()=>this.closeOvniPreview();
     this.classicTabs=this.tabs.filter(t=>!Object.hasOwn(OVNI_OPTIONS,t.part));
     this.discTabs=[this.classicTabs[0],...this.tabs.filter(t=>Object.hasOwn(OVNI_OPTIONS,t.part)),this.classicTabs[1]];
     this.tabs=this.classicTabs;
   }
   selectModel(model){
-    if(this.saving||this.phase!=="edit")return;
+    if(this.saving||this.phase!=="edit"||this.previewVisit)return;
     if(model==="ovni"&&!this.ovniAllowed){
+      const connection=globalThis.MathNexusConnection;
+      if(connection?.session?.student?.role==="student")return this.openOvniPreview(connection);
       const tip=this.bench.querySelector(".bay-tip");
       tip.setAttribute("role","status");tip.dataset.locked="true";
       tip.textContent="Conclua o primeiro sistema solar para liberar o OVNI.";
@@ -174,6 +177,70 @@ class ShipWorkshop {
     if(model==="ovni")this.draft.model=model;else delete this.draft.model;
     this.paintTarget="all";this.resetAngle();this.renderer.setShuttle(this.draft);this.choose("paint");
   }
+  // A locked OVNI only changes the display renderer. The draft, undo history,
+  // purchases and the ship in the solar system all stay with the classic ship.
+  async openOvniPreview(connection){
+    this.stopCamera();
+    if(this.fitFrame){cancelAnimationFrame(this.fitFrame);this.fitFrame=0;this.refreshFit();}
+    const visit=this.previewVisit={};
+    const title=byId("ovni-previa-titulo");
+    byId("oficina-erro").textContent="";
+    byId("oficina-editor").inert=true;
+    byId("oficina-salvar").disabled=true;
+    this.dialog.dataset.ovniPeek="loading";
+    this.dialog.setAttribute("aria-labelledby",title.id);
+    title.textContent="Abrindo a prévia…";
+    byId("ovni-voltar").focus({preventScroll:true});
+    const lock=()=>{
+      if(this.previewVisit!==visit)return;
+      this.dialog.dataset.ovniPeek="locked";
+      title.textContent="OVNI bloqueado";
+    };
+    try{
+      const first=await connection.firstOvniVisit("preview");
+      if(this.previewVisit!==visit)return;
+      this.renderer.setShuttle({model:"ovni"});
+      if(first){
+        title.textContent="Prévia do OVNI · 5 segundos";
+        this.dialog.dataset.ovniPeek="visible";
+      }else lock();
+      this.preview();
+      if(first)visit.timer=setTimeout(lock,5000);
+    }catch(error){
+      if(this.previewVisit!==visit)return;
+      this.closeOvniPreview();
+      byId("oficina-erro").textContent=error.message;
+    }
+  }
+  closeOvniPreview(){
+    if(!this.previewVisit)return;
+    clearTimeout(this.previewVisit.timer);
+    this.previewVisit=null;
+    delete this.dialog.dataset.ovniPeek;
+    this.dialog.setAttribute("aria-labelledby","oficina-titulo");
+    byId("oficina-editor").inert=false;
+    byId("oficina-salvar").disabled=false;
+    this.renderer.setShuttle(this.draft);
+    this.syncFleet();this.preview();
+    byId("nave-classica").focus({preventScroll:true});
+  }
+  drawOvniPreview(w,h){
+    if(this.dialog.dataset.ovniPeek==="loading")return;
+    const camera=workshopCamera(-.46,.39,w,h),renderer=this.renderer;
+    const eye=camera.eye,[cx,cy,cz]=eye(BAY_SHIP.position);
+    camera.focal=Math.min(w*1.23,h*1.19);
+    // Reframe the entire hangar so the projected disc stays under the lock.
+    const offset=-.13*BAY_SHIP.size-cz*h*.05/camera.focal;
+    camera.eye=point=>{
+      const [x,y,z]=eye(point);
+      return [x-cx,y-cy+offset,z];
+    };
+    renderer.ovniPaused=true;
+    renderer.begin(w,h,camera.focal,-1);
+    renderer.workshop(this.interior,camera);
+    renderer.shuttle(camera.eye(BAY_SHIP.position).map(n=>n*.52),BAY_SHIP.size*.52,camera.orientation,0,camera.light,true);
+    renderer.finish(true);
+  }
   syncFleet(){
     const disc=this.draft.model==="ovni";
     const locked=!this.ovniAllowed;
@@ -181,8 +248,11 @@ class ShipWorkshop {
     this.dialog.classList.toggle("has-ovni",disc);
     byId("nave-classica").setAttribute("aria-pressed",String(!disc));
     const button=byId("nave-ovni");
-    button.setAttribute("aria-pressed",String(disc));button.setAttribute("aria-disabled",String(locked));
-    button.title=locked?"Conclua o primeiro sistema solar para liberar o OVNI":"Escolher o OVNI";
+    const connection=globalThis.MathNexusConnection;
+    const canPreview=locked&&connection?.session?.student?.role==="student";
+    button.setAttribute("aria-pressed",String(disc));button.setAttribute("aria-disabled",String(locked&&!canPreview));
+    button.title=!locked?"Escolher o OVNI":canPreview&&!connection.journey.ovniVisits?.preview?
+      "Ver prévia do OVNI por 5 segundos":"Conclua o primeiro sistema solar para liberar o OVNI";
     byId("ovni-cadeado").toggleAttribute("hidden",!locked);
     this.animateDisc();
   }
@@ -814,7 +884,7 @@ class ShipWorkshop {
     if(!this.checkout.open)this.checkout.showModal();
   }
   async buyParts(purchase){
-    if(this.phase!=="edit"||this.saving||!this.checkout.open)return;
+    if(this.previewVisit||this.phase!=="edit"||this.saving||!this.checkout.open)return;
     const connection=globalThis.MathNexusConnection;
     const confirm=byId("compra-confirmar"),back=byId("compra-voltar");
     this.saving=true;confirm.disabled=true;back.disabled=true;
@@ -1188,6 +1258,10 @@ class ShipWorkshop {
   }
   async depart(save){
     if(this.phase!=="edit"||this.saving)return;
+    if(this.previewVisit){
+      if(!save)this.closeOvniPreview();
+      return;
+    }
     if(this.clearDecalHover?.())this.preview();
     const connection=globalThis.MathNexusConnection;
     const disc=this.draft.model==="ovni";
@@ -1349,6 +1423,7 @@ class ShipWorkshop {
     if(renderer.frameWidth!==w||renderer.frameHeight!==h||density!==this.density){
       renderer.resize(w,h,density);this.density=density;
     }
+    if(this.previewVisit)return this.drawOvniPreview(w,h);
     const roomPitch=limit(this.pitch,.28,.83);
     const camera=workshopCamera(this.yaw,roomPitch,w,h),still=!this.turning;
     const compact=matchMedia("(max-width:740px) and (orientation:portrait)").matches;

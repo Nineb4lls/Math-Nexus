@@ -995,6 +995,35 @@ test('new workshop parts persist and unknown options are rejected even with staf
   }
 });
 
+test('OVNI preview and celebration are independent one-time events scoped to the signed-in student',async()=>{
+  const s=await workshopAccount();
+  const visit=(event,headers=s.headers)=>s.request('/ovni-visit',{event,uid:'bob',ovniUnlocked:true},headers);
+  assert.equal((await visit('preview',{cookie:s.headers.cookie})).statusCode,403);
+  assert.equal((await visit('invalid')).statusCode,400);
+  assert.equal((await visit('reveal')).statusCode,409);
+  const bob=await s.login('bob'),bobHeaders={cookie:bob.cookie,'x-math-csrf':bob.csrf};
+  const races=await Promise.all([visit('preview'),visit('preview')]);
+  assert.deepEqual(races.map(r=>r.body.first).sort(),[false,true]);
+  assert.deepEqual((await s.journey()).ovniVisits,{preview:true,reveal:false});
+  assert.equal((await visit('preview',bobHeaders)).body.first,true);
+  assert.equal((await s.save({model:'ovni'})).statusCode,403);
+  const classic={paint:'solar',engine:'central',wings:'delta'};
+  assert.equal((await s.save(classic)).statusCode,200);
+  assert.equal((await visit('preview')).body.first,false);
+  s.data.set('students/alice',{...s.stored(),...earnedPlanets(6)});
+  assert.equal((await visit('preview')).statusCode,409);
+  const before=await s.journey();
+  const arrivals=await Promise.all([visit('reveal'),visit('reveal')]);
+  assert.deepEqual(arrivals.map(r=>r.body.first).sort(),[false,true]);
+  const fresh=await s.login();
+  assert.equal((await visit('reveal',{cookie:fresh.cookie,'x-math-csrf':fresh.csrf})).body.first,false);
+  assert.deepEqual(await s.journey(),{...before,ovniVisits:{preview:true,reveal:true}});
+  assert.equal((await s.save({model:'ovni'})).statusCode,200);
+  assert.equal((await visit('reveal')).body.first,false);
+  assert.equal((await visit('reveal',bobHeaders)).statusCode,409);
+  s.users.alice.role='admin';
+  assert.equal((await visit('reveal')).statusCode,403);
+});
 test('OVNI requires all of system one, including the final challenge but not extra moons',async()=>{
   for(const progress of [null,earnedPlanets(5),{planets:{final:{completed:true}}}]){
     const s=await workshopAccount('student',progress);

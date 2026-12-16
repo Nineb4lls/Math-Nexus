@@ -771,7 +771,7 @@ function scheduleRequiredVideo(){
        nexus.journey.planets[planet].attempt.practice?.id===practice.id)question();
   },1900);
 }
-function closeQuiz(advance=false){
+function closeQuiz(advance=false,revealOvni=false){
   if(!quiz||nexusBusy)return;
   nexus?.track(nexus.clockKey,false);
   answerResult.reset();
@@ -790,6 +790,7 @@ function closeQuiz(advance=false){
     if(WORLDS[q.world].id==="final"&&nexus?.session?.student?.role==="student"){
       // Show the full system immediately. The reward has its own camera and never equips the ship.
       showSystemMap(true);
+      if(!revealOvni)return;
       scene.setPaused(true);
       showOvniReward(workshop=>{
         scene.setPaused(false);
@@ -817,7 +818,18 @@ byId("next").addEventListener("click",async()=>{
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(quiz.attempt!==attempts[quiz.world]){syncQuizFromProgress();return;}
   if(quiz.screen==="result"){
-    if(complete(quiz.world)){closeQuiz(true);return;}
+    if(complete(quiz.world)){
+      if(WORLDS[quiz.world].id!=="final"||!allComplete()||nexus?.session?.student?.role!=="student"){
+        closeQuiz(true);return;
+      }
+      const next=byId("next"),review=byId("review-lesson");
+      nexusBusy=true;next.disabled=review.disabled=true;next.textContent="Concluindo…";
+      let first;
+      try{first=await nexus.firstOvniVisit("reveal");}
+      catch(error){byId("feedback").textContent=error.message;return;}
+      finally{nexusBusy=false;next.disabled=review.disabled=false;next.textContent="Concluir etapa";}
+      closeQuiz(true,first);return;
+    }
     if(nexus){
       nexusBusy=true;byId("next").disabled=true;
       try{await nexus.attempt(WORLDS[quiz.world].id,true);mergeSavedProgress(nexus.refresh());quiz.attempt=attempts[quiz.world];quiz.step=0;quiz.review=false;question();}
@@ -833,7 +845,7 @@ byId("next").addEventListener("click",async()=>{
   quiz.step++;question();
 });
 byId("review-lesson").addEventListener("click",()=>{
-  if(!quiz||quiz.screen!=="result")return;
+  if(nexusBusy||!quiz||quiz.screen!=="result")return;
   if(quiz.moon){quiz.review=true;quiz.step=0;question();return;}
   try{mergeSavedProgress(readState());}catch{progressIssue();}
   if(quiz.attempt!==attempts[quiz.world]){syncQuizFromProgress();return;}

@@ -51,6 +51,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       if(req.method==='OPTIONS'){requireValue(launch&&incoming===PORTAL,403,'Origem não permitida.');res.statusCode=204;res.end();return;}
       const methods={'/api/math/launch':'POST','/api/math/session/exchange':'POST','/api/math/session':'GET','/api/math/journey':'GET','/api/math/attempts':'POST','/api/math/answers':'POST','/api/math/logout':'POST'};
       methods['/api/math/ranking']='GET';methods['/api/math/reset-challenge']='POST';methods['/api/math/outfit']='POST';methods['/api/math/lesson-video']='POST';
+      methods['/api/math/ovni-visit']='POST';
       requireValue(methods[route],404,'Rota não encontrada.');requireValue(req.method===methods[route],405,'Método não permitido.');
       if(req.method==='POST')requireValue(incoming===(launch?PORTAL:origin),403,'Origem não permitida.');
       else requireValue(!incoming||incoming===origin,403,'Origem não permitida.');
@@ -118,6 +119,21 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }
       const journey=record=>publicJourney(record,student.role,studentAnswerKey);
       const path='students/'+session.uid;
+      if(route==='/api/math/ovni-visit'){
+        const {event}=body;
+        requireValue(student.role==='student',403,'Prévia e conquista exclusivas de alunos.');
+        requireValue(event==='preview'||event==='reveal',400,'Evento do OVNI inválido.');
+        let first;
+        await services.transaction(path,current=>{
+          const unlocked=workshopFor(current,student.role).ovniUnlocked;
+          requireValue(unlocked===(event==='reveal'),409,'O acesso ao OVNI mudou. Reabra o Zenith.');
+          // Re-evaluate on each transaction retry, including two devices arriving together.
+          first=current?.ovniVisits?.[event]!==true;
+          if(!first)return current;
+          return {...current,ovniVisits:{...current?.ovniVisits,[event]:true}};
+        });
+        send(200,{first});return;
+      }
       if(route==='/api/math/reset-challenge'){
         requireValue(student.role==='admin',403,'Apenas administradores podem resetar o próprio desafio.');
         const spec=moonSpec(body.planetId);

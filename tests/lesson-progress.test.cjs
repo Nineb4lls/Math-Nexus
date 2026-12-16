@@ -387,6 +387,12 @@ function finalResult(role='student',passed=true,reduced=false){
   final.serverResult={total:32,correct,finished:true,passed,required:23,points:passed?144:0,credits:passed?71:0};
   const state={completed:[true,passed],solved:[15,32],responses:[answers(15,15),answers(32,correct)],attempts:[0,0]};
   const nexus={session:{student:{role}},state,track(){},journey:{planets:{final:{attempt:{questions:final.perguntas.map(()=>({part:1}))}}}}};
+  nexus.firstOvniVisit=async event=>{
+    assert.equal(event,'reveal');
+    const first=!nexus.journey.seen;
+    nexus.journey.seen=true;
+    return first;
+  };
   const app=setup(new Map(),{nexus,worlds:[world('soma',15),final]});
   const {ctx,nodes}=app,events=[],frames=[];
   const dialog=nodes['ovni-recompensa'],stage=new Element(),canvas=new Element(),backup=new Element();
@@ -455,6 +461,24 @@ test('the solar map appears before the OVNI banks and approaches, then resumes w
   assert.equal(frames.length,4);assert.equal(events.at(-1),'resume');
   assert.ok(!nodes.universo.classes.has('ovni-reveal')&&nodes['mapa-title'].focused);
   assert.deepEqual(app.travel,[]);assert.equal(JSON.stringify(app.state().responses),before);
+  // Re-enter the same completed challenge. Only the regular map should appear.
+  events.length=0;
+  vm.runInContext('view="home";openLesson(true)',app.ctx);
+  await app.finish();
+  assert.deepEqual(events,['map',['map',1,true]]);
+  assert.equal(dialog.open,false);
+});
+
+test('double clicking Concluir etapa cannot request a second reveal while the first is pending',async()=>{
+  const app=finalResult();
+  let requests=0,resolve;
+  app.ctx.MathNexusConnection.firstOvniVisit=()=>new Promise(done=>{requests++;resolve=done;});
+  const pending=app.finish();await app.finish();app.review();
+  assert.equal(requests,1);assert.equal(app.nodes.next.disabled,true);
+  assert.equal(app.state().quiz.screen,'result');assert.deepEqual(app.events,[]);
+  resolve(false);await pending;
+  assert.equal(app.nodes.next.disabled,false);
+  assert.deepEqual(app.events,['map',['map',1,true]]);
 });
 
 test('reduced motion shows the OVNI immediately, redraws on resize and offers the workshop flight',async()=>{
