@@ -234,14 +234,15 @@ const DECAL_DESIGNS=[
   {id:"wings",name:"Falcão",price:225,aspect:2.05,color:"#67aaff"},
   {id:"orbit",name:"Órbita",price:200,aspect:1.75}
 ];
-function readDecals(list){
+function readDecals(list,disc=false){
+  const parts=disc?["body","cockpit",...OVNI_BLADES]:["body","nose","cockpit","leftWing","rightWing","fin"];
   if(!Array.isArray(list)||list.length>DECAL_LIMIT)return null;
   const result=[];
   const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max;
   const triple=(v,min)=>Array.isArray(v)&&v.length===3&&v.every(x=>integer(x,min,1000));
   for(const d of list){
     const design=DECAL_DESIGNS.find(item=>item.id===d?.id);
-    if(!design||!["body","nose","cockpit","leftWing","rightWing","fin"].includes(d.part)||
+    if(!design||!parts.includes(d.part)||
       !triple(d.p,0)||!triple(d.n,-1000)||Math.abs(Math.hypot(...d.n)-1000)>2||
       !integer(d.angle,0,359)||!integer(d.scale,40,200)||typeof d.flip!=="boolean")return null;
     const decal={id:d.id,part:d.part,p:d.p.slice(),n:d.n.slice(),angle:d.angle,scale:d.scale,flip:d.flip};
@@ -267,6 +268,32 @@ const OVNI_OPTIONS={
 };
 const OVNI_SHARED={canopy:"cockpit",drive:"engine",blades:"wings"};
 const OVNI_TINTS={bodyColor:"Disco",rimColor:"Aro",glassColor:"Cabine",markColor:"Grafismo",bladeColor:"Asas",driveColor:"Propulsores",glowColor:"Luzes"};
+// Keep stable mount names in storage even when only the last wing has moved.
+// Rotation is in degrees. Size is a percentage change from the original mesh.
+const OVNI_BLADES=["wing1","wing2","wing3"];
+const OVNI_BLADE_LIMITS={orbit:[-180,180],reach:[-100,100],tilt:[-30,85],direction:[-90,90],roll:[-180,180],size:[-40,50]};
+function readBladePoses(input){
+  if(!input||typeof input!=="object"||Array.isArray(input))return null;
+  const poses={};
+  for(const [id,axes] of Object.entries(input)){
+    if(!OVNI_BLADES.includes(id)||!axes||typeof axes!=="object"||Array.isArray(axes))return null;
+    for(const [key,value] of Object.entries(axes)){
+      if(!Object.hasOwn(OVNI_BLADE_LIMITS,key)||!Number.isInteger(value))return null;
+      const [lo,hi]=OVNI_BLADE_LIMITS[key];
+      if(value<lo||value>hi)return null;
+      if(value)(poses[id]??={})[key]=value;
+    }
+  }
+  return poses;
+}
+function stripMissingBlades(kit){
+  if(kit.blades&&kit.blades!=="none")return;
+  delete kit.bladePoses;
+  if(kit.decals){
+    const keep=kit.decals.filter(d=>!OVNI_BLADES.includes(d.part));
+    if(keep.length)kit.decals=keep;else delete kit.decals;
+  }
+}
 function readOvniKit(input){
   if(!input||typeof input!=="object"||Array.isArray(input))return null;
   const kit={};
@@ -277,9 +304,13 @@ function readOvniKit(input){
     }else if(Object.hasOwn(OVNI_TINTS,k)){
       if(typeof v!=="string"||!/^#[0-9a-f]{6}$/i.test(v))return null;
       kit[k]=v.toLowerCase();
+    }else if(k==="bladePoses"){
+      const poses=readBladePoses(v);
+      if(!poses||!input.blades||input.blades==="none")return null;
+      if(Object.keys(poses).length)kit.bladePoses=poses;
     }else if(k==="decals"){
-      const decals=readDecals(v);
-      if(!decals||decals.some(d=>d.part!=="body"&&d.part!=="cockpit"))return null;
+      const decals=readDecals(v,true);
+      if(!decals||((!input.blades||input.blades==="none")&&decals.some(d=>OVNI_BLADES.includes(d.part))))return null;
       if(decals.length)kit.decals=decals;
     }else return null;
   }
@@ -341,7 +372,7 @@ function shipOrder(outfit,workshop){
   for(const decal of active.decals||[])add("decals",decal.id);
   return items;
 }
-if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,readOvniKit};
+if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,OVNI_BLADES,OVNI_BLADE_LIMITS,stripMissingBlades,readOvniKit};
 function wingFamily(id){
   return id.startsWith("flecha")?"flecha":id.startsWith("arco")?"arco":"outras";
 }

@@ -1,5 +1,35 @@
 "use strict";
 
+// A wing moves in its own local frame. Its root follows the sloped deck
+// while the blade can tilt, turn and roll about that root independently.
+function ovniBladeFrame(index,pose={}){
+  const deg=Math.PI/180;
+  const {orbit=0,reach=0,tilt=0,direction=0,roll=0,size=0}=pose;
+  const mount=rotY(index*TAU/3+.14+orbit*deg);
+  const turn=mul3(rotY(direction*deg),mul3(rotX(-tilt*deg),rotZ(roll*deg)));
+  const rotation=mul3(mount,turn),scale=1+size/100;
+  const root=apply3(mount,[0,.136-.00062*reach,.83+.002*reach]);
+  const place=([x,y,z])=>apply3(rotation,[x,y-.136,z-.83]).map((v,i)=>root[i]+v*scale);
+  return {place,rotation,scale};
+}
+function positionOvniBlades(model,poses){
+  const changed=[];
+  for(const blade of Object.values(model.blades)){
+    const pose=poses?.[blade.id],signature=JSON.stringify(pose||{});
+    if(blade.signature===signature)continue;
+    const {place,rotation,scale}=ovniBladeFrame(blade.index,pose);
+    const {source,offset}=blade,v=model.hull.vertices;
+    // Always start with the unmodified profile, never with the prior frame.
+    for(let i=0;i<source.length;i+=VERTEX_SIZE){
+      v.set(place(source.subarray(i,i+3)),offset+i);
+      v.set(apply3(rotation,source.subarray(i+3,i+6)),offset+i+3);
+    }
+    Object.assign(blade,{signature,rotation,scale,grip:place(blade.handle)});
+    changed.push(blade);
+  }
+  return changed;
+}
+
 // Same vertex layout as the original spacecraft. Separate meshes keep the feet
 // steady as the upper body turns and the lamp band counter-rotates.
 function ovniGeometry(polished,paintId,kit={}){
@@ -229,19 +259,25 @@ function ovniGeometry(polished,paintId,kit={}){
        }
      }
    }
+   const mounts={};
    if(blades!=="none"){
-     zone("blade");
-     // Reshape the original wing stations as three short swept stabilizers.
      const profile=WING_PROFILES[blades],last=profile.at(-1)[0],cols=polished?24:12;
-     for(let k=0;k<3;k++){
-       const rot=rotY(k*TAU/3+.14);
-       hull.grid(profile.length,cols,(i,j)=>{
-         const [r,back,front,h,w]=profile[min(i,profile.length-1)],t=(r-.29)/(last-.29),a=TAU*j/cols;
-         const cap=i===profile.length;
-         const x=(back+front+(cap?0:(front-back)*cos(a)))*.235;
-         const tip=.32*t+.055;
-         return apply3(rot,[x,.162+tip*t*.28+h*.64+(cap?0:sin(a)*w*.68),.83+.565*t+(cap?.005:0)]);
-       },(i,c)=>i>=profile.length-2?fin.orange:c===2||c===3?fin.stripe:fin.ivory,{wrap:true});
+     const center=(i,c)=>{
+       const [r,back,front,h,w]=profile[i],t=(r-.29)/(last-.29);
+       const x=(back+front+(c===null?0:(front-back)*cos(c)))*.235;
+       return [x,.162+(.32*t+.055)*t*.28+h*.64+(c===null?0:sin(c)*w*.68),.83+.565*t];
+     };
+     const handleIndex=profile.findIndex(row=>row[0]>=.29+.7*(last-.29));
+     for(const [index,id] of OVNI_BLADES.entries()){
+       zones.push({part:"blade",blade:id,start:hull.indices.length});
+       const offset=hull.vertices.length;
+       hull.grid(profile.length+1,cols,(i,j)=>{
+         const cap=i===0||i>profile.length;
+         const pt=center(max(0,min(i-1,profile.length-1)),cap?null:TAU*j/cols);
+         if(cap){pt[2]+=i?.005:-.005;pt.normal=[0,0,i?1:-1];}
+         return pt;
+       },(i,c)=>i>=profile.length-1?fin.orange:c===2||c===3?fin.stripe:fin.ivory,{wrap:true});
+       mounts[id]={id,index,offset,source:new Float32Array(hull.vertices.slice(offset)),handle:center(handleIndex,null)};
      }
    }
    zone("rim");
@@ -284,7 +320,9 @@ function ovniGeometry(polished,paintId,kit={}){
    orb(p1,[.061,.058,.06],graphite,I,18,12);
    orb(p2,[.102,.049,.122],accent,I,24,12,.76);
    orb([0,-.59,.915],[.103,.031,.124],graphite,I,24,12,.63);
-   return {hull:hull.finish(),belt:belt.finish(),foot:foot.finish(),lights,p0,zones,glow};
+   const model={hull:hull.finish(),belt:belt.finish(),foot:foot.finish(),lights,p0,zones,glow,blades:mounts};
+   positionOvniBlades(model,kit.bladePoses);
+   return model;
 }
 
 // Time-based rotation is independent of the camera and the frame rate. The

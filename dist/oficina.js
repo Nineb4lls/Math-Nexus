@@ -121,6 +121,7 @@ class ShipWorkshop {
     this.bench=byId("bancada");
     this.equipped=equippedOutfit();scene.planets.setShuttle(this.equipped);
     this.makeControls();this.setupFleet();this.enableRotation();
+    this.bladeEditor=new OvniBladeEditor(this);
     this.door.addEventListener("click",()=>this.enter());
     byId("oficina-salvar").addEventListener("click",()=>this.depart(true));
     this.checkout=byId("oficina-compra");
@@ -141,6 +142,7 @@ class ShipWorkshop {
       Object.assign(skip.style,{left:left+"px",top:top+"px",width:width+"px",height:height+"px"});
     });
     this.layoutObserver.observe(this.bench);
+    this.layoutObserver.observe(byId("category-options"));
     this.layoutObserver.observe(byId("transito-palco"));
     this.layoutObserver.observe(nav);
     window.addEventListener("blur",()=>{if(this.clearDecalHover())this.preview();});
@@ -229,6 +231,8 @@ class ShipWorkshop {
           label.hidden=id!=="none"&&tab.family(id)!==group;
         }
         byId("category-options").scrollTop=0;
+        const selected=choices.querySelector("label:not([hidden]) input:checked")?.parentElement;
+        choices.scrollLeft=selected?Math.max(0,selected.offsetLeft-choices.clientWidth/2+selected.clientWidth/2):0;
         this.discThumbnails(tab);
       };
       for(const [key,title] of Object.entries(groups)){
@@ -299,6 +303,10 @@ class ShipWorkshop {
     if(this.phase!=="edit"||this.saving||this.draft.model!=="ovni")return;
     if(this.draft.ovniKit?.[key]===value)return;
     this.remember();this.draft.ovniKit={...this.draft.ovniKit,[key]:value};
+    if(key==="blades"&&value==="none"){
+      stripMissingBlades(this.draft.ovniKit);
+      this.bladeEditor.id=OVNI_BLADES[0];this.decals.selected=-1;
+    }
     this.refreshFit();
   }
   paintDisc(target,hex){
@@ -607,7 +615,7 @@ class ShipWorkshop {
     const cam=this.camera;
     // Pointer hover can run every frame. Reuse the projected vertices until
     // either the mesh or its view changes, including resizing and clean view.
-    const view=[cam.focal,...cam.orientation,...cam.eye(BAY_SHIP.position)].join("/");
+    const view=[cam.focal,...cam.orientation,...cam.eye(BAY_SHIP.position),this.renderer.bladePoseKey].join("/");
     if(this.projection?.hull!==model.hull||this.projection.view!==view){
       const points=[];
       for(const {vertices:v} of model.belt?[model.hull,model.belt]:[model.hull]){
@@ -773,6 +781,7 @@ class ShipWorkshop {
         const previous=this.equipped.ovniKit?.[part];
         if(previous)kit[part]=previous;else delete kit[part];
       }
+      stripMissingBlades(kit);
       this.draft.ovniKit=kit;
     }else for(const part of Object.keys(SHIP_PRICES)){
       if(pending[part+":"+this.draft[part]])this.draft[part]=this.equipped[part];
@@ -950,7 +959,7 @@ class ShipWorkshop {
     this.refreshFit();
   }
   syncControls(){
-    this.syncFleet();this.updateOrder();
+    this.syncFleet();this.updateOrder();this.bladeEditor?.sync();
     const disc=this.draft.model==="ovni";
     byId("undo-bay").disabled=!this.history.length;
     const hex=this.activeColor,brush=this.isBrushing();
@@ -1096,6 +1105,7 @@ class ShipWorkshop {
     this.sound.finishDoor(skipped);
     if(this.phase==="in"){
       this.setPhase("edit");this.dialog.setAttribute("aria-labelledby","oficina-titulo");
+      if(this.bladeEditor)this.bladeEditor.id=OVNI_BLADES[0];
       this.alignFrom=null;this.scene.workshopTurn=null;this.scene.workshopGate=0;this.scene.render();
       this.history=[];this.dialog.classList.remove("bay-clean");byId("bay-view").textContent="Ver nave";
       this.currentTab=null;this.resetAngle();this.choose("paint");this.sound.setView("quiz");
@@ -1281,9 +1291,17 @@ class ShipWorkshop {
     const heightLimit=stacked?Math.max(h*.4,h-304):h*1.34;
     const kit=disc&&this.draft.ovniKit;
     const extended=kit&&(kit.disc==="saturn"||kit.blades&&kit.blades!=="none");
-    camera.focal=Math.min(w*(compact?1.12:.86),heightLimit)*(extended?.81:wide);
+    const editingBlades=!clean&&this.bladeEditor?.active;
+    const bladeScale=editingBlades ? (compact ? .65 : .685) : (kit?.bladePoses ? .725 : 0);
+    camera.focal=Math.min(w*(compact?1.12:.86),heightLimit)*(bladeScale||(extended?.81:wide));
     const dx=clean||compact?0:Math.min(w*.16,244);
-    const dy=stacked?(disc?-h*.125:(editingWings?61:39)-h*.16):0;
+    let dy=editingBlades?-h*.052:stacked?(disc?-h*.125:(editingWings?61:39)-h*.16):0;
+    if(editingBlades&&compact){
+      const top=this.bladeEditor.bar.getBoundingClientRect().bottom;
+      const bottom=this.panel.querySelector(".oficina-categorias").getBoundingClientRect().top-(h>770?24:0);
+      camera.focal=Math.min(camera.focal,Math.max(125,(bottom-top)*1.18));
+      dy=h/2-(top+bottom)/2+6;
+    }
     // Leave room for the nose and its handle even at full extension.
     const end=.77+noseLength(this.draft);
     const [nx,,nz]=eye(BAY_SHIP.position.map((value,k)=>value+BAY_SHIP.size*[end,-.03,0][k]));
@@ -1315,6 +1333,7 @@ class ShipWorkshop {
       pin.hidden=this.panel.dataset.category==="decals"||(part==="body"?!this.isBrushing():occluded&&!pin.matches(":active"));
       pin.style.transform="translate("+x+"px,"+y+"px) translate(-50%,-50%)";
     }
+    this.bladeEditor?.placePins();
     renderer.begin(w,h,camera.focal,-1);
     renderer.workshop(this.interior,camera);
     let position=camera.eye(BAY_SHIP.position),charge=0;
@@ -1332,7 +1351,7 @@ class ShipWorkshop {
     // edge points straight down. Scaling position and size preserves projection.
     const depth=disc?.52:1;
     renderer.shuttle(position.map(x=>x*depth),BAY_SHIP.size*depth,orientation,0,camera.light,still,charge);
-    const cache=still&&!renderer.ready?[w,h,this.yaw,this.pitch,renderer.shadowKey,renderer.textures[0].naturalWidth].join("/"):null;
+    const cache=still&&!renderer.ready?[w,h,this.yaw,this.pitch,camera.focal,dx,dy,renderer.shadowKey,renderer.textures[0].naturalWidth].join("/"):null;
     renderer.finish(still,cache);
   }
 }

@@ -1237,3 +1237,32 @@ test('temporary OVNI keeps fittings across model switches only during the trial'
   assert.equal((await save(disc)).statusCode,403);
   assert.deepEqual((await s.request('/journey',undefined,headers)).body.outfit,classic);
 });
+
+test('OVNI saves individual wing transforms without extra charges and rejects invalid transforms',async()=>{
+  const s=await workshopAccount('student',earnedPlanets(6));
+  const classic={paint:'solar',engine:'central',wings:'delta',wingBank:45,wingRoll:-24};
+  await s.save(classic);
+  const poses={wing1:{orbit:75,reach:-44},wing2:{direction:82,tilt:36,roll:-168},wing3:{size:38}};
+  const kit={disc:'titan',blades:'flechaEco',bladePoses:poses};
+  const ship={model:'ovni',ovniKit:kit},purchase={'wings:flechaEco':150};
+  assert.equal((await s.save(ship)).statusCode,409);
+  const result=await s.save({...ship,purchase});
+  assert.equal(result.statusCode,200);
+  assert.deepEqual(result.body.outfit,{...classic,...ship,ovniPaint:'solar'});
+  const credits=result.body.credits;
+  const next={...kit,bladePoses:{wing2:poses.wing2}};
+  assert.equal((await s.save({...ship,ovniKit:next})).body.credits,credits);
+  assert.deepEqual((await s.journey()).outfit.ovniKit,next);
+  for(const bladePoses of [[{}],null,{wing4:{}},{wing1:{roll:'45'}},{wing2:{size:51}},
+    {wing1:{reach:-101}},{wing2:{tilt:89}},{wing3:{orbit:-181}},{wing1:{direction:5.4}},{wing3:{price:0}}]){
+    assert.equal((await s.save({...ship,ovniKit:{...kit,bladePoses}})).statusCode,400);
+  }
+  assert.equal((await s.save({...ship,ovniKit:{...kit,blades:'none'}})).statusCode,400);
+  assert.deepEqual((await s.journey()).outfit.ovniKit,next);
+  const decal={...flame,part:'wing2'};
+  assert.equal((await s.save({...classic,decals:[decal]})).statusCode,400);
+  assert.equal((await s.save({...ship,ovniKit:{blades:'none',decals:[decal]}})).statusCode,400);
+  const stamped={...kit,decals:[decal]};
+  assert.equal((await s.save({...ship,ovniKit:stamped,purchase:{'decals:fire':200}})).statusCode,200);
+  assert.deepEqual((await s.journey()).outfit.ovniKit,stamped);
+});
