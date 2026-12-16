@@ -244,6 +244,64 @@
   #quiz:has(#activity-content:not([hidden])) .primary{min-height:44px;padding-block:8px}
 }
 
-#ovni-recompensa{position:relative;height:clamp(70px,18dvh,164px);width:min(100%,330px);margin:0 auto 6px}
-#ovni-recompensa canvas{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 6px 7px #25618c29)}
-@media(max-height:500px){#ovni-recompensa{display:none}}
+/* The solar system stays behind the reward. Only its canvases soften. */
+#universo.ovni-reveal > :not(#space),#universo.ovni-reveal #frente{opacity:0!important;pointer-events:none}
+#universo.ovni-reveal #space{animation:ovni-desfoque .78s .36s ease-in-out both}
+@keyframes ovni-desfoque{from{filter:blur(0)}to{filter:blur(clamp(3px,.85vmin,11px)) brightness(1.26) saturate(1.2)}}
+#ovni-recompensa{
+  position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;
+  padding:0 0 env(safe-area-inset-bottom);border:0;border-radius:0;box-shadow:none;background:transparent;
+  text-align:center;color:white;overflow:hidden auto;overscroll-behavior:contain
+}
+#ovni-recompensa[open]{display:flex;flex-direction:column;align-items:center;justify-content:safe center}
+#ovni-recompensa::backdrop{
+  backdrop-filter:none;background:radial-gradient(ellipse at 50% 35%,#3945ac38,transparent 64%),
+    linear-gradient(180deg,#05091c1c,#0d0e332b 40%,#080924bc 80%,#040618e0);
+  animation:ovni-fundo .9s .36s ease both
+}
+@keyframes ovni-fundo{from{opacity:0}to{opacity:1}}
+.ovni-voo{position:relative;flex:none;width:min(100%,113dvh,1370px);height:min(51dvh,57vw,650px)}
+.ovni-voo canvas,.ovni-brilhos,.ovni-voo::before{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.ovni-voo::before{
+  content:"";background:radial-gradient(ellipse 46% 48% at 50% 55%,#76f9ff6b,#3989ee3d 47%,transparent);
+  transition:opacity .7s .85s
+}
+.flying .ovni-voo::before,.flying .ovni-voo canvas{opacity:1}
+.ovni-voo canvas{transition:opacity .3s;mask-image:linear-gradient(#000 90%,transparent)}
+.ovni-brilhos{color:#d9ffff;filter:drop-shadow(0 0 6px #6de9ff)}
+.arrived .ovni-brilhos{animation:ovni-brilho .8s ease-out both}
+@keyframes ovni-brilho{0%{opacity:0;transform:scale(.65)}42%{opacity:1}100%{opacity:.86;transform:scale(1.12)}}
+.ovni-anuncio{opacity:0;transform:translateY(16px);transition:opacity .42s,transform .55s cubic-bezier(.2,.75,.25,1);padding:0 12px 4dvh}
+.arrived .ovni-anuncio{opacity:1;transform:none}
+.ovni-etapa{
+  display:flex;align-items:center;justify-content:center;gap:1em;
+  text-transform:uppercase;letter-spacing:.19em;font-size:clamp(.7rem,1.75dvh,1.3rem);font-weight:800;color:#ffdf88
+}
+.ovni-etapa::before,.ovni-etapa::after{content:"";width:clamp(28px,6vw,90px);height:1px;background:linear-gradient(90deg,transparent,#ffdf88)}
+.ovni-etapa::after{transform:rotate(180deg)}
+#ovni-titulo{font-size:clamp(1.7rem,min(8.4vw,7dvh),5.3rem);letter-spacing:-.045em;word-spacing:.045em;line-height:1.14;font-weight:780;margin:.12em 0;text-shadow:0 3px 24px #252057}
+#ovni-dica{font-size:clamp(.96rem,min(4.6vw,2.4dvh),1.65rem);font-weight:500;color:#dce3ff}
+#ovni-recompensa form{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:clamp(18px,3.6dvh,42px);visibility:hidden}
+#ovni-recompensa.arrived form{visibility:visible}
+#ovni-recompensa button{
+  display:flex;align-items:center;justify-content:center;gap:.55em;font-size:clamp(.94rem,2dvh,1.35rem);
+  padding:.75em 1.45em;font-weight:700;line-height:1.3;border-radius:100px;color:white;border:1px solid #ced5ff8f;
+  background:#151b3c80;transition:background .18s
+}
+#ovni-recompensa button:hover{background:#3c426e}
+#ovni-recompensa button[value="workshop"]{color:#121431;background:#baf4ff;border-color:transparent}
+#ovni-recompensa button[value="workshop"]:hover{background:#e6fcff}
+#ovni-recompensa button svg{width:1.15em;height:1.15em}
+@media(max-height:500px){
+  .ovni-voo{height:44dvh}
+  .ovni-anuncio{padding-bottom:2dvh}
+  #ovni-recompensa form{margin-top:10px}
+}
+@media(max-width:370px){
+  #ovni-recompensa button{padding:.75em 1em}
+}
+@media(prefers-reduced-motion:reduce){
+  #universo.ovni-reveal #space{animation:none;filter:blur(8px)}
+  #ovni-recompensa::backdrop,.arrived .ovni-brilhos{animation:none;opacity:1}
+  .ovni-anuncio,.ovni-voo canvas,.ovni-voo::before{transition:none}
+}

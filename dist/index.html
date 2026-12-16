@@ -305,7 +305,6 @@
           <div id="answers" class="answers" role="group" aria-labelledby="question" aria-describedby="activity-story"></div>
         </div>
         <section id="lesson-result" class="lesson-result" aria-labelledby="lesson-result-title" hidden>
-          <div id="ovni-recompensa" aria-hidden="true" hidden><canvas></canvas><canvas hidden></canvas></div>
           <h2 id="lesson-result-title" tabindex="-1" aria-describedby="lesson-rewards"></h2>
           <div class="lesson-rewards" id="lesson-rewards">
             <p>
@@ -365,6 +364,27 @@
     <p id="storage-notice" class="storage-notice" hidden>Seu navegador permite jogar, mas o progresso desta visita só fica disponível enquanto a página estiver aberta.</p>
     <noscript>Ative o JavaScript para explorar os planetas do Zenith.</noscript>
   </main>
+<dialog id="ovni-recompensa" aria-labelledby="ovni-titulo" aria-describedby="ovni-dica">
+  <div class="ovni-voo" aria-hidden="true">
+    <svg class="ovni-brilhos" viewBox="0 0 600 300" fill="currentColor">
+      <path d="M0 -14Q1 -1 11 0Q1 1 0 14Q-1 1 -11 0Q-1 -1 0 -14Z" transform="translate(91 103)"/>
+      <path d="M468 45Q469 62 481 63Q469 64 468 81Q467 64 455 63Q467 62 468 45Z"/>
+      <path d="M516 191Q517 202 525 203Q517 204 516 215Q515 204 507 203Q515 202 516 191ZM158 237Q159 246 165 247Q159 248 158 257Q157 248 151 247Q157 246 158 237Z"/>
+      <circle cx="113" cy="80" r="2"/><circle cx="63" cy="164" r="1.5"/><circle cx="202" cy="41" r="2"/>
+      <circle cx="501" cy="92" r="1.5"/><circle cx="485" cy="223" r="2"/><circle cx="132" cy="218" r="1.5"/>
+    </svg>
+    <canvas></canvas><canvas hidden></canvas>
+  </div>
+  <div class="ovni-anuncio">
+    <p class="ovni-etapa">Etapa 1 concluída</p>
+    <h2 id="ovni-titulo" tabindex="-1" autofocus>OVNI desbloqueado!</h2>
+    <p id="ovni-dica">Sua nova nave já está na Oficina.</p>
+    <form method="dialog">
+      <button value="map">Continuar</button>
+      <button value="workshop">Ir à Oficina <svg aria-hidden="true"><use href="#ir-icon"></use></svg></button>
+    </form>
+  </div>
+</dialog>
 <dialog id="reset-confirm" aria-labelledby="reset-title">
   <h2 id="reset-title">Resetar desafio?</h2>
   <select id="reset-scope" aria-label="Escolha o desafio a resetar" hidden></select>

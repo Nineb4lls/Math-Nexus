@@ -375,8 +375,11 @@ function leaveLandedPlanet(done){
 function map(){
   if(scene.lessonTakeoff)return;
   if(scene.lessonDocked){leaveLandedPlanet(map);return;}
+  showSystemMap();
+}
+function showSystemMap(instant=false){
   labelSizes=null;scene.mapHold=false;
-  switchView("map");scene.setView("map",scene.current);
+  switchView("map");scene.setView("map",scene.current,instant);
   nav(scene.current===WORKSHOP_INDEX?"Meu asteroide":"Meu planeta","voltar-icon");byId("mapa-title").focus({preventScroll:true});
   refreshMapLabels();
 }
@@ -721,9 +724,7 @@ function showLessonResult(){
   byId("lesson-result-score").textContent=Math.floor(result.correct*100/result.total)+"%";
   byId("lesson-result-count").textContent=result.correct+" de "+result.total+" acertos";
   byId("lesson-result-credits").textContent=gain(earned.credits);
-  const earnedOvni=w.id==="final"&&result.passed&&allComplete()&&nexus?.session?.student?.role==="student";
-  showOvniReward(earnedOvni);
-  byId("feedback").textContent=result.passed?(earnedOvni?"OVNI desbloqueado! Escolha a nave na Oficina.":""):"Acerte pelo menos "+result.required+" de "+result.total+" para passar.";
+  byId("feedback").textContent=result.passed?"":"Acerte pelo menos "+result.required+" de "+result.total+" para passar.";
   byId("feedback").dataset.kind="";
   byId("confirm-answer").hidden=true;byId("confirm-answer").disabled=true;
   byId("review-lesson").hidden=false;
@@ -786,6 +787,17 @@ function closeQuiz(advance=false){
     launch(q.world,q.world+1);return;
   }
   if(advance===true&&q.screen==="result"&&q.world===total-1&&allComplete()){
+    if(WORLDS[q.world].id==="final"&&nexus?.session?.student?.role==="student"){
+      // Show the full system immediately. The reward has its own camera and never equips the ship.
+      showSystemMap(true);
+      scene.setPaused(true);
+      showOvniReward(workshop=>{
+        scene.setPaused(false);
+        if(workshop)launch(scene.current,WORKSHOP_INDEX);
+        else byId("mapa-title").focus({preventScroll:true});
+      });
+      return;
+    }
     showGalaxy(1);
     announce("Etapa 1 concluída! Você liberou o segundo sistema solar.");return;
   }
@@ -834,7 +846,7 @@ byId("confirm-answer").addEventListener("click",()=>{
 byId("close-quiz").addEventListener("click",()=>closeQuiz());
 byId("quiz").addEventListener("cancel",e=>{e.preventDefault();closeQuiz();});
 document.addEventListener("keydown",e=>{
-  if(e.key!=="Escape"||byId("quiz").open||byId("oficina").open||e.defaultPrevented)return;
+  if(e.key!=="Escape"||byId("quiz").open||byId("oficina").open||byId("ovni-recompensa").open||e.defaultPrevented)return;
   if(view==="map")home(scene.current);
   else if(view==="jump")galaxy.exterior.finishJump(true);
   else if(view==="departure")scene.finishDeparture(true);

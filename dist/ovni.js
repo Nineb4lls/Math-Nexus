@@ -1126,28 +1126,56 @@ function ovniTestFlight(renderer,camera,orientation,t,aspect){
   return {center,tilt,beam};
 }
 
-// Display the newly earned model in the existing result screen. Closing or
-// reviewing the challenge stops the animation. The student's choice stays intact.
-function showOvniReward(unlocked){
-  const slot=document.getElementById("ovni-recompensa");
-  slot.hidden=!unlocked;
-  cancelAnimationFrame(slot.drawFrame);
-  if(!unlocked)return;
-  const [canvas,fallback]=slot.querySelectorAll("canvas");
-  const renderer=slot.renderer??=new OrbitRenderer(canvas,fallback,[],[],null,{modelsOnly:true});
+// Fly in from the far side of the system, bank into the turn and brake just
+// in front of the camera. Screen-relative waypoints keep the arc in portrait.
+function ovniRewardPose(t,w,h){
+  const approach=smootherstep((t-.50)/1.66),brake=ease((t-2.10)/.58);
+  const turn=ease((t-.48)/.88),center=ease((t-1.29)/.94);
+  const focal=Math.min(w*2.1,h*3.68),distance=6.5/(.065+.99*approach-.055*brake);
+  const unit=distance/focal,hover=Math.max(0,t-2.16);
+  const x=w*(.29-.445*turn+.155*center);
+  const y=h*(-.21+.36*ease((t-.54)/.64)-.19*center+.04*brake);
+  const bank=.38*(turn-center)-.17*(center-brake)+.034*Math.sin(hover*1.6);
+  const pitch=-.14+.46*turn-.18*center+.054*Math.sin(hover*1.42);
+  return {focal,position:[x*unit,y*unit-.135+.048*Math.sin(hover*2.1),-distance],
+    attitude:mul3(rotZ(bank),rotX(pitch)),power:.23+.70*(turn-brake)};
+}
+
+function showOvniReward(done){
+  const dialog=document.getElementById("ovni-recompensa"),root=document.getElementById("universo");
+  const stage=dialog.querySelector(".ovni-voo"),[canvas,fallback]=stage.querySelectorAll("canvas");
+  const renderer=dialog.renderer??=new OrbitRenderer(canvas,fallback,[],[],null,{modelsOnly:true});
   renderer.setShuttle({model:"ovni"});
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)"),start=performance.now();
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  let frame,start;
   const draw=now=>{
-    if(slot.hidden||!slot.closest("dialog").open||slot.closest(".lesson-result").hidden)return;
-    const w=slot.clientWidth,h=slot.clientHeight;
+    if(!dialog.open)return;
+    start??=now;
+    const t=reduced.matches?2.68:(now-start)/1000;
+    if(!reduced.matches)frame=requestAnimationFrame(draw);
+    if(t<.48)return;
+    const w=stage.clientWidth,h=stage.clientHeight;
     if(!w||!h)return;
-    const t=reduced.matches?1.5:(now-start)/1000;
     if(w!==renderer.w||h!==renderer.h)renderer.resize(w,h,Math.min(devicePixelRatio,2));
-    const zoom=1-.53*(1-Math.min(1,t/1.1))**3;
-    renderer.begin(w,h,Math.min(w*2.14,h*3.98)*zoom,0);
-    renderer.shuttle([0,-.135+.083*Math.sin(2*t),-6.5],1,mul3(rotZ(.094*Math.cos(t)),rotX(.151+.074*Math.sin(t))),.22,SUN,true);
-    renderer.finish(true);
-    if(!reduced.matches)slot.drawFrame=requestAnimationFrame(draw);
+    const pose=ovniRewardPose(t,w,h);
+    renderer.begin(w,h,pose.focal,0);
+    renderer.shuttle(pose.position,1,pose.attitude,pose.power,SUN,true);
+    renderer.finish(reduced.matches);
+    if(!dialog.classList.contains("flying"))dialog.classList.add("flying");
+    if(t>=2.06&&!dialog.classList.contains("arrived"))dialog.classList.add("arrived");
   };
-  slot.drawFrame=requestAnimationFrame(draw);
+  const redraw=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(draw);};
+  const resize=new ResizeObserver(()=>{if(reduced.matches)redraw();});
+  dialog.onclose=()=>{
+    cancelAnimationFrame(frame);
+    resize.disconnect();reduced.removeEventListener("change",redraw);
+    root.classList.remove("ovni-reveal");
+    dialog.classList.remove("flying","arrived");
+    done(dialog.returnValue==="workshop");
+  };
+  dialog.returnValue="";
+  root.classList.add("ovni-reveal");
+  dialog.showModal();
+  resize.observe(stage);reduced.addEventListener("change",redraw);
+  frame=requestAnimationFrame(draw);
 }

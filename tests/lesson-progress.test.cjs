@@ -381,45 +381,89 @@ test('alunos com liberação, ADM e professor podem ocultar o gabarito sem alter
   }
 });
 
-test('only a student who passes the final sees the animated OVNI reward on the result screen',()=>{
-  for(const [role,passed] of [['student',false],['admin',true],['student',true]]){
-    const final=world('final',32),correct=passed?23:22;
-    final.serverManaged=true;
-    final.serverResult={total:32,correct,finished:true,passed,required:23,points:passed?144:0,credits:passed?71:0};
-    const state={completed:[true,passed],solved:[15,32],responses:[answers(15,15),answers(32,correct)],attempts:[0,0]};
-    const nexus={session:{student:{role}},state};
-    const {ctx,nodes}=setup(new Map(),{nexus,worlds:[world('soma',15),final]});
-    const slot=nodes['ovni-recompensa'],canvas=new Element(),backup=new Element();
-    let now=0,draw;
-    const frames=[];
-    // Exercise the same 3D geometry and software renderer used without WebGL.
-    canvas.getContext=()=>null;
-    backup.getContext=()=>({
-      createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
-      putImageData:frame=>frames.push(frame.data.slice())
-    });
-    Object.assign(slot,{clientWidth:200,clientHeight:100,querySelectorAll:()=>[canvas,backup],
-      closest:selector=>selector==='dialog'?nodes.quiz:nodes['lesson-result']});
-    Object.assign(ctx,{devicePixelRatio:1,performance:{now:()=>now},matchMedia:()=>({matches:false}),
-      requestAnimationFrame:fn=>{draw=fn;return 1;}});
-    if(passed&&role==='student'){
-      for(const file of ['modelos','asteroide','raster','superficies','espaco']){
-        vm.runInContext(fs.readFileSync(path.join(root,file+'.js'),'utf8'),ctx);
-      }
-    }
-    vm.runInContext('active=1;openLesson(true)',ctx);
-    if(!passed||role!=='student'){
-      assert.equal(slot.hidden,true);assert.doesNotMatch(nodes.feedback.textContent,/OVNI/);
-      continue;
-    }
-    assert.equal(slot.hidden,false);
-    assert.match(nodes.feedback.textContent,/OVNI desbloqueado! Escolha a nave na Oficina/);
-    for(now of [0,1100,1800])draw(now);
-    const pixels=frame=>frame.reduce((n,v,i)=>n+Number(i%4===3&&v>0),0);
-    assert.ok(pixels(frames[0])>0);
-    assert.ok(pixels(frames[1])>pixels(frames[0]));
-    assert.notDeepEqual(frames[2],frames[1]);
-    nodes.quiz.close();draw(1900);
-    assert.equal(frames.length,3);
+function finalResult(role='student',passed=true,reduced=false){
+  const final=world('final',32),correct=passed?23:22;
+  final.serverManaged=true;
+  final.serverResult={total:32,correct,finished:true,passed,required:23,points:passed?144:0,credits:passed?71:0};
+  const state={completed:[true,passed],solved:[15,32],responses:[answers(15,15),answers(32,correct)],attempts:[0,0]};
+  const nexus={session:{student:{role}},state,track(){},journey:{planets:{final:{attempt:{questions:final.perguntas.map(()=>({part:1}))}}}}};
+  const app=setup(new Map(),{nexus,worlds:[world('soma',15),final]});
+  const {ctx,nodes}=app,events=[],frames=[];
+  const dialog=nodes['ovni-recompensa'],stage=new Element(),canvas=new Element(),backup=new Element();
+  let now=0,draw,resize;
+  dialog.querySelector=()=>stage;
+  dialog.showModal=()=>{assert.equal(nodes.quiz.open,false);events.push('reveal');dialog.open=true;};
+  dialog.classList.remove=(...classes)=>classes.forEach(name=>dialog.classes.delete(name));
+  Object.assign(stage,{clientWidth:240,clientHeight:120,querySelectorAll:()=>[canvas,backup]});
+  canvas.getContext=()=>null;
+  backup.getContext=()=>({
+    createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+    putImageData:frame=>frames.push(frame.data.slice())
+  });
+  Object.assign(ctx,{devicePixelRatio:1,window:{devicePixelRatio:1},performance:{now:()=>now},
+    matchMedia:()=>({matches:reduced,addEventListener(){},removeEventListener(){}}),
+    ResizeObserver:class{constructor(fn){resize=fn;}observe(){}disconnect(){resize=null;}},
+    requestAnimationFrame:fn=>{draw=fn;return 1;},cancelAnimationFrame(){draw=null;},
+    scene:{current:1,setView:(...args)=>events.push(args),setPaused:value=>events.push(value?'pause':'resume')},
+    labelSizes:null,nav(){},switchView:view=>events.push(view),refreshMapLabels(){},showGalaxy:i=>events.push(['galaxy',i])});
+  vm.runInContext(game.slice(game.indexOf('function showSystemMap('),game.indexOf('function refreshMapLabels(')),ctx);
+  // Use the game's 3D meshes and software renderer, even on machines without WebGL.
+  for(const file of ['modelos','asteroide','raster','superficies','espaco']){
+    vm.runInContext(fs.readFileSync(path.join(root,file+'.js'),'utf8'),ctx);
   }
+  vm.runInContext('active=1;openLesson(true)',ctx);
+  assert.ok(!dialog.open);assert.doesNotMatch(nodes.feedback.textContent,/OVNI/);
+  return {...app,dialog,events,frames,stage,resize:()=>resize(),
+    finish:()=>nodes.next.events.click[0].fn(),
+    frame(ms){now=ms;const fn=draw;draw=null;fn?.(ms);},
+    dismiss(value=''){dialog.returnValue=value;dialog.close();dialog.onclose();}};
+}
+
+test('only Concluir etapa after passing the entire first system as a student reveals the OVNI',async()=>{
+  for(const role of ['teacher','admin']){
+    const staff=finalResult(role);
+    await staff.finish();assert.deepEqual(staff.events,[['galaxy',1]]);
+  }
+  const failed=finalResult('student',false);
+  assert.equal(failed.nodes.next.textContent,'Tentar aula novamente');
+  failed.ctx.closeQuiz(true);assert.deepEqual(failed.events,[]);
+  const back=finalResult();
+  back.nodes['close-quiz'].emit('click');assert.deepEqual(back.events,[]);
+  const review=finalResult();
+  review.review();assert.equal(review.state().quiz.review,true);assert.deepEqual(review.events,[]);
+});
+
+test('the solar map appears before the OVNI banks and approaches, then resumes without changing the score',async()=>{
+  const app=finalResult(),{dialog,nodes,events,frames}=app;
+  assert.equal(nodes.next.textContent,'Concluir etapa');
+  assert.equal(nodes['lesson-result-points'].textContent,'+144');
+  const before=JSON.stringify(app.state().responses);
+  await app.finish();await app.finish();
+  assert.deepEqual(events,['map',['map',1,true],'pause','reveal']);
+  assert.ok(nodes.universo.classes.has('ovni-reveal'));
+  app.frame(0);app.frame(350);assert.equal(frames.length,0);
+  app.frame(600);const far=dialog.renderer.solid[0].center;
+  app.frame(1330);const turn=dialog.renderer.solid[0].center;
+  assert.ok(far[0]>0&&turn[0]<0);assert.ok(!dialog.classes.has('arrived'));
+  app.frame(2160);app.frame(3150);
+  const pixels=frame=>frame.reduce((n,v,i)=>n+Number(i%4===3&&v>64),0);
+  assert.ok(pixels(frames[0])>0);
+  assert.ok(pixels(frames[2])>pixels(frames[1])&&pixels(frames[1])>pixels(frames[0]));
+  assert.notDeepEqual(frames[3],frames[2]);
+  assert.ok(dialog.classes.has('arrived'));
+  app.dismiss();app.frame(4000);
+  assert.equal(frames.length,4);assert.equal(events.at(-1),'resume');
+  assert.ok(!nodes.universo.classes.has('ovni-reveal')&&nodes['mapa-title'].focused);
+  assert.deepEqual(app.travel,[]);assert.equal(JSON.stringify(app.state().responses),before);
+});
+
+test('reduced motion shows the OVNI immediately, redraws on resize and offers the workshop flight',async()=>{
+  const app=finalResult('student',true,true);
+  await app.finish();
+  app.frame(0);assert.ok(app.dialog.classes.has('arrived'));
+  app.frame(1000);assert.equal(app.frames.length,1);
+  app.stage.clientWidth=180;app.resize();app.frame(1100);
+  assert.equal(app.dialog.renderer.w,180);assert.equal(app.frames.length,2);
+  app.dismiss('workshop');
+  assert.equal(app.events.at(-1),'resume');assert.deepEqual(app.travel,[[1,2]]);
 });
