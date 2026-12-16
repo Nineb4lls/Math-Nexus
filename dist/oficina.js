@@ -204,12 +204,12 @@ class ShipWorkshop {
     this.animateDisc();
   }
   animateDisc(){
-    const active=this.phase==="edit"&&this.draft?.model==="ovni"&&!this.scene.reduced.matches;
+    const active=this.phase==="edit"&&this.draft?.model==="ovni"&&this.dialog.classList.contains("bay-clean")&&!this.scene.reduced.matches;
     if(!active){cancelAnimationFrame(this.discFrame);this.discFrame=0;return}
     if(this.discFrame)return;
     const loop=now=>{
       this.discFrame=0;
-      if(this.phase!=="edit"||this.draft.model!=="ovni"||this.scene.reduced.matches)return;
+      if(this.phase!=="edit"||this.draft.model!=="ovni"||!this.dialog.classList.contains("bay-clean")||this.scene.reduced.matches)return;
       if(!this.turning&&now-(this.discLast||0)>=(this.renderer.ready?30:64)){
         this.discLast=now;this.preview();
       }
@@ -375,6 +375,7 @@ class ShipWorkshop {
       this.clearDecalHover();
       const clean=this.dialog.classList.toggle("bay-clean");
       this.testStart=performance.now();
+      this.animateDisc();
       byId("bay-view").textContent=clean?"Editar nave":this.draft.model==="ovni"?"Testar voo":"Ver nave";
       this.preview();
     };
@@ -831,7 +832,10 @@ class ShipWorkshop {
   }
   setPhase(phase){
     this.phase=phase;this.scene.workshopPhase=phase;
-    if(phase!=="edit"&&this.discFrame)this.animateDisc();
+    if(phase!=="edit"){
+      if(this.renderer)this.renderer.ovniPaused=false;
+      if(this.discFrame)this.animateDisc();
+    }
     if(phase)this.dialog.dataset.stage=phase;else delete this.dialog.dataset.stage;
   }
   enter(){
@@ -1139,12 +1143,11 @@ class ShipWorkshop {
     renderer.workshop(this.interior,camera);
     let position=camera.eye(BAY_SHIP.position),charge=0;
     let orientation=this.camera.orientation;
-    if(disc&&!this.scene.reduced.matches){
+    renderer.ovniPaused=disc&&!clean;
+    if(disc&&clean&&!this.scene.reduced.matches){
       const t=performance.now()/1000;
-      if(clean){
-        const test=ovniTestFlight(renderer,camera,orientation,t-this.testStart/1000,w/h);
-        position=test.center;orientation=test.tilt;charge=test.beam;
-      }
+      const test=ovniTestFlight(renderer,camera,orientation,t-this.testStart/1000,w/h);
+      position=test.center;orientation=test.tilt;charge=test.beam;
       position[1]+=.055+.046*Math.sin(1.79*t);
       orientation=mul3(rotZ(.035*Math.sin(t*1.5)),orientation);
     }

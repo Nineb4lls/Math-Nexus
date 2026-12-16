@@ -106,7 +106,7 @@ function submitOvni(renderer,model,command,heat,gear,suspension,whiteGlow,bayPla
     time:now,body:.23,band:.11,phase:0,
     reduced:globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")
   };
-  const dt=m.reduced?.matches?0:Math.max(0,Math.min(.10,now-m.time));
+  const dt=renderer.ovniPaused||m.reduced?.matches?0:Math.max(0,Math.min(.10,now-m.time));
   m.time=now;
   m.phase=(m.phase+dt)%TAU;
   const airborne=1-gear*gear*(3-2*gear);

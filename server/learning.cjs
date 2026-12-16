@@ -163,7 +163,7 @@ function requiredPart(id,planet,a){
   for(const r of answerHistory(a.responses||[],a.practiceResponses||[]).slice(a.videoCleared||0)){
     if(r.correct)continue;
     const part=lessonPart(id,questions.get(r.questionId));
-    if(planet.watched?.includes(part))continue;
+    if(planet.watched?.includes(part)||a.skippedParts?.includes(part))continue;
     if(errors.has(part))return part;
     errors.add(part);
   }
@@ -178,7 +178,11 @@ function finishSubjectAttempt(planet,a,now){
   a.finishedAt=now;planet.completed=passed;
 }
 
-function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},now=Date.now()){
+const canGuideLesson=role=>role==='admin'||role==='teacher';
+
+function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part,skip=false},now=Date.now(),role=null){
+  requireValue(typeof skip==='boolean',400,'Opção de vídeo inválida.');
+  requireValue(!skip||canGuideLesson(role),403,'Apenas professores e administradores podem pular a aula obrigatória.');
   requireValue(key(planetId)&&Object.hasOwn(videoMinimumMs,planetId),400,'Planeta sem videoaula.');
   const times=videoMinimumMs[planetId];
   const selected=part===undefined&&times.length===1?1:part;
@@ -188,11 +192,18 @@ function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},
     requireValue(attempt.id===attemptId,409,'Reabra o desafio.');
     const watched=planet.watched||[];
     const due=requiredPart(planetId,planet,attempt);
-    if(!due&&watched.includes(selected))return record;
+    if(!due&&!skip&&watched.includes(selected))return record;
+    if(!due&&skip&&checkpoint===selected&&attempt.skippedParts?.includes(selected))return record;
     requireValue(!attempt.result&&checkpoint===due&&(!due||selected===due),409,'Confira a aula da matéria indicada.');
-    const since=due?(attempt.videoDueAt??answerHistory(attempt.responses,attempt.practiceResponses||[]).at(-1).answeredAt):attempt.startedAt;
-    requireValue(now-since>=times[selected-1],409,'Conclua a videoaula para continuar.');
-    planet.watched=[...watched,selected];
+    if(skip){
+      requireValue(due>0,409,'Não há aula obrigatória pendente.');
+      // Dismiss only this subject for this attempt. It was not watched.
+      attempt.skippedParts=[...(attempt.skippedParts||[]),selected];
+    }else{
+      const since=due?(attempt.videoDueAt??answerHistory(attempt.responses,attempt.practiceResponses||[]).at(-1).answeredAt):attempt.startedAt;
+      requireValue(now-since>=times[selected-1],409,'Conclua a videoaula para continuar.');
+      planet.watched=[...watched,selected];
+    }
     attempt.videoDue=requiredPart(planetId,planet,attempt);
     if(attempt.videoDue)attempt.videoDueAt=now;
     finishSubjectAttempt(planet,attempt,now);
@@ -200,7 +211,7 @@ function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part},
   }
   requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint)&&checkpoint>=2,409,'Tentativa inválida.');
   if(attempt.videoCleared===checkpoint&&!attempt.videoDue)return record;
-  requireValue(attempt.videoDue===checkpoint&&now-attempt.videoDueAt>=times[selected-1],409,'Conclua a videoaula para continuar.');
+  requireValue(attempt.videoDue===checkpoint&&(skip||now-attempt.videoDueAt>=times[selected-1]),409,'Conclua a videoaula para continuar.');
   attempt.videoCleared=checkpoint;
   attempt.videoDue=0;
   delete attempt.wrongStreak;
@@ -269,8 +280,9 @@ function submitAnswer(record,body,now=Date.now(),role=null){
   finishSubjectAttempt(planet,attempt,now);
   return record;
 }
-function publicQuestion(q){
-  return {id:q.id,...(q.part?{part:q.part}:{}),version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text}))};
+function publicQuestion(q,role){
+  return {id:q.id,...(q.part?{part:q.part}:{}),version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text})),
+    ...(canGuideLesson(role)?{correctChoiceId:q.answerId}:{})};
 }
 // Derive both totals from the same first approval. Replays and retries never add twice.
 function journeyRewards(record){
@@ -331,7 +343,8 @@ function outfitFor(record,workshop){
 }
 function publicJourney(record,role=null,at=Date.now()){
   const {credits,byAttempt}=journeyRewards(record);
-  const publicMoon=(m,title)=>m?{id:m.id,number:1,title,questions:m.questions.map(publicQuestion),
+  const question=q=>publicQuestion(q,role);
+  const publicMoon=(m,title)=>m?{id:m.id,number:1,title,questions:m.questions.map(question),
     responses:(m.responses||[]).map(({questionId,choiceId,correct})=>({questionId,choiceId,correct})),
     result:m.result||null}:null;
   const extras={};
@@ -340,13 +353,13 @@ function publicJourney(record,role=null,at=Date.now()){
   }
   const workshop=workshopFor(record,role,at);
   const outfit=outfitFor(record,workshop);
-  return {...extras,credits,workshop,outfit,planets:Object.fromEntries(PLANETS.map(id=>{
+  return {...extras,credits,workshop,outfit,...(canGuideLesson(role)?{canSkipVideo:true}:{}),planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
       id:a.id,number:a.number,title:a.title,...(bySubject(id,a)?{watched:p.watched||[],videoDue:requiredPart(id,p,a)}:{videoDue:a.videoDue||0}),
-      practice:a.pendingPractice?publicQuestion(a.practicePool[a.responses.length-1]):null,
+      practice:a.pendingPractice?question(a.practicePool[a.responses.length-1]):null,
       lastPractice:(a.practiceResponses||[]).at(-1)||null,
-      questions:a.questions.map(publicQuestion),
+      questions:a.questions.map(question),
       responses:(a.responses||[]).map((r,i)=>({questionId:r.questionId,choiceId:r.choiceId,correct:r.correct,...(r.correct&&typeof a.questions[i].explanation==='string'?{explanation:a.questions[i].explanation}:{})})),
       result:a.result?{...a.result,...(byAttempt.get(a)||{points:0,credits:0})}:null
     }:null}];

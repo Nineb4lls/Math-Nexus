@@ -49,6 +49,20 @@
 #quiz .answer.right{background:#edf7f2;border-color:#43856b;box-shadow:0 0 0 1px #43856b;color:#245d47}
 #quiz .answer.right .answer-letter{background:#398264}
 #quiz .answer.right .answer-state{opacity:1;color:#398264}
+#answer-key:not([hidden]){display:inline-flex;align-items:center;gap:7px}
+#answer-key svg{width:1.28em;height:1.28em;flex:none}
+#answer-key[aria-pressed="true"] .eye-slash{display:none}
+#answer-key[aria-pressed="false"] .eye-slash{paint-order:stroke;stroke-width:2.4}
+#quiz .answer[data-key] .answer-state{
+  opacity:1;color:var(--mark-color);font-size:1.2rem;line-height:1;height:30px;
+  background:radial-gradient(circle,var(--mark-bg) 14px,transparent 14.75px)
+}
+#quiz .answer[data-key="right"]{--mark-color:#126646;--mark-bg:#d6f4e7}
+#quiz .answer[data-key="wrong"]{--mark-color:#b12d42;--mark-bg:#fce4e8}
+@media(max-width:680px){
+  #quiz .activity-actions:has(#answer-key:not([hidden])){max-width:100%;flex-wrap:wrap;justify-content:flex-end;gap:4px 12px}
+  #quiz .activity-actions:has(#answer-key:not([hidden])) .activity-exit{padding-inline:0}
+}
 #quiz .answer:disabled:not(.right):not(.wrong){color:#637581;background:#f7f9fa;border-color:#d4dfe6}
 #quiz .answer:disabled:not(.right):not(.wrong) .answer-letter{background:#7b93a2}
 .activity-footer{flex:none;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;min-height:82px;width:min(1320px,calc(100% - 80px));margin:0 auto max(24px,env(safe-area-inset-bottom));padding:15px 24px;border-radius:14px;background:#edf3f7}

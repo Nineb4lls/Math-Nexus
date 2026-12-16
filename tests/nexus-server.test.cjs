@@ -1088,3 +1088,92 @@ test('the student flight test does not change teacher access or earned OVNI choi
     }
   }
 });
+
+test('somente ADM e professor recebem o gabarito e podem pular a aula sem perder o reforço',async()=>{
+  for(const role of ['student','dev','admin','teacher']){
+    const s=setup(),staff=role==='admin'||role==='teacher',planetId='soma';
+    s.users.alice.role=role;
+    const a=await s.login(),headers={cookie:a.cookie,'x-math-csrf':a.csrf};
+    const post=(url,body)=>s.request(url,{planetId,...body},headers);
+    const first=(await post('/attempts',{retry:false,role:'admin'})).body;
+    let attempt=first.planets.soma.attempt;
+    const attemptId=attempt.id;
+    const stored=()=>s.data.get('students/alice').planets.soma.attempts[attemptId];
+    assert.equal(Boolean(first.canSkipVideo),staff);
+    assert.equal(attempt.questions[0].correctChoiceId,staff?stored().questions[0].answerId:undefined);
+    if(!staff)assert.doesNotMatch(JSON.stringify(first),/correctChoiceId|answerId/);
+    async function send(correct){
+      const pos=attempt.responses.length,q=attempt.practice?stored().practicePool[pos-1]:stored().questions[pos];
+      const shown=attempt.practice||attempt.questions[pos];
+      assert.equal(shown.correctChoiceId,staff?q.answerId:undefined);
+      const choiceId=correct?q.answerId:q.choices.find(c=>c.id!==q.answerId).id;
+      const res=await post('/answers',{attemptId,questionId:q.id,choiceId,requestId:attemptId+':'+q.id,activeMs:20});
+      assert.equal(res.statusCode,200);attempt=res.body.planets.soma.attempt;
+    }
+    await send(false);await send(true);await send(false);
+    assert.equal(attempt.videoDue,3);
+    const practiceId=attempt.practice.id;
+    const skip=checkpoint=>post('/lesson-video',{attemptId,checkpoint,skip:true,role:'admin',canSkipVideo:true});
+    if(!staff){
+      assert.equal((await skip(3)).statusCode,403);
+      assert.equal(stored().videoDue,3);
+      assert.equal((await post('/lesson-video',{attemptId,checkpoint:3})).statusCode,409);
+      continue;
+    }
+    assert.equal((await skip(2)).statusCode,409);
+    const reply=await skip(3);assert.equal(reply.statusCode,200);
+    attempt=reply.body.planets.soma.attempt;
+    assert.equal(attempt.videoDue,0);
+    assert.equal(attempt.practice.id,practiceId);
+    assert.equal(attempt.practice.correctChoiceId,stored().practicePool[1].answerId);
+    await send(true);
+    assert.equal(attempt.responses.length,2);
+    assert.equal(attempt.practice,null);
+  }
+});
+
+test('pular uma parte libera só a matéria pendente, sem marcar como assistida',async()=>{
+  for(const planetId of ['multiplicacao','divisao','nucleo','final']){
+    const s=setup();s.users.alice.role='teacher';
+    const {PLANETS}=require('../server/learning.cjs');
+    const previous=PLANETS.slice(0,PLANETS.indexOf(planetId));
+    if(planetId!=='final'){
+      const source=bank();
+      source.questions=source.questions.flatMap(q=>['a','b'].map(s=>({...q,id:q.id+s})));
+      s.data.set('banks/'+planetId,source);
+    }
+    s.data.set('students/alice',{planets:Object.fromEntries(previous.map(id=>[id,{completed:true}]))});
+    const a=await s.login(),headers={cookie:a.cookie,'x-math-csrf':a.csrf};
+    const post=(url,body)=>s.request(url,{planetId,...body},headers);
+    const open=async()=>(await post('/attempts',{retry:false})).body.planets[planetId].attempt;
+    let attempt=await open();const attemptId=attempt.id;
+    const skip=part=>post('/lesson-video',{attemptId,checkpoint:attempt.videoDue,part,skip:true});
+    assert.equal((await skip(1)).statusCode,409);
+    for(let n=0;n<6&&!attempt.videoDue;n++){
+      const q=attempt.practice||attempt.questions[attempt.responses.length];
+      assert.ok(q.correctChoiceId);
+      const choiceId=q.choices.find(c=>c.id!==q.correctChoiceId).id;
+      const res=await post('/answers',{attemptId,questionId:q.id,choiceId,requestId:attemptId+':'+q.id,activeMs:101});
+      assert.equal(res.statusCode,200);
+      attempt=res.body.planets[planetId].attempt;
+    }
+    const part=attempt.videoDue;
+    assert.ok(part>0);
+    assert.equal((await skip(part===1?2:1)).statusCode,409);
+    assert.equal((await skip(part)).statusCode,200);
+    assert.equal((await skip(part)).statusCode,200);
+    const resumed=await open();
+    assert.equal(resumed.videoDue,0);assert.deepEqual(resumed.watched,[]);
+    assert.deepEqual(resumed.responses,attempt.responses);
+    assert.deepEqual(resumed.practice,attempt.practice);
+  }
+});
+
+test('as luas só mostram a resposta correta para ADM e professor',()=>{
+  const record=earnedPlanets(1);
+  startAttempt(record,'lua-soma',bank());
+  for(const role of ['student','teacher','admin','dev',null]){
+    const q=publicJourney(record,role).moon.questions[0];
+    assert.equal(q.correctChoiceId,role==='teacher'||role==='admin'?record.moon.questions[0].answerId:undefined);
+  }
+});

@@ -196,7 +196,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         });
       }else if(route==='/api/math/lesson-video'){
         updated=await services.transaction(path,current=>{
-          const record=completeLessonVideo(current,body,now());
+          const record=completeLessonVideo(current,body,now(),student.role);
           return record.planets[body.planetId]?.completed?syncRewards(record):record;
         });
       }

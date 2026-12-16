@@ -31,3 +31,19 @@ for(const planet of ['multiplicacao','divisao','nucleo','final']){
     }
   });
 }
+
+test('pular a aula obrigatória de uma matéria informa a parte certa sem registrar exibição',async()=>{
+  for(const planet of ['soma','multiplicacao','final']){
+    const ctx={document:{createElement:element,getElementById:element},nexus:null};
+    const modal=vm.runInNewContext(fs.readFileSync(require.resolve('../dist/videoaula.js'),'utf8')+';new PlanetVideo()',ctx);
+    const due=planet==='soma'?0:planet==='final'?8:2;
+    const calls=[],watched=[];
+    modal.show(planet,true,(part,skip)=>calls.push({part,skip}),{due,canSkip:true,...(due?{onWatched:i=>watched.push(i)}:{})});
+    assert.equal(modal.action.textContent,'Pular vídeo');assert.equal(modal.action.disabled,false);
+    await modal.action.onclick();
+    assert.deepEqual(calls,[{part:due||1,skip:true}]);assert.deepEqual(watched,[]);
+    assert.equal(modal.dialog.open,false);
+    modal.show(planet,true,()=>calls.push(false),{due});
+    await modal.action.onclick();assert.equal(calls.length,1);assert.equal(modal.action.disabled,true);
+  }
+});

@@ -15,8 +15,19 @@ function preview(){
     api.submitOvni(renderer,model,command,.3,gear,0,0,null);
     return renderer.solid;
   };
-  return {...api,frame,reduced};
+  return {...api,frame,reduced,renderer};
 }
+test('a pintura fica parada ao redesenhar e o teste de voo retoma o giro',()=>{
+  const {frame,renderer,ovniGeometry}=preview(),ship=ovniGeometry(false,'solar');
+  renderer.ovniPaused=true;
+  const start=frame(ship),edit=frame(ship);
+  assert.deepEqual(edit,start);
+  renderer.ovniPaused=false;
+  const flight=frame(ship);
+  for(const i of [0,1])assert.notDeepEqual(flight[i].orientation,start[i].orientation);
+  renderer.ovniPaused=true;
+  assert.deepEqual(frame(ship),flight);
+});
 test('as duas versões do OVNI usam índices válidos e 16 luzes na faixa',()=>{
   const {ovniGeometry,VERTEX_SIZE}=preview();
   for(const polished of [false,true]){

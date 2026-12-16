@@ -330,3 +330,43 @@ test('a lua permite pular o vídeo e concluir sem reforço ou segunda tentativa'
   assert.equal(app.state().solved[0],0);
   app.review();assert.equal(app.state().quiz.answered,true);
 });
+
+test('gabarito de ADM e professor pode ser ocultado sem alterar a escolha nem a revisão',async()=>{
+  const {NexusClient,applyNexusJourney}=require('../dist/nexus-client.js');
+  for(const role of ['teacher','admin','student','dev']){
+    const staff=role==='teacher'||role==='admin';
+    const client=new NexusClient(),ws=[world('soma',15)];
+    const questions=Array.from({length:15},(_,i)=>({
+      id:'q'+i,version:'v1',position:i+1,difficulty:['easy','medium','hard'][Math.floor(i/5)],
+      prompt:'Quanto?',choices:[{id:'a',text:'1'},{id:'b',text:'2'}],correctChoiceId:'b'
+    }));
+    const attempt={id:'a1',number:1,responses:[],questions};
+    client.session={student:{role}};
+    client.journey={planets:{soma:{attempt,completed:false}}};
+    client.refresh=()=>client.state=applyNexusJourney(client.journey,ws,{});
+    client.refresh();
+    const {ctx,nodes,state}=setup(new Map(),{nexus:client,worlds:ws});
+    ctx.openLesson(true);await nodes['.video-action'].onclick();
+    const toggle=nodes['answer-key'],marks=()=>nodes.answers.children.map(b=>b.dataset.key);
+    assert.equal(toggle.hidden,!staff);
+    if(!staff){
+      toggle.emit('click');assert.deepEqual(marks(),[undefined,undefined]);
+      continue;
+    }
+    assert.deepEqual(marks(),['wrong','right']);
+    nodes.answers.children[0].emit('click');
+    toggle.emit('click');
+    assert.equal(toggle.attrs['aria-pressed'],'false');
+    assert.deepEqual(marks(),[undefined,undefined]);
+    assert.equal(state().quiz.selected.button,nodes.answers.children[0]);
+    toggle.emit('click');assert.deepEqual(marks(),['wrong','right']);
+    attempt.responses.push({questionId:'q0',choiceId:'a',correct:false});
+    ctx.mergeSavedProgress(client.refresh());state().quiz.review=true;ctx.question();
+    assert.deepEqual(marks(),['wrong','right']);
+    assert.equal(nodes.answers.children[0].attrs['aria-pressed'],'true');
+    assert.ok(nodes.answers.children.every(b=>b.disabled));
+    state().quiz.review=false;
+    attempt.practice={...questions[0],id:'reforco',correctChoiceId:'a'};
+    ctx.question();assert.deepEqual(marks(),['right','wrong']);
+  }
+});
