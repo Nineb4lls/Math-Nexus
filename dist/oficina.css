@@ -318,22 +318,16 @@
 .bay-fleet svg{width:1.4em;height:1.4em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .bay-fleet button[aria-pressed=true] svg{color:var(--aqua)}
 #ovni-cadeado{width:1em;height:1em;color:#ffe4a1}
-#ovni-pintura{pointer-events:auto;display:grid;gap:12px;padding:8px 4px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#928abd77 transparent}
-#ovni-cor{font-size:clamp(15px,1.25vw,21px);font-weight:630;color:#e1e4fc}
-#ovni-pintura>div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));justify-items:center;align-items:center;gap:10px 4px;max-width:350px}
-#oficina #ovni-pintura button{display:grid;place-items:center;width:clamp(33px,2.8vw,45px);aspect-ratio:1;border-radius:50%;background:var(--paint);border:2px solid #fff3;box-shadow:0 3px 8px #0005}
-#oficina #ovni-pintura button[aria-pressed=true]{outline:2px solid white;outline-offset:2px}
-#oficina #ovni-pintura button[aria-pressed=true]::after{content:"";width:30%;height:53%;border:solid #111b31;border-width:0 3px 3px 0;transform:translateY(-8%) rotate(45deg)}
+.lamp-colors{padding:4px;justify-content:space-between;margin:0 0 12px}
+#oficina .lamp-colors button{min-height:0;flex:0 0 auto;width:clamp(18px,9cqw,33px);aspect-ratio:1;border:2px solid #ffffff52;border-radius:50%;background:var(--lamp);box-shadow:0 0 12px color-mix(in srgb,var(--lamp) 38%,transparent)}
+#oficina .lamp-colors button[aria-pressed=true]{background:var(--lamp);outline:2px solid white;outline-offset:2px}
+#oficina .lamp-colors button:hover{border-color:white}
+#oficina .lamp-colors input{width:clamp(24px,10cqw,38px);height:auto;aspect-ratio:1}
+#oficina.has-ovni fieldset:is([data-part=disc],[data-part=pattern],[data-part=blades],[data-part=lights]) canvas{width:min(100%,98px);height:auto;aspect-ratio:1.7}
 #oficina.has-ovni :is(.bay-pin,.wing-tools){display:none}
 #oficina .bay-tip[data-locked]{color:#ffe4a1;font-weight:650;text-shadow:0 1px 8px #040816}
-@media(max-height:510px) and (orientation:landscape){
-  #oficina #ovni-pintura button{width:27px}
-  #ovni-pintura>div{gap:7px 2px}
-}
 @media(max-height:700px),(max-width:740px) and (orientation:portrait){
   #oficina .bay-fleet button{min-height:32px;font-size:14px}
-  #ovni-pintura{padding:4px;gap:8px}
-  #oficina #ovni-pintura button{width:32px}
 }
 @media(max-width:740px) and (orientation:portrait){
   #oficina-opcoes #category-options{max-height:min(27dvh,calc(38dvh - 72px))}

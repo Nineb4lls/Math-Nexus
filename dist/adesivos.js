@@ -120,6 +120,7 @@ const ShipDecals=(()=>{
   const meshes=new WeakMap();
   function slot(model,zone){
     const part=model.zones[zone]?.part||"body";
+    if(model.belt)return part==="cockpit"||part==="engine"?part:"body";
     if(part!=="wings")return part;
     return zone===model.zones.findIndex(z=>z.part==="wings")?"leftWing":"rightWing";
   }
@@ -154,7 +155,7 @@ const ShipDecals=(()=>{
     return result;
   }
   function anchor(model,outfit,hit){
-    if(!hit||hit.part==="engine")return null;
+    if(!hit||hit.part==="engine"||hit.part==="lights")return null;
     const part=slot(model,hit.zone);
     if(part==="engine")return null;
     const {basis,min,span}=surface(model,outfit,part);
@@ -232,11 +233,12 @@ const ShipDecals=(()=>{
     const visible=[];
     for(const [i,j,k] of triangles){
       const a=plane[i],b=plane[j],c=plane[k];
+      if(model.belt&&Math.max(a[2],b[2],c[2])<-.155)continue;
       if(a[3]+b[3]+c[3]<.34||Math.max(a[2],b[2],c[2])<-.34||Math.min(a[2],b[2],c[2])>.11)continue;
       visible.push([a,b,c]);
     }
     const aspect=design.aspect,acrossX=section(visible,0),acrossY=section(visible,1);
-    const cap=decal.part==="body"?1.32:decal.part==="cockpit"?.85:decal.part==="nose"?.46:decal.part==="fin"?.64:1.06;
+    const cap=model.belt?(decal.part==="body"?.84:.64):decal.part==="body"?1.32:decal.part==="cockpit"?.85:decal.part==="nose"?.46:decal.part==="fin"?.64:1.06;
     const reach=Math.max(.12,Math.min(cap,acrossX,acrossY*aspect));
     const width=reach*(aspect>=3?.98:.85)*decal.scale/100,height=width/aspect;
     const uv=p=>[.5+(decal.flip?-p[0]:p[0])/width,.5-p[1]/height];
@@ -271,7 +273,7 @@ const ShipDecals=(()=>{
       }};
   }
   function find(model,hit){
-    if(!hit||hit.part==="engine")return -1;
+    if(!hit||hit.part==="engine"||hit.part==="lights")return -1;
     const part=slot(model,hit.zone),list=model.decals||[];
     for(let i=list.length-1;i>=0;i--)if(list[i]?.part===part&&list[i].contains(hit))return i;
     return -1;
@@ -337,7 +339,16 @@ class DecalEditor {
       this.buttons.set(design.id,{button,pic});choices.append(button);
     }
   }
-  get list(){return this.shop.draft.decals||[];}
+  get list(){
+    const d=this.shop.draft;
+    return (d.model==="ovni"?d.ovniKit?.decals:d.decals)||[];
+  }
+  withDecals(next){
+    const d=this.shop.draft,disc=d.model==="ovni",target={...(disc?d.ovniKit:d)};
+    if(next.length)target.decals=next;
+    else delete target.decals;
+    return disc?{...d,ovniKit:target}:target;
+  }
   sync(message){
     const d=this.brush,chosen=this.list[this.selected];
     if(!chosen||chosen.id!==d.id)this.selected=-1;
@@ -393,8 +404,7 @@ class DecalEditor {
     this.rotation=null;
     this.shop.remember();
     this.selected=index;
-    if(next.length)this.shop.draft.decals=next;
-    else delete this.shop.draft.decals;
+    this.shop.draft=this.withDecals(next);
     this.shop.refreshFit();
   }
   edit(tool,value){
@@ -427,7 +437,7 @@ class DecalEditor {
       last.wheelTime===null:last.wheelTime!==null&&wheelTime-last.wheelTime<350);
     if(!continued)shop.remember();
     const item={...current,angle};
-    shop.draft.decals=this.list.map((d,i)=>i===index?item:d);
+    shop.draft=this.withDecals(this.list.map((d,i)=>i===index?item:d));
     this.rotation={item,wheelTime};
     shop.queueFit();
   }
@@ -444,7 +454,7 @@ class DecalEditor {
   }
   preview(index,event){
     const shop=this.shop,location=ShipDecals.anchor(shop.renderer.ship,shop.draft,shop.pickSurface(event));
-    shop.renderer.setShuttle(location?{...shop.draft,decals:this.move(index,location)}:shop.draft);
+    shop.renderer.setShuttle(location?this.withDecals(this.move(index,location)):shop.draft);
   }
   drop(index,event){
     const shop=this.shop;
@@ -453,7 +463,7 @@ class DecalEditor {
     const hit=shop.pickSurface(event);
     if(!hit)return;
     const location=ShipDecals.anchor(shop.renderer.ship,shop.draft,hit);
-    if(!location){this.sync("Os propulsores não aceitam adesivos. Escolha outra parte.");return;}
+    if(!location){this.sync(hit.part==="lights"?"Escolha o disco ou a cabine para colar.":"Os propulsores não aceitam adesivos. Escolha outra parte.");return;}
     if(index>=0){
       this.commit(this.move(index,location),index);
     }else if(this.list.length<DECAL_LIMIT){

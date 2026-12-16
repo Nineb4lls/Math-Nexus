@@ -159,8 +159,10 @@ void main(){
       if(gloss>1.4){
         col=mix(pigment,vec3(1.),.29*thrust);
       }else if(gloss>.86){
-        col=mix(vec3(.009,.045,.11),vec3(.026,.5,.56),sky);
-        col+=vec3(.24,.82,1.)*(.58*f+.12*line+.17*blue+.24*pow(max(0.,-normal.y),3.));
+        vec3 glassTone=gloss>1.04?pigment:vec3(.026,.5,.56);
+        vec3 reflection=gloss>1.04?mix(glassTone,vec3(1.),.36):vec3(.24,.82,1.);
+        col=mix(vec3(.009,.025,.055)+glassTone*.07,glassTone,sky);
+        col+=reflection*(.58*f+.12*line+.17*blue+.24*pow(max(0.,-normal.y),3.));
         col+=vec3(.88,1.,1.)*(.43*tight+.26*spec+.14*reflected);
       }else{
         float top=.5+.5*normal.y;
@@ -278,8 +280,12 @@ class OrbitRenderer {
     if(this.decalPreview)this.setDecalPreview(null);
     const outfit=shipOutfit(input);
     const disc=outfit.model==="ovni";
-    const rebuild=!this.outfit||this.outfit.model!==outfit.model||this.outfit.ovniPaint!==outfit.ovniPaint||Object.keys(outfit).some(part=>part!=="decals"&&this.outfit[part]!==outfit[part]);
-    const decals=disc?[]:(outfit.decals||[]),key=JSON.stringify(decals);
+    const {decals:stickers,...fittings}=outfit.ovniKit||{};
+    const fitKey=disc?JSON.stringify([outfit.ovniPaint,fittings]):null;
+    const rebuild=!this.outfit||this.outfit.model!==outfit.model||this.ovniFitKey!==fitKey||
+      (!disc&&Object.keys(outfit).some(part=>!["decals","ovniKit","ovniPaint"].includes(part)&&this.outfit[part]!==outfit[part]));
+    this.ovniFitKey=fitKey;
+    const decals=(disc?stickers:outfit.decals)||[],key=JSON.stringify(decals);
     if(!rebuild&&this.decalKey===key)return;
     if(rebuild){
       for(const model of [this.ship,this.distantShip]){
@@ -287,7 +293,7 @@ class OrbitRenderer {
         for(const mesh of [model.hull,model.exhaust,model.belt,model.foot])if(mesh)this.releaseMesh(mesh);
         for(const patch of model.decals||[])if(patch)this.releaseMesh(patch.mesh);
       }
-      const build=polished=>disc?ovniGeometry(polished,outfit.ovniPaint):shuttleGeometry(polished,outfit);
+      const build=polished=>disc?ovniGeometry(polished,outfit.ovniPaint,fittings):shuttleGeometry(polished,outfit);
       this.ship=build(true);this.distantShip=build(false);
     }
     for(const model of [this.ship,this.distantShip]){

@@ -1,7 +1,7 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
 const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,outfitFor,publicJourney}=require('./learning.cjs');
-const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals}=require('../dist/modelos.js');
+const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
 const PORTAL='https://www.nexuscnd.com.br';
@@ -15,16 +15,8 @@ function saveOutfit(current,role,outfit,{purchase,purchaseOnly},at){
   // Rebuild both the balance and order on each database transaction retry.
   const record=syncRewards(current);
   const workshop=workshopFor(current,role,at);
-  if(!purchaseOnly)delete record.ovniTrial;
-  if(outfit.model==='ovni'){
-    requireValue(workshop.ovniUnlocked,403,'Conclua o primeiro sistema solar para usar o OVNI.');
-    requireValue(!purchaseOnly&&!purchase,400,'O OVNI não precisa de compra.');
-    // The temporary choice must not replace the pilot's permanent ship.
-    if(workshop.ovniTrialUntil)
-      return {...record,ovniTrial:{until:workshop.ovniTrialUntil,paint:outfit.ovniPaint||'solar'}};
-    // Only update the model and its paint. Never equip unpaid classic parts through this path.
-    return {...record,outfit:{...record.outfit,model:'ovni',ovniPaint:outfit.ovniPaint||'solar'}};
-  }
+  const disc=outfit.model==='ovni';
+  if(disc)requireValue(workshop.ovniUnlocked,403,'Conclua o primeiro sistema solar para usar o OVNI.');
   const items=shipOrder(outfit,workshop);
   for(const [key,price] of Object.entries(items)){
     requireValue(purchase?.[key]===price,409,'Confira os itens e confirme a compra.');
@@ -33,7 +25,27 @@ function saveOutfit(current,role,outfit,{purchase,purchaseOnly},at){
   requireValue(record.credits>=total,409,'Saldo insuficiente. Revise os itens selecionados.');
   const purchases={...workshop.purchases,...items};
   // A purchase unlocks parts immediately. Keep the current ship until the pilot saves.
-  if(purchaseOnly!==true)record.outfit=outfit;
+  if(purchaseOnly!==true){
+    if(disc){
+      // The classic fittings never come from a disc order, or vice versa.
+      const paint=outfit.ovniPaint||'solar',kit=outfit.ovniKit;
+      if(workshop.ovniTrialUntil){
+        record.ovniTrial={until:workshop.ovniTrialUntil,paint,...(kit?{kit}:{})};
+      }else{
+        delete record.ovniTrial;
+        record.outfit={...record.outfit,model:'ovni',ovniPaint:paint};
+        if(kit)record.outfit.ovniKit=kit;
+        else delete record.outfit.ovniKit;
+      }
+    }else{
+      if(record.ovniTrial?.kit&&record.ovniTrial.until===workshop.ovniTrialUntil)
+        record.ovniTrial={...record.ovniTrial,inactive:true};
+      else delete record.ovniTrial;
+      if(record.outfit?.ovniPaint)outfit={...outfit,ovniPaint:record.outfit.ovniPaint};
+      if(record.outfit?.ovniKit)outfit={...outfit,ovniKit:record.outfit.ovniKit};
+      record.outfit=outfit;
+    }
+  }
   return {...record,credits:record.credits-total,workshop:{starter:workshop.starter,purchases}};
 }
 function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',now=Date.now}){
@@ -136,7 +148,14 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       if(route==='/api/math/outfit'){
         requireValue(body.model===undefined||body.model==='classic'||body.model==='ovni',400,'Modelo de nave inválido.');
         const outfit={};
-        if(body.model==='ovni')outfit.model='ovni';
+        if(body.model==='ovni'){
+          outfit.model='ovni';
+          if(body.ovniKit!==undefined){
+            const kit=readOvniKit(body.ovniKit);
+            requireValue(kit!==null,400,'Personalização do OVNI inválida.');
+            if(Object.keys(kit).length)outfit.ovniKit=kit;
+          }
+        }
         if(body.ovniPaint!==undefined){
           requireValue(SHIP_OPTIONS.paint.some(p=>p.id===body.ovniPaint),400,'Pintura do OVNI inválida.');
           outfit.ovniPaint=body.ovniPaint;

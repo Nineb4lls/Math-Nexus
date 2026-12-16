@@ -154,18 +154,9 @@ class ShipWorkshop {
   setupFleet(){
     byId("nave-classica").onclick=()=>this.selectModel("classic");
     byId("nave-ovni").onclick=()=>this.selectModel("ovni");
-    const colors=byId("ovni-pintura").querySelector('[role="group"]');
-    this.ovniColors=SHIP_OPTIONS.paint.map(paint=>{
-      const b=document.createElement("button");
-      b.type="button";b.title=paint.name;b.setAttribute("aria-label",paint.name);
-      b.style.setProperty("--paint",paint.color);
-      b.onclick=()=>{
-        if(this.saving||this.draft.model!=="ovni"||(this.draft.ovniPaint||"solar")===paint.id)return;
-        this.remember();this.draft.ovniPaint=paint.id;this.refreshFit();
-      };
-      colors.append(b);
-      return {b,paint};
-    });
+    this.classicTabs=this.tabs.filter(t=>!Object.hasOwn(OVNI_OPTIONS,t.part));
+    this.discTabs=[this.classicTabs[0],...this.tabs.filter(t=>Object.hasOwn(OVNI_OPTIONS,t.part)),this.classicTabs[1]];
+    this.tabs=this.classicTabs;
   }
   selectModel(model){
     if(this.saving||this.phase!=="edit")return;
@@ -191,16 +182,6 @@ class ShipWorkshop {
     button.setAttribute("aria-pressed",String(disc));button.setAttribute("aria-disabled",String(locked));
     button.title=locked?"Conclua o primeiro sistema solar para liberar o OVNI":"Escolher o OVNI";
     byId("ovni-cadeado").toggleAttribute("hidden",!locked);
-    byId("ovni-pintura").hidden=!disc;
-    byId("category-options").hidden=disc;
-    this.panel.querySelector(".oficina-categorias").hidden=disc;
-    if(disc){
-      for(const {b,paint} of this.ovniColors){
-        const on=paint.id===(this.draft.ovniPaint||"solar");
-        b.setAttribute("aria-pressed",String(on));
-        if(on)byId("ovni-cor").textContent="Pintura · "+paint.name;
-      }
-    }
     this.animateDisc();
   }
   animateDisc(){
@@ -217,6 +198,152 @@ class ShipWorkshop {
     };
     this.discFrame=requestAnimationFrame(loop);
   }
+  // Each model keeps its own geometry, palette and stickers. The color picker,
+  // decal editor, purchase confirmation and undo stack belong to the whole bay.
+  useModelTabs(){
+    const disc=this.draft.model==="ovni",tabs=disc?this.discTabs:this.classicTabs;
+    if(!tabs||tabs===this.tabs)return;
+    for(const tab of this.tabs){
+      tab.slide.setAttribute("aria-hidden","true");
+      tab.field.hidden=true;
+    }
+    this.currentTab=null;this.tabs=tabs;
+    this.paintTarget="all";this.activeColor=null;this.decals.selected=-1;
+    this.wingTools.hidden=true;
+    this.panel.dataset.category="paint";
+    this.showCategory("paint");
+  }
+  setupDiscTab(tab,choices){
+    const {part,field}=tab,source=OVNI_SHARED[part];
+    if(part==="drive"||part==="blades"){
+      const drives=part==="drive";
+      const groups=drives?{1:"Individuais",2:"Duplos",3:"Triplos"}:{outras:"Básicas",flecha:"Flecha",arco:"Arco"};
+      const nav=document.createElement("nav");
+      nav.className="drive-tabs";nav.setAttribute("aria-label",drives?"Quantidade de propulsores":"Família de asas");
+      field.prepend(nav);
+      tab.family=id=>drives?String(DRIVES[id].ports.length):wingFamily(id);
+      tab.filter=group=>{
+        for(const b of nav.children)b.setAttribute("aria-pressed",String(group===b.dataset.group));
+        for(const label of choices.children){
+          const id=label.firstElementChild.value;
+          label.hidden=id!=="none"&&tab.family(id)!==group;
+        }
+        byId("category-options").scrollTop=0;
+        this.discThumbnails(tab);
+      };
+      for(const [key,title] of Object.entries(groups)){
+        const b=document.createElement("button");
+        b.type="button";b.dataset.group=key;b.textContent=title;
+        b.onclick=()=>tab.filter(key);nav.append(b);
+      }
+    }
+    if(part==="lights"){
+      const row=this.lamps=document.createElement("section");
+      row.className="lamp-colors paint-bar";row.setAttribute("aria-label","Cor das luzes");
+      field.prepend(row);
+      for(const [hex,name] of Object.entries({"#39ffdf":"Turquesa","#3997ff":"Azul","#9656ff":"Violeta",
+        "#ff51b7":"Rosa","#ff4339":"Vermelho","#ffb929":"Dourado","#ffffff":"Branco"})){
+        const b=document.createElement("button");
+        b.type="button";b.title=name;b.setAttribute("aria-label",name);
+        b.style.setProperty("--lamp",hex);b.dataset.hex=hex;b.onclick=()=>this.changeDisc("glowColor",hex);
+        row.append(b);
+      }
+      const picker=this.lampPicker=document.createElement("input");
+      picker.type="color";picker.setAttribute("aria-label","Outra cor de luz");
+      picker.onchange=()=>this.changeDisc("glowColor",picker.value);row.append(picker);
+    }
+    for(const item of OVNI_OPTIONS[part]){
+      const label=document.createElement("label"),input=document.createElement("input"),option=document.createElement("span");
+      input.type="radio";input.name="oficina-"+part;input.value=item.id;
+      input.setAttribute("aria-label",item.name);label.title=item.name;
+      input.onchange=()=>{if(input.checked)this.changeDisc(part,item.id)};
+      const canvas=document.createElement("canvas");canvas.setAttribute("aria-hidden","true");
+      option.append(canvas,document.createTextNode(item.name));
+      if(source){
+        const badge=document.createElement("small");badge.className="part-price";option.append(badge);
+        if(Object.hasOwn(SHIP_PRICES[source],item.id))this.offers.push({part:source,item,badge,input,label});
+        else badge.textContent="Grátis";
+      }
+      label.append(input,option);choices.append(label);
+    }
+  }
+  discThumbnails(tab){
+    // Build only visible options, one per frame. Keep the finished canvases for
+    // the next visit, not the meshes or an extra WebGL context for each card.
+    cancelAnimationFrame(this.catalogFrame);
+    const queue=[...tab.field.querySelectorAll("label:not([hidden]) canvas:not([data-ready])")];
+    const draw=()=>{
+      if(this.phase!=="edit"||tab!==this.currentTab||!queue.length)return;
+      const canvas=queue.shift(),part=tab.part,id=canvas.parentNode.previousElementSibling.value;
+      const model=ovniGeometry(false,"azul",{[part]:id});
+      const [pitch,yaw,shift,zoom]={
+        disc:[.53,-.38,-.07,23],canopy:[.21,-.64,-.49,47],lights:[.02,0,.055,62],
+        pattern:[1.13,-.32,0,17],blades:[.87,-.15,0,17],drive:[-1.18,-.28,.15,34]
+      }[part];
+      const orientation=mul3(rotX(pitch),rotY(yaw));
+      let meshes=[model.hull,model.belt];
+      if(part==="drive"||part==="canopy"){
+        const {vertices,indices}=model.hull;
+        const j=model.zones.findIndex(z=>z.part===(part==="drive"?"engine":"cockpit"));
+        meshes=[{vertices,indices:indices.subarray(model.zones[j].start,model.zones[j+1]?.start)}];
+      }
+      const solid=meshes.map(mesh=>({mesh,orientation,kind:MATERIAL.ship,light:[-.38,.62,.68],
+        center:[0,shift,-6],size:1,alpha:1,thrust:0}));
+      new OrbitRaster(canvas,[]).render(68,40,6*zoom,solid,[],0,true);
+      canvas.dataset.ready="true";
+      if(queue.length)this.catalogFrame=requestAnimationFrame(draw);
+    };
+    this.catalogFrame=requestAnimationFrame(draw);
+  }
+  changeDisc(key,value){
+    if(this.phase!=="edit"||this.saving||this.draft.model!=="ovni")return;
+    if(this.draft.ovniKit?.[key]===value)return;
+    this.remember();this.draft.ovniKit={...this.draft.ovniKit,[key]:value};
+    this.refreshFit();
+  }
+  paintDisc(target,hex){
+    if(target!=="all"){
+      if(this.draft.ovniKit?.[target]===hex)this.syncControls();
+      else this.changeDisc(target,hex);
+      return;
+    }
+    const preset=SHIP_OPTIONS.paint.find(p=>p.color.toLowerCase()===hex.toLowerCase());
+    const kit={...this.draft.ovniKit};
+    for(const key of Object.keys(OVNI_TINTS)){
+      if(key==="glowColor")continue;
+      if(preset)delete kit[key];else kit[key]=hex;
+    }
+    if((this.draft.ovniPaint||"solar")===(preset?.id||"solar")&&JSON.stringify(kit)===JSON.stringify(this.draft.ovniKit||{})){
+      this.syncControls();return;
+    }
+    this.remember();
+    this.draft.ovniPaint=preset?.id||"solar";
+    this.draft.ovniKit=kit;this.refreshFit();
+  }
+  syncDisc(){
+    const kit=this.draft.ovniKit||{};
+    const paint=SHIP_OPTIONS.paint.find(p=>p.id===(this.draft.ovniPaint||"solar"));
+    const custom=Object.keys(OVNI_TINTS).some(k=>k!=="glowColor"&&kit[k]);
+    const hex=this.activeColor||(custom?kit.bodyColor:paint.color);
+    this.colorPicker.value=hex||paint.color;
+    for(const input of this.panel.querySelectorAll('input[name="oficina-paint"]')){
+      input.checked=SHIP_OPTIONS.paint.some(p=>p.id===input.value&&p.color===hex);
+    }
+    const glow=kit.glowColor||"#39ffdf";
+    this.lampPicker.value=glow;
+    for(const button of this.lamps.querySelectorAll("button"))button.setAttribute("aria-pressed",String(button.dataset.hex===glow));
+    for(const tab of this.tabs){
+      const {part,value,field}=tab;
+      if(part==="decals")continue;
+      if(part==="paint"){value.textContent=custom?"Personalizada":paint.name;continue;}
+      const options=OVNI_OPTIONS[part],item=options.find(item=>item.id===kit[part])||options[0];
+      value.textContent=item.name;
+      for(const input of field.querySelectorAll("input[type=radio]"))input.checked=input.value===item.id;
+      if(tab.filter&&tab===this.currentTab&&tab.selection!==item.id){
+        tab.selection=item.id;tab.filter(tab.family(item.id));
+      }
+    }
+  }
   makeControls(){
     const panel=this.panel=byId("oficina-opcoes"),menu=panel.querySelector(".oficina-categorias");
     this.axes={wings:["wingX","wingY","span","wingSweep","wingBank","wingRoll","wingFlip","wingCurve","wingWidth"],engine:["motorX","motorY","powerSize"],fin:["finX","finY","finSize"],cockpit:["glassX","glassY","glassSize"],nose:[null,null,"noseSize"]};
@@ -232,7 +359,14 @@ class ShipWorkshop {
     const reel=menu.querySelector(".category-window");
     const options=byId("category-options");
     this.tabs=[];this.offers=[];
-    for(const [part,[name,path]] of Object.entries(categories)){
+    const discCategories={
+      disc:["Disco","M2 13Q12 4 22 13Q12 22 2 13ZM7 10a5 5 0 0 1 10 0M6 18q6 3 12 0M7 13h.2m4.8 0h.2m4.8 0h.2"],
+      canopy:categories.cockpit,
+      lights:["Luzes","M4 7Q12 10 20 7l2 8Q12 19 2 15ZM6 12h.2m5.8 1h.2m5.8-1h.2M12 2v2m-6-1 1 2m11-2-1 2"],
+      pattern:["Grafismo","M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4Z M19 3v4m-2-2h4"],
+      blades:categories.wings,drive:categories.engine
+    };
+    for(const [part,[name,path]] of Object.entries({...categories,...discCategories})){
       const slide=document.createElement("div");
       slide.className="category-slide";slide.setAttribute("aria-hidden","true");
       slide.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg><div>'+name+'<small></small></div>';
@@ -240,7 +374,11 @@ class ShipWorkshop {
       const field=document.createElement("fieldset");
       field.hidden=true;field.dataset.part=part;field.setAttribute("aria-label",name);
       const choices=document.createElement("div");field.append(choices);options.append(field);
-      this.tabs.push({part,slide,field,value:slide.querySelector("small")});
+      const tab={part,slide,field,value:slide.querySelector("small")};
+      this.tabs.push(tab);
+      if(Object.hasOwn(discCategories,part)){
+        this.setupDiscTab(tab,choices);continue;
+      }
       if(part==="decals"){
         this.decals=new DecalEditor(this,field,choices);
         continue;
@@ -383,9 +521,10 @@ class ShipWorkshop {
       if(!this.history.length||this.saving)return;
       if(this.paintTarget!=="all")this.paintTarget=null;
       this.clearDecalHover();
-      const index=this.decals.selected,previous=this.draft.decals;
+      const index=this.decals.selected,previous=this.decals.list,model=this.draft.model;
       this.draft=this.history.pop();
-      if(index>=0&&previous?.length===this.draft.decals?.length&&previous?.[index]?.id===this.draft.decals?.[index]?.id){
+      if(model!==this.draft.model){this.stopCamera();this.resetAngle();this.useModelTabs();this.choose("paint");}
+      if(index>=0&&model===this.draft.model&&previous.length===this.decals.list.length&&previous[index]?.id===this.decals.list[index]?.id){
         this.decals.select(index);
       }else this.decals.selected=-1;
       this.refreshFit();
@@ -461,26 +600,34 @@ class ShipWorkshop {
   // Select the closest visible triangle, including the fuselage as an occluder.
   pickPart(event){return this.pickSurface(event)?.part||null;}
   pickSurface(event){
-    if(this.draft.model==="ovni")return null;
     const model=this.renderer.ship,rect=this.bench.getBoundingClientRect();
     const x=event.clientX-rect.left-rect.width/2,y=rect.top+rect.height/2-event.clientY;
-    const {vertices:v,indices:idx}=model.hull,cam=this.camera;
+    // The belt rotates independently in flight. In edit mode it shares the
+    // hull's transform and occludes it for both the brush and the decal tool.
+    const cam=this.camera;
     // Pointer hover can run every frame. Reuse the projected vertices until
     // either the mesh or its view changes, including resizing and clean view.
     const view=[cam.focal,...cam.orientation,...cam.eye(BAY_SHIP.position)].join("/");
     if(this.projection?.hull!==model.hull||this.projection.view!==view){
       const points=[];
-      for(let j=0;j<v.length;j+=VERTEX_SIZE){
-        const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+v[j+k]*BAY_SHIP.size));
-        points.push([-a*cam.focal/c,-b*cam.focal/c,-1/c]);
+      for(const {vertices:v} of model.belt?[model.hull,model.belt]:[model.hull]){
+        for(let j=0;j<v.length;j+=VERTEX_SIZE){
+          const [a,b,c]=cam.eye(BAY_SHIP.position.map((n,k)=>n+v[j+k]*BAY_SHIP.size));
+          points.push([-a*cam.focal/c,-b*cam.focal/c,-1/c]);
+        }
       }
       this.projection={hull:model.hull,view,points};
     }
     const {points}=this.projection;
     let depth=0,hit=null,zone=-1;
-    for(let j=0;j<idx.length;j+=3){
+    const {vertices:v,indices:idx}=model.hull;
+    const total=idx.length+(model.belt?.indices.length||0);
+    let faces=idx,offset=0;
+    for(let j=0;j<total;j+=3){
+      if(j===idx.length){faces=model.belt.indices;offset=v.length/VERTEX_SIZE;}
+      const i=j<idx.length?j:j-idx.length;
       while(model.zones[zone+1]?.start<=j)zone++;
-      const a=points[idx[j]],b=points[idx[j+1]],c=points[idx[j+2]];
+      const a=points[offset+faces[i]],b=points[offset+faces[i+1]],c=points[offset+faces[i+2]];
       const bx=b[0]-a[0],by=b[1]-a[1],cx=c[0]-a[0],cy=c[1]-a[1],det=bx*cy-by*cx;
       if(Math.abs(det)<.00001)continue;
       const u=((x-a[0])*cy-(y-a[1])*cx)/det,w=(bx*(y-a[1])-by*(x-a[0]))/det;
@@ -489,10 +636,10 @@ class ShipWorkshop {
       // The fuselage is built before the first named zone. Empty space stays null.
       if(d>depth){
         depth=d;
-        hit={zone,part:model.zones[zone]?.part??"body",start:j,weights:[(1-u-w)*a[2]/d,u*b[2]/d,w*c[2]/d]};
+        hit=j>=idx.length?{part:"lights"}:{zone,part:model.zones[zone]?.part??"body",start:j,weights:[(1-u-w)*a[2]/d,u*b[2]/d,w*c[2]/d]};
       }
     }
-    if(!hit)return null;
+    if(!hit||hit.part==="lights")return hit;
     // Undo perspective before interpolating the local position and surface normal.
     const sample=k=>hit.weights.reduce((x,q,j)=>x+q*v[idx[hit.start+j]*VERTEX_SIZE+k],0);
     hit.point=[0,1,2].map(sample);hit.normal=unit([3,4,5].map(sample));
@@ -558,7 +705,7 @@ class ShipWorkshop {
     this.updateOrder();
   }
   updateOrder(){
-    const total=this.draft.model==="ovni"?0:orderTotal(shipOrder(this.draft,this.workshop));
+    const total=orderTotal(shipOrder(this.draft,this.workshop));
     const button=byId("oficina-salvar");
     if(this.saving||button.dataset.total===String(total))return;
     button.dataset.total=total;
@@ -619,15 +766,24 @@ class ShipWorkshop {
     if(this.saving)return;
     const pending=shipOrder(this.draft,this.workshop);
     this.remember();
-    for(const part of Object.keys(SHIP_PRICES)){
+    if(this.draft.model==="ovni"){
+      const kit={...this.draft.ovniKit};
+      for(const [part,source] of Object.entries(OVNI_SHARED)){
+        if(!pending[source+":"+kit[part]])continue;
+        const previous=this.equipped.ovniKit?.[part];
+        if(previous)kit[part]=previous;else delete kit[part];
+      }
+      this.draft.ovniKit=kit;
+    }else for(const part of Object.keys(SHIP_PRICES)){
       if(pending[part+":"+this.draft[part]])this.draft[part]=this.equipped[part];
     }
-    if(this.draft.decals){
-      const selected=this.draft.decals[this.decals.selected];
-      const keep=this.draft.decals.filter(d=>!pending["decals:"+d.id]);
+    const active=this.draft.model==="ovni"?this.draft.ovniKit:this.draft;
+    if(active.decals){
+      const selected=active.decals[this.decals.selected];
+      const keep=active.decals.filter(d=>!pending["decals:"+d.id]);
       this.decals.selected=keep.indexOf(selected);
-      if(keep.length)this.draft.decals=keep;
-      else delete this.draft.decals;
+      if(keep.length)active.decals=keep;
+      else delete active.decals;
     }
     this.checkout.close();this.refreshFit();
   }
@@ -678,7 +834,7 @@ class ShipWorkshop {
     this.selectCategory(this.tabs[(index+direction+count)%count].part,direction,from);
   }
   selectCategory(part,direction,from){
-    if(this.phase!=="edit"||this.saving||this.draft.model==="ovni"||this.currentTab?.part===part)return;
+    if(this.phase!=="edit"||this.saving||this.currentTab?.part===part)return;
     this.choose(part,direction,from);
     this.focusPart(part);
   }
@@ -705,9 +861,14 @@ class ShipWorkshop {
   }
   choose(part,direction,from){
     if(this.panel.dataset.category==="decals")this.clearDecalHover?.();
+    this.useModelTabs();
     this.showCategory(part,direction,from);
     this.panel.dataset.category=part;
-    if(part!=="decals")this.pitch=limit(this.pitch,.28,.83);
+    if(this.draft.model==="ovni"){
+      const tab=this.currentTab;
+      if(tab.filter)tab.selection=null;
+      else if(Object.hasOwn(OVNI_OPTIONS,part))this.discThumbnails(tab);
+    }else if(part!=="decals")this.pitch=limit(this.pitch,.28,.83);
     if(part==="fin")this.showTails(tailCount(this.draft.fin));
     if(part==="wings")this.showWings(wingFamily(this.draft.wings));
     if(part==="engine")this.showDrives(DRIVES[this.draft.engine].ports.length);
@@ -764,8 +925,11 @@ class ShipWorkshop {
     this.paintSelection();
   }
   choosePaintPart(part){
-    if(!this.isBrushing()||this.phase!=="edit"||this.saving||!SHIP_TINTS[part+"Color"])return;
-    this.paintTarget=part+"Color";
+    if(!this.isBrushing()||this.phase!=="edit"||this.saving)return;
+    const disc=this.draft.model==="ovni";
+    const target=disc?{body:"bodyColor",rim:"rimColor",mark:"markColor",blade:"bladeColor",cockpit:"glassColor",engine:"driveColor",lights:"glowColor"}[part]:part+"Color";
+    if(!(disc?OVNI_TINTS:SHIP_TINTS)[target])return;
+    this.paintTarget=target;
     this.paintSelection();
   }
   applyColor(hex){
@@ -778,6 +942,7 @@ class ShipWorkshop {
   paintSelection(){
     const target=this.paintTarget,hex=this.activeColor;
     if(!target||!hex){this.syncControls();return;}
+    if(this.draft.model==="ovni")return this.paintDisc(target,hex);
     const keys=target==="all"?Object.keys(SHIP_TINTS):[target];
     if(keys.every(k=>this.draft[k]===hex)){this.syncControls();return;}
     this.remember();
@@ -786,6 +951,19 @@ class ShipWorkshop {
   }
   syncControls(){
     this.syncFleet();this.updateOrder();
+    const disc=this.draft.model==="ovni";
+    byId("undo-bay").disabled=!this.history.length;
+    const hex=this.activeColor,brush=this.isBrushing();
+    this.bench.classList.toggle("brushing",brush);
+    const stamping=this.panel.dataset.category==="decals";
+    this.bench.classList.toggle("stamping",stamping);
+    if(stamping)this.decals.sync();
+    for(const button of this.paintTools)button.setAttribute("aria-pressed",String(button.dataset.tool===(brush?"brush":"bucket")));
+    const hint=!brush?"Escolha uma cor para a nave inteira.":
+      this.paintTarget?(disc?OVNI_TINTS:SHIP_TINTS)[this.paintTarget]+(hex?" · Toque em outra peça.":" · Escolha uma cor."):
+      hex?"Toque nas peças que quer pintar.":"Escolha uma cor e toque nas peças.";
+    if(this.paintHint.textContent!==hint)this.paintHint.textContent=hint;
+    if(disc)return this.syncDisc();
     if(this.lastTail!==this.draft.fin){
       this.lastTail=this.draft.fin;this.showTails(tailCount(this.lastTail));
     }
@@ -799,19 +977,8 @@ class ShipWorkshop {
       this.lastEngine=this.draft.engine;this.showDrives(DRIVES[this.lastEngine].ports.length);
     }
     this.wingTools.firstElementChild.setAttribute("aria-pressed",String(!!this.draft.wingFlip));
-    byId("undo-bay").disabled=!this.history.length;
     const colors=Object.keys(SHIP_TINTS).map(k=>this.draft[k]);
     const uniform=colors.every(c=>c===colors[0]);
-    const hex=this.activeColor,brush=this.isBrushing();
-    this.bench.classList.toggle("brushing",brush);
-    const stamping=this.panel.dataset.category==="decals";
-    this.bench.classList.toggle("stamping",stamping);
-    if(stamping)this.decals.sync();
-    for(const button of this.paintTools)button.setAttribute("aria-pressed",String(button.dataset.tool===(brush?"brush":"bucket")));
-    const hint=!brush?"Escolha uma cor para a nave inteira.":
-      this.paintTarget?SHIP_TINTS[this.paintTarget]+(hex?" · Toque em outra peça.":" · Escolha uma cor."):
-      hex?"Toque nas peças que quer pintar.":"Escolha uma cor e toque nas peças.";
-    if(this.paintHint.textContent!==hint)this.paintHint.textContent=hint;
     for(const {pin,part} of this.pins){
       if(part==="body")pin.hidden=!brush;
       pin.classList.toggle("selected",brush?this.paintTarget===part+"Color":this.panel.dataset.category===part);
@@ -855,7 +1022,7 @@ class ShipWorkshop {
     this.paintTarget="all";this.draft={...this.equipped};this.saved=false;
     this.decals.selected=-1;
     this.showPrices();
-    this.activeColor=Object.keys(SHIP_TINTS).every(key=>this.draft[key]===this.draft.bodyColor)?this.draft.bodyColor:null;
+    this.activeColor=this.draft.model!=="ovni"&&Object.keys(SHIP_TINTS).every(key=>this.draft[key]===this.draft.bodyColor)?this.draft.bodyColor:null;
     if(!this.renderer){
       const surface=imageAsset("oficina-materiais.png");
       this.renderer=new OrbitRenderer(byId("oficina-gl"),byId("oficina-2d"),[surface],[],scene.planets.starTexture);
@@ -946,9 +1113,14 @@ class ShipWorkshop {
     if(this.clearDecalHover?.())this.preview();
     const connection=globalThis.MathNexusConnection;
     const disc=this.draft.model==="ovni";
-    const choice=disc?{model:"ovni",ovniPaint:this.draft.ovniPaint||"solar"}:this.draft;
+    const choice=disc?{model:"ovni",ovniPaint:this.draft.ovniPaint||"solar",ovniKit:this.draft.ovniKit}:{...this.draft};
+    if(!disc){
+      // A pending preview on the other ship must never be equipped by this save.
+      choice.ovniKit=this.equipped.ovniKit;
+      choice.ovniPaint=this.equipped.ovniPaint;
+    }
     if(save&&connection){
-      const items=disc?{}:shipOrder(this.draft,this.workshop);
+      const items=shipOrder(this.draft,this.workshop);
       if(orderTotal(items))return this.reviewOrder(items);
       const button=byId("oficina-salvar");
       this.saving=true;this.panel.inert=true;button.disabled=true;button.textContent="Salvando…";
@@ -968,7 +1140,7 @@ class ShipWorkshop {
     this.stopCamera();
     this.saved=save;
     if(save){
-      this.equipped=connection?equippedOutfit():shipOutfit(disc?{...this.equipped,...choice}:this.draft);
+      this.equipped=connection?equippedOutfit():shipOutfit(disc?{...this.equipped,...choice}:choice);
       if(!connection)try{localStorage.setItem(OUTFIT_KEY,JSON.stringify({v:1,outfit:this.equipped}));}catch{this.storageIssue();}
       this.scene.planets.setShuttle(this.equipped);
     }
@@ -986,7 +1158,7 @@ class ShipWorkshop {
       this.bench.classList?.remove("over-decal");
       return this.renderer?.decalPreview&&this.renderer.setDecalPreview(null);
     };
-    const elevation=p=>stamping()?limit(p,-1.5,1.5):limit(p,.28,.83);
+    const elevation=p=>stamping()||this.draft?.model==="ovni"?limit(p,-1.5,1.5):limit(p,.28,.83);
     const draw=now=>{
       frame=0;
       if(this.phase!=="edit")return;
@@ -1025,7 +1197,9 @@ class ShipWorkshop {
       this.stopCamera();
       const [yaw,pitch]={
         paint:[-.46,this.bench.clientWidth<this.bench.clientHeight?.58:.42],
-        decals:[-.27,.39],
+        decals:this.draft.model==="ovni"?[-.37,.82]:[-.27,.39],
+        disc:[-.42,.57],canopy:[.75,.26],lights:[-.13,.155],
+        pattern:[-.32,1.08],blades:[.32,.85],drive:[-.24,-1.04],
         wings:[.27,.82],engine:[-1.23,.29],cockpit:[.28,.54],nose:[.86,.36],fin:[-.78,.39]
       }[part];
       const delta=yaw-this.yaw;
@@ -1039,7 +1213,7 @@ class ShipWorkshop {
       const stampTap=editing&&stamping();
       const sticker=stampTap?ShipDecals.find(this.renderer.ship,this.pickSurface(e)):-1;
       if(sticker>=0)this.decals.select(sticker);
-      const hit=editing&&!brushTap&&!stampTap&&this.pickPart(e);
+      const hit=editing&&this.draft.model!=="ovni"&&!brushTap&&!stampTap&&this.pickPart(e);
       if(hit&&hit!=="body")this.choose(hit);
       move=null;grip={id:e.pointerId,x:e.clientX,y:e.clientY,brushTap,stampTap,sticker};zone.setPointerCapture(e.pointerId);
     });
@@ -1104,10 +1278,12 @@ class ShipWorkshop {
     // Leave space for the palette above the ship and the selector and wing tools below.
     const disc=this.draft.model==="ovni";
     const stacked=compact&&!clean;
-    const heightLimit=stacked?Math.max(h*.4,h-(disc?215:304)):h*1.34;
-    camera.focal=Math.min(w*(compact?1.12:.86),heightLimit)*wide;
+    const heightLimit=stacked?Math.max(h*.4,h-304):h*1.34;
+    const kit=disc&&this.draft.ovniKit;
+    const extended=kit&&(kit.disc==="saturn"||kit.blades&&kit.blades!=="none");
+    camera.focal=Math.min(w*(compact?1.12:.86),heightLimit)*(extended?.81:wide);
     const dx=clean||compact?0:Math.min(w*.16,244);
-    const dy=stacked?(disc?-h*.064:(editingWings?61:39)-h*.16):0;
+    const dy=stacked?(disc?-h*.125:(editingWings?61:39)-h*.16):0;
     // Leave room for the nose and its handle even at full extension.
     const end=.77+noseLength(this.draft);
     const [nx,,nz]=eye(BAY_SHIP.position.map((value,k)=>value+BAY_SHIP.size*[end,-.03,0][k]));
@@ -1145,13 +1321,17 @@ class ShipWorkshop {
     let orientation=this.camera.orientation;
     renderer.ovniPaused=disc&&!clean;
     if(disc&&clean&&!this.scene.reduced.matches){
+      orientation=camera.orientation;
       const t=performance.now()/1000;
       const test=ovniTestFlight(renderer,camera,orientation,t-this.testStart/1000,w/h);
       position=test.center;orientation=test.tilt;charge=test.beam;
       position[1]+=.055+.046*Math.sin(1.79*t);
       orientation=mul3(rotZ(.035*Math.sin(t*1.5)),orientation);
     }
-    renderer.shuttle(position,BAY_SHIP.size,orientation,0,camera.light,still,charge);
+    // Keep the inspection model in front of the platform even when the outer
+    // edge points straight down. Scaling position and size preserves projection.
+    const depth=disc?.52:1;
+    renderer.shuttle(position.map(x=>x*depth),BAY_SHIP.size*depth,orientation,0,camera.light,still,charge);
     const cache=still&&!renderer.ready?[w,h,this.yaw,this.pitch,renderer.shadowKey,renderer.textures[0].naturalWidth].join("/"):null;
     renderer.finish(still,cache);
   }

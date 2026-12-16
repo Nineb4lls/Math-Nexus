@@ -253,9 +253,43 @@ function readDecals(list){
   }
   return result;
 }
+// The disc has its own fittings, but shared designs keep their original unlock keys.
+const OVNI_OPTIONS={
+  disc:[{id:"classic",name:"Clássico"},{id:"saturn",name:"Saturno"},{id:"prism",name:"Prisma"},
+    {id:"lotus",name:"Lótus"},{id:"vortex",name:"Vórtice"},{id:"titan",name:"Titã"}],
+  canopy:[...SHIP_OPTIONS.cockpit,{id:"crystal",name:"Cristal"}],
+  lights:[{id:"oval",name:"Ovais"},{id:"pulse",name:"Pulso"},{id:"arc",name:"Arcos"},
+    {id:"twin",name:"Gêmeas"},{id:"star",name:"Estrelas"},{id:"ion",name:"Íon"}],
+  pattern:[{id:"sweep",name:"Rastro"},{id:"clean",name:"Liso"},{id:"rays",name:"Raios"},
+    {id:"compass",name:"Bússola"},{id:"circuit",name:"Circuito"},{id:"wave",name:"Ondas"}],
+  blades:[{id:"none",name:"Sem asas"},...SHIP_OPTIONS.wings.filter(w=>!w.mesh)],
+  drive:SHIP_OPTIONS.engine
+};
+const OVNI_SHARED={canopy:"cockpit",drive:"engine",blades:"wings"};
+const OVNI_TINTS={bodyColor:"Disco",rimColor:"Aro",glassColor:"Cabine",markColor:"Grafismo",bladeColor:"Asas",driveColor:"Propulsores",glowColor:"Luzes"};
+function readOvniKit(input){
+  if(!input||typeof input!=="object"||Array.isArray(input))return null;
+  const kit={};
+  for(const [k,v] of Object.entries(input)){
+    if(Object.hasOwn(OVNI_OPTIONS,k)){
+      if(!OVNI_OPTIONS[k].some(item=>item.id===v))return null;
+      kit[k]=v;
+    }else if(Object.hasOwn(OVNI_TINTS,k)){
+      if(typeof v!=="string"||!/^#[0-9a-f]{6}$/i.test(v))return null;
+      kit[k]=v.toLowerCase();
+    }else if(k==="decals"){
+      const decals=readDecals(v);
+      if(!decals||decals.some(d=>d.part!=="body"&&d.part!=="cockpit"))return null;
+      if(decals.length)kit.decals=decals;
+    }else return null;
+  }
+  return kit;
+}
 function shipOutfit(input){
   const outfit={};
   if(input?.model==="ovni")outfit.model="ovni";
+  const kit=readOvniKit(input?.ovniKit);
+  if(kit&&Object.keys(kit).length)outfit.ovniKit=kit;
   if(SHIP_OPTIONS.paint.some(p=>p.id===input?.ovniPaint))outfit.ovniPaint=input.ovniPaint;
   for(const [part,options] of Object.entries(SHIP_OPTIONS)){
     const choice=replacementPart[part]?.[input?.[part]]||input?.[part];
@@ -298,11 +332,16 @@ function shipOrder(outfit,workshop){
     const price=shipPrice(part,id,workshop);
     if(price)items[key]=price;
   }
-  for(const part of Object.keys(SHIP_PRICES))add(part,outfit[part]);
-  for(const decal of outfit.decals||[])add("decals",decal.id);
+  const disc=outfit.model==="ovni",active=disc?outfit.ovniKit||{}:outfit;
+  if(disc){
+    for(const [part,source] of Object.entries(OVNI_SHARED)){
+      if(Object.hasOwn(SHIP_PRICES[source],active[part]))add(source,active[part]);
+    }
+  }else for(const part of Object.keys(SHIP_PRICES))add(part,active[part]);
+  for(const decal of active.decals||[])add("decals",decal.id);
   return items;
 }
-if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals};
+if(typeof module!=="undefined")module.exports={SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,SHIP_BONUS,shipOutfit,shipPrice,shipOrder,DECAL_DESIGNS,DECAL_LIMIT,readDecals,OVNI_OPTIONS,OVNI_SHARED,OVNI_TINTS,readOvniKit};
 function wingFamily(id){
   return id.startsWith("flecha")?"flecha":id.startsWith("arco")?"arco":"outras";
 }
@@ -628,7 +667,7 @@ function buildDrive(hull,jet,skin,o,p,polished){
       const paint=rows[i][2];
       return paint==="vanes"?(c%(cols/12)<cols/24?p.alloy:p.graphite):paint;
     },{wrap:true});
-    if(attach)fitSocket(hull,skin,"engine",start+(rows.length-1)*(cols+1)*VERTEX_SIZE,cols);
+    if(attach&&skin)fitSocket(hull,skin,"engine",start+(rows.length-1)*(cols+1)*VERTEX_SIZE,cols);
     return point;
   }
   if(layout.case){
@@ -647,6 +686,7 @@ function buildDrive(hull,jet,skin,o,p,polished){
     if(layout.case)rows.push([spec[4]+.15,.88,p.graphite]);
     else rows.push([.148,.96,p.alloy],[.168,.97,p.orange],[.194,.97,p.graphite],[.31,.83,p.ivory]);
     const point=shell(spec,rows,!layout.case);
+    if(!jet)continue;
     // The two renderers shorten the plume by texcoord.x * 1.5 at low thrust.
     jet.grid(10,cols,(r,c)=>{
       const u=r/10,a=TAU*c/cols,q=point(a,.575*Math.pow(1-u,.65)+.0001,.016-1.5*u);

@@ -978,3 +978,26 @@ test('both flight meshes carry decals and the software depth buffer masks hidden
   assert.deepEqual(raster.depth,depth);
   renderer.setShuttle({});assert.equal(renderer.ship.decals.length,0);
 });
+
+test('removing pending OVNI purchases leaves the free design, owned decals and classic fittings intact',async()=>{
+  const {shop,byId}=checkoutBench({credits:10,purchases:{'decals:fire':200}});
+  const own={id:'fire'},classic={id:'dragon'};
+  Object.assign(shop.draft,{model:'ovni',wings:'flecha',decals:[classic],ovniKit:{
+    disc:'prism',canopy:'crystal',drive:'prisma3',blades:'arco',decals:[{id:'bolt'},own]
+  }});
+  shop.decals.selected=1;
+  await shop.depart(true);
+  assert.equal(byId('compra-confirmar').hidden,true);
+  assert.match(byId('compra-saldo').textContent,/Faltam 515 créditos/);
+  shop.removeOrder();
+  assert.equal(shop.decals.selected,0);
+  assert.equal(shop.draft.ovniKit.decals[0],own);
+  assert.equal(shop.draft.ovniKit.drive,undefined);
+  assert.equal(shop.draft.ovniKit.disc,'prism');
+  assert.equal(shop.draft.ovniKit.canopy,'crystal');
+  assert.equal(shop.draft.ovniKit.blades,'arco');
+  assert.equal(shop.draft.wings,'flecha');
+  assert.equal(shop.draft.decals[0],classic);
+  assert.equal(shop.history.at(-1).ovniKit.drive,'prisma3');
+  assert.equal(shop.history.at(-1).ovniKit.decals.length,2);
+});

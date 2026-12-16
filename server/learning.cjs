@@ -333,8 +333,10 @@ function workshopFor(record,role,at=Date.now()){
 }
 function outfitFor(record,workshop){
   const outfit=record?.outfit??null;
-  if(workshop.ovniTrialUntil&&record?.ovniTrial?.until===workshop.ovniTrialUntil)
-    return {...outfit,model:'ovni',ovniPaint:record.ovniTrial.paint};
+  if(workshop.ovniTrialUntil&&record?.ovniTrial?.until===workshop.ovniTrialUntil){
+    const {paint,kit,inactive}=record.ovniTrial;
+    return {...outfit,...(inactive?{}:{model:'ovni'}),ovniPaint:paint,...(kit?{ovniKit:kit}:{})};
+  }
   if(outfit?.model==='ovni'&&!workshop.ovniUnlocked){
     const classic={...outfit};delete classic.model;
     return classic;
