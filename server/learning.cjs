@@ -295,8 +295,8 @@ function journeyRewards(record){
   return {points,credits:Math.max(0,credits-spent),byAttempt};
 }
 // Temporary student flight test. Use the server clock, including on saves.
-const OVNI_TEST_START=Date.parse('2026-12-15T15:30:00-03:00');
-const OVNI_TEST_END=Date.parse('2026-12-15T17:00:00-03:00');
+const OVNI_TEST_START=Date.parse('2026-12-16T08:30:00-03:00');
+const OVNI_TEST_END=Date.parse('2026-12-16T17:00:00-03:00');
 function workshopFor(record,role,at=Date.now()){
   const unlimited=role==='teacher'||role==='admin';
   const starter={...SHIP_BONUS,...record?.workshop?.starter};
