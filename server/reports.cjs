@@ -1,5 +1,6 @@
 'use strict';
 const {ApiError,key,PLANETS}=require('./learning.cjs');
+const {questionSkill,SkillTotals}=require('./report-skills.cjs');
 const names=['Números','Mapas e figuras','Adição e subtração','Medidas de tempo','Calcular para economizar','Desafio final'];
 const labels={easy:'Fácil',medium:'Média',hard:'Difícil'};
 const statuses=['Completo','Incompleto','Em andamento','Pendente'];
@@ -37,11 +38,16 @@ function history(record,end){
       const r=responses.get(q.id),text=id=>q.choices.find(c=>c.id===id)?.text??null;
       const follow=(a.practiceResponses||[]).find(x=>x.parentQuestionId===q.id&&x.answeredAt<=end);
       const extra=r&&!r.correct&&a.practicePool?.[q.position-1];
-      const reinforcement=extra?{questionId:extra.id,parentQuestionId:q.id,prompt:extra.prompt,art:extra.art||null,choices:extra.choices,correctAnswerId:extra.answerId,chosenChoiceId:follow?.choiceId??null,isCorrect:follow?.correct??null,answeredAt:follow?.answeredAt??null,activeMs:follow?.activeMs??null}:null;
-      return {reinforcement,position:q.position,questionId:q.id,difficulty:q.difficulty,difficultyLabel:labels[q.difficulty],skillLabel:null,prompt:q.prompt,story:q.story||null,art:q.art||null,explanation:q.explanation||null,choices:q.choices,correctAnswerId:q.answerId,chosenChoiceId:r?.choiceId??null,chosenChoiceText:text(r?.choiceId),correctChoiceText:text(q.answerId),isAnswered:!!r,isCorrect:r?.correct??null,answeredAt:r?.answeredAt??null,activeMs:r?.activeMs??null};
+      const skill=questionSkill(q,a.bankVersion);
+      const reinforcement=extra?{
+        ...questionSkill(extra,a.bankVersion,skill),questionId:extra.id,parentQuestionId:q.id,
+        prompt:extra.prompt,story:extra.story||null,art:extra.art||null,choices:extra.choices,correctAnswerId:extra.answerId,
+        chosenChoiceId:follow?.choiceId??null,isCorrect:follow?.correct??null,answeredAt:follow?.answeredAt??null,activeMs:follow?.activeMs??null
+      }:null;
+      return {reinforcement,position:q.position,questionId:q.id,difficulty:q.difficulty,difficultyLabel:labels[q.difficulty],...skill,prompt:q.prompt,story:q.story||null,art:q.art||null,explanation:q.explanation||null,choices:q.choices,correctAnswerId:q.answerId,chosenChoiceId:r?.choiceId??null,chosenChoiceText:text(r?.choiceId),correctChoiceText:text(q.answerId),isAnswered:!!r,isCorrect:r?.correct??null,answeredAt:r?.answeredAt??null,activeMs:r?.activeMs??null};
     });
     const times=items.filter(i=>i.activeMs!==null);
-    return {attemptId:a.id,planetId,planetLabel:((planetId==='multiplicacao'&&a.title==='Multiplicação')||(planetId==='nucleo'&&a.title==='Desafio final'))?a.title:names[index],number:a.number,bankVersion:a.bankVersion??null,startedAt:a.startedAt,finishedAt:done?a.finishedAt:null,status:done?(done.passed?'Completo':'Incompleto'):'Em andamento',correct:items.filter(i=>i.isCorrect).length,total:items.length,answeredCount:responses.size,percent:done?Math.round(done.percent):null,activeMs:done?.activeMs??(times.length?times.reduce((s,i)=>s+i.activeMs,0):null),difficultyBreakdown:difficulty(items),skillBreakdown:[],items};
+    return {attemptId:a.id,planetId,planetLabel:((planetId==='multiplicacao'&&a.title==='Multiplicação')||(planetId==='divisao'&&a.title==='Divisão')||(planetId==='nucleo'&&a.title==='Desafio final'))?a.title:names[index],number:a.number,bankVersion:a.bankVersion??null,startedAt:a.startedAt,finishedAt:done?a.finishedAt:null,status:done?(done.passed?'Completo':'Incompleto'):'Em andamento',correct:items.filter(i=>i.isCorrect).length,total:items.length,answeredCount:responses.size,percent:done?Math.round(done.percent):null,activeMs:done?.activeMs??(times.length?times.reduce((s,i)=>s+i.activeMs,0):null),difficultyBreakdown:difficulty(items),items};
   })).sort((a,b)=>a.startedAt-b.startedAt||a.number-b.number);
 }
 function activity(a){return Math.max(a.startedAt,a.finishedAt||0,...a.items.map(i=>Math.max(i.answeredAt||0,i.reinforcement?.answeredAt||0)));}
@@ -52,6 +58,7 @@ function summary(id,list){
 function overview(roster,records,id,range,excluded){
   const inRange=t=>t!=null&&t>=(range.start??0)&&t<=range.end;
   const weeks=new Map(),items=[],scores=[],students=[];
+  const skills=new SkillTotals();
   const progression={completedFirstTry:0,completedAfterRetry:0,stillRetrying:0,inProgressOnly:0,notStarted:0,repeatComparisons:[]};
   let participating=0,finished=0,newCompletions=0;
   for(const student of roster){
@@ -61,7 +68,10 @@ function overview(roster,records,id,range,excluded){
     finished+=done.length;
     if(done.length)scores.push(done.at(-1).percent);
     if(done.some(x=>x.status==='Completo'))newCompletions++;
-    for(const x of a)for(const item of x.items)if(inRange(item.answeredAt))items.push(item);
+    for(const x of a)for(const item of x.items)if(inRange(item.answeredAt)){
+      items.push(item);
+      skills.add(item,student.uid);
+    }
     for(const x of done){
       const utc=new Date(x.finishedAt-offset),monday=Date.UTC(utc.getUTCFullYear(),utc.getUTCMonth(),utc.getUTCDate())-((utc.getUTCDay()+6)%7)*day;
       if(!weeks.has(monday))weeks.set(monday,new Map());
@@ -76,7 +86,12 @@ function overview(roster,records,id,range,excluded){
   const short=t=>new Date(t).toISOString().slice(5,10).split('-').reverse().join('/');
   const weeklyEvolution=[...weeks].sort(([a],[b])=>a-b).map(([t,map])=>({weekKey:new Date(t).toISOString().slice(0,10),weekLabel:short(t)+' – '+short(t+6*day),avgPercent:avg([...map.values()]),studentsEvaluated:map.size,attemptsConsidered:map.size}));
   const statusBreakdown=statuses.map(status=>{const count=students.filter(s=>s.selectedPlanetStatus===status).length;return {status,count,percent:pct(count,students.length)};});
-  return {planetId:id,planetLabel:names[PLANETS.indexOf(id)],periodStartMs:range.start,periodEndMs:range.end,periodLabel:range.label,excludedNonStudentAccounts:excluded,kpis:{participatingStudents:participating,totalEnrolledStudents:students.length,completedAttempts:finished,averageAccuracyPercent:avg(scores),studentsCompletedPlanet:statusBreakdown[0].count,newCompletionsInPeriod:newCompletions},weeklyEvolution,statusBreakdown,difficultyBreakdown:difficulty(items),skillsMapped:false,skillsStatusMessage:'Habilidades ainda não mapeadas',skillsBreakdown:[],attemptProgression:progression,students};
+  const skillsBreakdown=skills.rows(),skillsMapped=skillsBreakdown.length>0;
+  const mapped=skillsBreakdown.reduce((n,s)=>n+s.total,0);
+  const skillsStatusMessage=!items.length?'Nenhuma resposta no período.':
+    !skillsMapped?'As questões respondidas não têm conteúdo identificado.':
+    mapped<items.length?'Parte das respostas não tem conteúdo identificado.':'Conteúdos identificados.';
+  return {planetId:id,planetLabel:names[PLANETS.indexOf(id)],periodStartMs:range.start,periodEndMs:range.end,periodLabel:range.label,excludedNonStudentAccounts:excluded,kpis:{participatingStudents:participating,totalEnrolledStudents:students.length,completedAttempts:finished,averageAccuracyPercent:avg(scores),studentsCompletedPlanet:statusBreakdown[0].count,newCompletionsInPeriod:newCompletions},weeklyEvolution,statusBreakdown,difficultyBreakdown:difficulty(items),skillsMapped,skillsStatusMessage,skillsBreakdown,attemptProgression:progression,students};
 }
 const ids=value=>typeof value==='string'?[value]:Object.entries(value||{}).flatMap(([k,v])=>v===true?[k]:typeof v==='string'?[v]:[]);
 async function report(services,claims,url,target){
@@ -110,6 +125,12 @@ async function report(services,claims,url,target){
   for(let i=0;i<roster.length;i+=12)await Promise.all(roster.slice(i,i+12).map(async s=>records.set(s.uid,await services.get('students/'+s.uid))));
   if(!target)return {scope,report:overview(roster,records,id,range,excluded.size)};
   const all=history(records.get(target),range.end);
-  return {detail:{student:roster[0],planetSummaries:PLANETS.map(p=>summary(p,all)),attempts:all.filter(a=>activity(a)>=(range.start??0)).reverse()}};
+  const attempts=all.filter(a=>activity(a)>=(range.start??0)).reverse();
+  for(const attempt of attempts){
+    const skills=new SkillTotals();
+    for(const item of attempt.items)skills.add(item,target);
+    attempt.skillBreakdown=skills.rows();
+  }
+  return {detail:{student:roster[0],planetSummaries:PLANETS.map(p=>summary(p,all)),attempts}};
 }
 module.exports={report};

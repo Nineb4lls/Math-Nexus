@@ -30,6 +30,121 @@ test('reports count enrollment, retries and stored historical questions',async()
   const {detail}=await report(db,{uid:'p'},url('a'),'x');
   assert.equal(detail.attempts.length,2);assert.equal(detail.attempts[0].activeMs,7900);assert.ok(detail.attempts[0].items[0].art);
 });
+test('content is restored from stored IDs on retries without counting practice twice',async()=>{
+  const before=structuredClone(record);
+  const {report:r}=await report(db,{uid:'p'},url('a'));
+  assert.equal(r.skillsMapped,true);
+  assert.equal(r.skillsBreakdown.length,15);
+  assert.equal(r.skillsBreakdown.reduce((n,s)=>n+s.total,0),30);
+  assert.equal(r.skillsBreakdown.reduce((n,s)=>n+s.correct,0),21);
+  assert.equal(r.skillsBreakdown[0].correct,0);
+  assert.equal(r.skillsBreakdown[0].needsAttention,true);
+  assert.ok(r.skillsBreakdown.every(s=>s.studentCount===1&&s.isLowSample&&s.reviewSuggestion));
+  const {detail}=await report(db,{uid:'p'},url('a'),'x');
+  for(const a of detail.attempts){
+    assert.equal(a.skillBreakdown.length,15);
+    assert.equal(a.items[0].skillLabel,'Contagem de dezenas');
+    const error=a.items.find(i=>!i.isCorrect);
+    assert.equal(error.reinforcement.skillKey,error.skillKey);
+    assert.equal(error.reinforcement.skillLabel,error.skillLabel);
+    assert.equal(error.reinforcement.isCorrect,true);
+    assert.equal(a.skillBreakdown.find(s=>s.skillKey===error.skillKey).correct,0);
+  }
+  assert.deepEqual(record,before);
+});
+
+test('class skills respect planet, answer date, distinct students and pending answers',async()=>{
+  const query=url('a');
+  query.searchParams.set('planetId','divisao');
+  query.searchParams.set('periodPreset','7d');
+  const stored=correct=>{
+    const questions=['intervalos-em-minutos','a-hora-de-terminar','a-hora-de-comecar','ordem-dos-compromissos']
+      .map((skill,i)=>({id:'stored-'+i,position:i+1,skill,difficulty:'medium',choices:[]}));
+    const responses=[false,correct,true].map((value,i)=>({
+      questionId:questions[i].id,correct:value,answeredAt:i===0?now-10*86400000:now
+    }));
+    const attempt={id:'a1',number:1,startedAt:now-12*86400000,questions,responses,
+      practicePool:[null,{id:'follow',choices:[],story:'Uma viagem de ônibus.'}]};
+    return {planets:{...record.planets,divisao:{attempts:{a1:attempt}}}};
+  };
+  const service={...db,get:async path=>stored(path==='students/x')};
+  const {report:r}=await report(service,{uid:'p'},query);
+  assert.equal(r.skillsMapped,true);
+  assert.equal(r.skillsBreakdown.length,2);
+  const [end,start]=r.skillsBreakdown;
+  assert.equal(end.skillLabel,'Cálculo do horário de término');
+  assert.equal(end.percent,50);
+  assert.equal(end.total,2);
+  assert.equal(end.studentCount,2);
+  assert.equal(end.incorrectStudentCount,1);
+  assert.equal(end.isLowSample,false);
+  assert.equal(start.percent,100);
+  assert.equal(start.needsAttention,false);
+  const {detail}=await report(service,{uid:'p'},query,'z');
+  const follow=detail.attempts.find(a=>a.planetId==='divisao').items[1].reinforcement;
+  assert.equal(follow.skillLabel,end.skillLabel);
+  assert.equal(follow.isCorrect,null);
+  assert.equal(follow.story,'Uma viagem de ônibus.');
+});
+
+test('empty and unrecognized answers never manufacture a content difficulty',async()=>{
+  const {report:empty}=await report(db,{uid:'p'},url('b'));
+  assert.equal(empty.skillsMapped,false);
+  assert.deepEqual(empty.skillsBreakdown,[]);
+  const old=structuredClone(record);
+  for(const attempt of Object.values(old.planets.soma.attempts)){
+    for(const q of [...attempt.questions,...attempt.practicePool])q.id='unknown-'+q.id;
+    for(const r of attempt.responses)r.questionId='unknown-'+r.questionId;
+  }
+  const {report:r}=await report({...db,get:async()=>old},{uid:'p'},url('a'));
+  assert.equal(r.skillsMapped,false);
+  assert.deepEqual(r.skillsBreakdown,[]);
+  assert.notEqual(r.skillsStatusMessage,empty.skillsStatusMessage);
+  assert.equal(r.difficultyBreakdown.reduce((n,d)=>n+d.total,0),60);
+});
+
+test('all 75 published slots and all 32 final questions resolve to classroom topics',()=>{
+  const {questionSkill}=require('../server/report-skills.cjs');
+  const {finalQuestions}=require('../server/final.cjs');
+  const keys=new Set();
+  for(const bank of ['soma','mapas','adsub','tempo','real']){
+    for(let p=1;p<=15;p++){
+      const first=questionSkill({id:bank+'-p'+p+'-v1'});
+      assert.ok(first.skillLabel);
+      assert.deepEqual(first,questionSkill({id:bank+'-p'+p+'-v20'}));
+      keys.add(first.skillKey);
+    }
+  }
+  assert.equal(keys.size,75);
+  for(const q of builtInBank('subtracao').questions)assert.equal(questionSkill(q).skillKey,q.skill);
+  assert.equal(questionSkill({skill:'quanto-falta-para-comprar-'}).skillKey,'quanto-falta-para-comprar');
+  assert.equal(questionSkill({id:'divisao-p1-v1'},'base-v1').skillLabel,'Divisão em partes iguais');
+  assert.equal(questionSkill({id:'final-q17',version:'other'}).skillLabel,null);
+  const final=finalQuestions(n=>n-1);
+  assert.equal(final.length,32);
+  assert.ok(final.every(q=>keys.has(questionSkill(q).skillKey)));
+  assert.equal(questionSkill(final[0]).skillKey,'leitura-do-abaco');
+  assert.equal(questionSkill(final[29]).skillLabel,'Cálculo de troco');
+});
+
+test('equal error rates prioritize more affected students and use the exact 70% boundary',()=>{
+  const {SkillTotals}=require('../server/report-skills.cjs');
+  const totals=new SkillTotals();
+  function answer(skillKey,student,isCorrect){
+    totals.add({skillKey,skillLabel:skillKey,isAnswered:true,isCorrect},student);
+  }
+  for(let i=0;i<10;i++)answer('C','x',i<7);
+  for(let i=0;i<6;i++)answer('A','x',i<3);
+  for(const uid of ['x','z']){
+    answer('B',uid,false);
+    answer('B',uid,true);
+  }
+  const rows=totals.rows();
+  assert.deepEqual(rows.map(s=>s.skillKey),['B','A','C']);
+  assert.equal(rows[0].incorrectStudentCount,2);
+  assert.equal(rows[2].needsAttention,false);
+});
+
 test('routes accept portal preflight and require credentials',async()=>{
   const handle=reportsHandler(()=>{throw Error('unexpected');});
   for(const [method,code] of [['OPTIONS',204],['GET',401]]){
