@@ -1097,73 +1097,87 @@ test('painting an OVNI with no balance only offers to save, even with a custom l
 
 function previewBench(){
   const app=checkoutBench(),{shop,byId,client,sandbox}=app;
-  const renders=[];
-  let first=true,timer;
   client.session={student:{role:'student'}};
-  client.firstOvniVisit=async event=>{
-    assert.equal(event,'preview');const value=first;first=false;return value;
-  };
-  Object.assign(sandbox,{
-    setTimeout(fn,ms){assert.equal(ms,5000);timer=fn;return 1;},
-    clearTimeout(id){if(id===1)timer=null;}
-  });
-  for(const id of ['nave-classica','ovni-voltar'])byId(id).focus=()=>{byId(id).focused=true;};
+  client.firstOvniVisit=()=>assert.fail('inspecting the OVNI should not consume a visit');
+  const events={},zone=byId('oficina-giro');
+  Object.assign(zone,{addEventListener:(name,fn)=>{events[name]=fn;},setPointerCapture(){},hasPointerCapture:()=>false});
+  Object.assign(sandbox,{TAU:Math.PI*2,limit:(n,a,b)=>Math.max(a,Math.min(b,n)),requestAnimationFrame:()=>1});
+  byId('nave-classica').focus=()=>{byId('nave-classica').focused=true;};
   byId('ovni-cadeado').toggleAttribute=()=>{};
-  shop.dialog.classList.contains=()=>false;
+  shop.bench={clientWidth:1200,clientHeight:750,classList:{remove(){}}};
+  shop.scene.reduced={matches:true};
+  shop.dialog.classList={contains:()=>false,remove(){},toggle(){}};
   shop.renderer.setShuttle=outfit=>{shop.display=outfit;};
-  shop.preview=()=>renders.push([shop.dialog.dataset.ovniPeek,shop.display?.model]);
-  shop.tabs=[];shop.setupFleet();
-  return {...app,renders,timer:()=>timer};
+  shop.tabs=[];shop.setupFleet();shop.enableRotation();
+  shop.panel.dataset.category='paint';
+  shop.useModelTabs=()=>{};
+  shop.choose=part=>{shop.panel.dataset.category=part;shop.syncFleet();shop.updateOrder();};
+  shop.preview=()=>{};
+  return {...app,events};
 }
 
-test('locked OVNI is a five-second display only, then stays blurred and always restores the unsaved classic',async()=>{
-  const {shop,byId,calls,renders,timer}=previewBench();
-  const state=shop.dialog.dataset;
-  shop.draft.paint='azul';shop.history.push({...shop.equipped});
+test('a locked student can inspect the OVNI repeatedly, rotate it and return to the unchanged classic draft',async()=>{
+  const {shop,byId,client,events,calls}=previewBench();
+  shop.draft.wings='sp778';shop.history.push({...shop.equipped});
+  shop.updateOrder();assert.equal(byId('oficina-salvar').dataset.total,350);
+  shop.panel.dataset.category='wings';shop.yaw=1;shop.pitch=.62;
   const draft=structuredClone(shop.draft),original=structuredClone(shop.equipped);
-  await byId('nave-ovni').onclick();
-  assert.deepEqual(renders,[['visible','ovni']]);
-  assert.ok(byId('oficina-editor').inert&&byId('oficina-salvar').disabled);
-  assert.ok(byId('ovni-voltar').focused);
-  await shop.depart(true);
-  shop.checkout.open=true;await shop.buyParts({'disc:prism':210});
-  await byId('nave-ovni').onclick();
-  assert.equal(state.ovniPeek,'visible');assert.equal(renders.length,1);
-  timer()();assert.equal(state.ovniPeek,'locked');
-  await shop.depart(true);
-  assert.equal(shop.phase,'edit');assert.deepEqual(calls,[]);
-  byId('ovni-voltar').onclick();
-  assert.equal(timer(),null);assert.equal(state.ovniPeek,undefined);
-  assert.ok(!byId('oficina-editor').inert&&!byId('oficina-salvar').disabled);
-  assert.equal(shop.display,shop.draft);assert.deepEqual(shop.draft,draft);
-  assert.equal(shop.history.length,1);assert.deepEqual(shop.equipped,original);
-  await byId('nave-ovni').onclick();
-  assert.deepEqual(renders.at(-1),['locked','ovni']);assert.equal(timer(),null);
-  await shop.depart(false);assert.equal(state.ovniPeek,undefined);assert.equal(shop.phase,'edit');
+  for(const seen of [false,true]){
+    client.journey.ovniVisits={preview:seen};
+    byId('nave-ovni').onclick();
+    assert.equal(shop.display.model,'ovni');
+    assert.equal(byId('nave-ovni').attributes['aria-pressed'],'true');
+    assert.equal(byId('ovni-bloqueio').hidden,false);
+    assert.ok(byId('category-options').inert&&byId('oficina-categorias').inert);
+    assert.ok(!shop.panel.inert&&!byId('nave-classica').disabled);
+    assert.ok(byId('oficina-salvar').disabled);
+    assert.equal(byId('oficina-salvar').attributes['aria-label'],'Salvar e decolar');
+    const {yaw,pitch}=shop;
+    const pointer={button:0,isPrimary:true,pointerId:1,clientX:350,clientY:280};
+    events.pointerdown(pointer);
+    events.pointermove({...pointer,clientX:225,clientY:225});
+    events.pointerup({...pointer,type:'pointerup'});
+    assert.notEqual(shop.yaw,yaw);assert.notEqual(shop.pitch,pitch);
+    const rotated=shop.yaw;
+    events.keydown({key:'ArrowLeft',preventDefault(){}});
+    assert.notEqual(shop.yaw,rotated);
+    const disc=structuredClone(shop.draft);
+    shop.selectCategory('disc');shop.applyColor('#123456');shop.changeDisc('disc','prism');
+    assert.equal(shop.panel.dataset.category,'paint');assert.deepEqual(shop.draft,disc);
+    await shop.depart(true);
+    shop.checkout.open=true;await shop.buyParts({'disc:prism':210});shop.checkout.open=false;
+    assert.deepEqual(calls,[]);assert.equal(shop.phase,'edit');
+    byId('nave-classica').onclick();
+    assert.equal(shop.display,shop.draft);assert.deepEqual(shop.draft,draft);
+    assert.equal(shop.yaw,1);assert.equal(shop.pitch,.62);assert.equal(shop.panel.dataset.category,'wings');
+    assert.ok(!byId('category-options').inert&&!byId('oficina-categorias').inert);
+    assert.ok(byId('nave-classica').focused&&byId('ovni-bloqueio').hidden);
+    assert.equal(byId('oficina-salvar').disabled,false);
+    assert.equal(byId('oficina-salvar').dataset.total,350);
+    assert.equal(shop.history.length,1);assert.deepEqual(shop.equipped,original);
+  }
 });
 
-test('leaving an OVNI preview early cancels its timer and an unlocked pilot gets the normal editor',async()=>{
-  const {shop,byId,client,timer}=previewBench();
-  await byId('nave-ovni').onclick();const stale=timer();
-  byId('ovni-voltar').onclick();
-  assert.equal(timer(),null);
-  stale();assert.equal(shop.dialog.dataset.ovniPeek,undefined);
-  await byId('nave-ovni').onclick();assert.equal(shop.dialog.dataset.ovniPeek,'locked');
-  byId('ovni-voltar').onclick();
+test('leaving a locked OVNI preview without saving departs with the equipped classic and no charges',async()=>{
+  const {shop,byId,calls}=previewBench();
+  shop.draft.wings='sp778';
+  byId('nave-ovni').onclick();
+  assert.equal(shop.display.model,'ovni');
+  await shop.depart(false);
+  assert.equal(shop.phase,'out');assert.equal(shop.saved,false);assert.ok(!shop.ovniInspection);
+  assert.equal(shop.display,shop.equipped);assert.notEqual(shop.display.model,'ovni');
+  assert.notEqual(shop.display.wings,'sp778');assert.deepEqual(calls,[]);
+  assert.ok(!byId('category-options').inert&&!byId('oficina-categorias').inert);
+});
+
+test('an unlocked student can customize and save the OVNI after previously inspecting it',async()=>{
+  const {shop,byId,client,calls}=previewBench();
+  byId('nave-ovni').onclick();byId('nave-classica').onclick();
   client.journey.workshop.ovniUnlocked=true;shop.showPrices();
-  shop.resetAngle=()=>{};shop.choose=()=>{};
-  await byId('nave-ovni').onclick();
-  assert.equal(shop.draft.model,'ovni');assert.equal(shop.dialog.dataset.ovniPeek,undefined);
-  assert.equal(byId('oficina-salvar').disabled,false);assert.equal(timer(),null);
-});
-
-test('leaving before the preview response cannot replace the classic ship later',async()=>{
-  const {shop,byId,client,timer}=previewBench();
-  let done;
-  client.firstOvniVisit=()=>new Promise(resolve=>{done=resolve;});
-  const pending=byId('nave-ovni').onclick();
-  assert.equal(shop.dialog.dataset.ovniPeek,'loading');
-  byId('ovni-voltar').onclick();done(true);await pending;
-  assert.equal(shop.dialog.dataset.ovniPeek,undefined);assert.equal(timer(),undefined);
-  assert.equal(shop.display,shop.draft);assert.ok(!byId('oficina-editor').inert);
+  byId('nave-ovni').onclick();
+  assert.equal(shop.draft.model,'ovni');assert.ok(!shop.ovniInspection);
+  assert.equal(byId('oficina-salvar').disabled,false);assert.equal(byId('ovni-bloqueio').hidden,true);
+  assert.ok(!byId('category-options').inert&&!byId('oficina-categorias').inert);
+  await shop.depart(true);
+  assert.equal(calls.length,1);assert.equal(calls[0].body.model,'ovni');assert.equal(shop.phase,'out');
 });
