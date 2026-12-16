@@ -284,6 +284,14 @@ function publicQuestion(q,role){
   return {id:q.id,...(q.part?{part:q.part}:{}),version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text})),
     ...(canGuideLesson(role)?{correctChoiceId:q.answerId}:{})};
 }
+// Keep receipts from the short-lived color catalog. Ignoring them when
+// deriving the balance restores the credits exactly once, even on retries.
+function colorPurchase(key){
+  return key.startsWith('ovniPaint:')||key.startsWith('glow:');
+}
+function hasColorPurchases(record){
+  return Object.keys(record?.workshop?.purchases||{}).some(colorPurchase);
+}
 // Derive both totals from the same first approval. Replays and retries never add twice.
 function journeyRewards(record){
   const byAttempt=new Map();
@@ -302,8 +310,9 @@ function journeyRewards(record){
     points+=reward.points;
     credits+=reward.credits;
   }
-  // Purchases store the price paid, so changing the catalog never reprices old orders.
-  const spent=Object.values(record?.workshop?.purchases||{}).reduce((sum,price)=>sum+price,0);
+  // Other purchases retain the actual amount paid, even after price changes.
+  const spent=Object.entries(record?.workshop?.purchases||{}).reduce(
+    (sum,[key,price])=>colorPurchase(key)?sum:sum+price,0);
   return {points,credits:Math.max(0,credits-spent),byAttempt};
 }
 // Temporary student flight test. Use the server clock, including on saves.
@@ -383,4 +392,4 @@ function publicJourney(record,role=null,at=Date.now()){
     }:null}];
   }))};
 }
-module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,workshopFor,outfitFor,publicEquipment,publicJourney};
+module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};

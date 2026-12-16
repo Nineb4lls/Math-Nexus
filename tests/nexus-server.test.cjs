@@ -1001,11 +1001,10 @@ test('OVNI requires all of system one, including the final challenge but not ext
   }
   const s=await workshopAccount('student',earnedPlanets(6)),before=await s.journey();
   assert.equal(before.workshop.ovniUnlocked,true);
-  assert.equal((await s.save({model:'ovni',ovniPaint:'azul'})).statusCode,409);
-  assert.equal((await s.save({model:'ovni',ovniPaint:'solar'})).statusCode,200);
+  assert.equal((await s.save({model:'ovni',ovniPaint:'azul'})).statusCode,200);
   const after=await s.journey();
   assert.equal(after.outfit.model,'ovni');
-  assert.equal(after.outfit.ovniPaint,'solar');
+  assert.equal(after.outfit.ovniPaint,'azul');
   assert.equal(after.credits,before.credits);
   assert.deepEqual(after.workshop.purchases,before.workshop.purchases);
   assert.deepEqual(after.planets,before.planets);
@@ -1082,7 +1081,7 @@ test('the student flight test does not change teacher access or earned OVNI choi
   const outfit={model:'ovni',ovniPaint:'azul'};
   for(const time of [at,later]){
     for(const role of ['dev','admin','student']){
-      const view=publicJourney({outfit,workshop:{purchases:{'ovniPaint:azul':150}},planets:role==='student'?planets:{}},role,time);
+      const view=publicJourney({outfit,planets:role==='student'?planets:{}},role,time);
       assert.equal(view.workshop.ovniUnlocked,true);
       assert.equal(view.workshop.ovniTrialUntil,undefined);
       assert.deepEqual(view.outfit,outfit);
@@ -1223,7 +1222,7 @@ test('OVNI staff access allows paid shapes and rejects unknown parts, colors and
 });
 test('temporary OVNI keeps fittings across model switches only during the trial',async()=>{
   const s=setup(),classic={paint:'solar',wings:'delta',engine:'central'};
-  const purchases={'lights:ion':300,'disc:vortex':300,'canopy:crystal':250,'glow:custom':300,'ovniPaint:azul':150};
+  const purchases={'lights:ion':300,'disc:vortex':300,'canopy:crystal':250};
   s.data.set('students/alice',{outfit:classic,workshop:{purchases}});
   const end=Date.parse('2026-12-16T17:00:00-03:00');
   s.setTime(end-60000);
@@ -1279,8 +1278,7 @@ test('retiring UFO wings preserves saved discs and classic purchases for regular
   const kit={...expected,blades:'flechaEco',bladeColor:'#123abc',bladePoses:{wing2:{tilt:20}},
     decals:[flame,{...flame,part:'wing2'}]};
   const classic={paint:'solar',engine:'central',wings:'flechaEco'};
-  const purchases={'wings:flechaEco':150,'decals:fire':200,'disc:prism':210,'cockpit:sp486':180,
-    'ovniPaint:custom':350,'ovniPaint:azul':150};
+  const purchases={'wings:flechaEco':150,'decals:fire':200,'disc:prism':210,'cockpit:sp486':180};
   const regular={outfit:{...classic,model:'ovni',ovniKit:kit},workshop:{purchases}};
   const trial={outfit:classic,workshop:{purchases},ovniTrial:{kit,until,paint:'azul'}};
   for(const state of [publicJourney(regular,'admin',before),publicJourney(trial,'student',before)]){
@@ -1295,7 +1293,7 @@ test('retiring UFO wings preserves saved discs and classic purchases for regular
 
 test('OVNI saves purchased mixed and repeated accessories with individual paint and surface positions',async()=>{
   const initial=earnedPlanets(6);
-  initial.workshop={purchases:{'accessory:fan':180,'accessory:amethyst':180,'accessory:radar':250,'ovniPaint:custom':350}};
+  initial.workshop={purchases:{'accessory:fan':180,'accessory:amethyst':180,'accessory:radar':250}};
   const s=await workshopAccount('student',initial);
   const before=await s.journey();
   const accessories={slot1:{type:'fan'},slot2:{type:'amethyst'},slot4:{type:'radar'},slot9:{type:'fan',color:'#d716af'}};
@@ -1339,27 +1337,22 @@ test('OVNI purchased discs, cabins and nine individual accessories persist witho
   }
 });
 
-test('only the stock OVNI is free, even with the classic welcome pack',()=>{
-  const {OVNI_OPTIONS,OVNI_GLOWS,OVNI_PAINTS,productKey}=require('../dist/modelos.js');
+test('non-stock OVNI models still cost credits, even with the classic welcome pack',()=>{
+  const {OVNI_OPTIONS,productKey}=require('../dist/modelos.js');
   const shop={starter:SHIP_BONUS,purchases:{}};
   const base={disc:'classic',canopy:'bolha',drive:'central',lights:'oval',pattern:'sweep',accessory:'none'};
   const stock={model:'ovni',ovniPaint:'solar',ovniKit:{...base,glowColor:'#39ffdf'}};
   assert.deepEqual(shipOrder(stock,shop),{});
   assert.deepEqual(shipOrder({model:'ovni'},shop),{});
-  const catalog={...OVNI_OPTIONS,ovniPaint:OVNI_PAINTS,glow:OVNI_GLOWS};
-  for(const [part,choices] of Object.entries(catalog)){
-    const standard={...base,ovniPaint:'solar',glow:'turquoise'}[part];
+  for(const [part,choices] of Object.entries(OVNI_OPTIONS)){
+    const standard=base[part];
     assert.deepEqual(choices.filter(({id})=>shipPrice(part,id,shop)===0).map(p=>p.id),[standard]);
-    for(const {id,color} of choices){
+    for(const {id} of choices){
       if(id===standard)continue;
       const key=productKey(part,id),price=shipPrice(part,id,shop);
       assert.ok(Number.isInteger(price)&&price>=150&&price<=350,key);
-      const outfit=structuredClone(stock),kit=outfit.ovniKit;
-      if(part==='ovniPaint'){
-        if(id==='orange'||id==='custom')kit.bodyColor=id==='orange'?'#fa8340':'#00ee12';
-        else outfit.ovniPaint=id;
-      }else if(part==='glow')kit.glowColor=color||'#00ee12';
-      else kit[part]=id;
+      const outfit=structuredClone(stock);
+      outfit.ovniKit[part]=id;
       assert.deepEqual(shipOrder(outfit,shop),{[key]:price},key);
       assert.deepEqual(shipOrder(outfit,{purchases:{[key]:price}}),{},key);
       assert.deepEqual(shipOrder(outfit,{...shop,unlimited:true}),{},key);
@@ -1372,16 +1365,22 @@ test('only the stock OVNI is free, even with the classic welcome pack',()=>{
   for(const sticker of DECAL_DESIGNS)assert.ok(shipPrice('decals',sticker.id,shop)>0);
 });
 
-test('OVNI paint is paid once per color, including brush strokes, independent accessories and lamps',()=>{
-  const kit={bodyColor:'#5AAAFF',rimColor:'#a33cc2',glassColor:'#123456',glowColor:'#ff4339',
-    accessories:{slot1:{type:'fan',color:'#5aaaff'},slot8:{type:'fan',color:'#995588'}}};
-  const order=(glowColor,purchases={})=>shipOrder({model:'ovni',ovniPaint:'azul',ovniKit:{...kit,glowColor}},{purchases});
-  const paints={'ovniPaint:azul':150,'ovniPaint:custom':350,'accessory:fan':180};
-  assert.deepEqual(order(kit.glowColor),{...paints,'glow:red':180});
-  assert.deepEqual(order('#5aaaff'),paints);
-  assert.deepEqual(order('#39ffdf',paints),{});
-  assert.deepEqual(order('#e81023',paints),{'glow:custom':300});
-  assert.deepEqual(order('#ff8844',{...paints,'glow:custom':300}),{});
+test('paint, brush strokes, accessory colors and lamp colors never enter an order',()=>{
+  const {OVNI_GLOWS,OVNI_TINTS}=require('../dist/modelos.js');
+  const kit=Object.fromEntries(Object.keys(OVNI_TINTS).map(field=>[field,'#a33cc2']));
+  kit.accessories={slot1:{type:'fan',color:'#5aaaff'},slot8:{type:'fan',color:'#995588'}};
+  const purchases={'accessory:fan':180};
+  for(const {id,color} of SHIP_OPTIONS.paint){
+    assert.equal(shipPrice('paint',id),0);
+    assert.equal(shipPrice('ovniPaint',id),0);
+    const ship={model:'ovni',ovniPaint:id,ovniKit:{...kit,bodyColor:color,glowColor:color}};
+    assert.deepEqual(shipOrder(ship,{purchases:{}}),purchases);
+    assert.deepEqual(shipOrder(ship,{purchases}),{});
+  }
+  for(const {color} of [...OVNI_GLOWS,{color:'#123456'}]){
+    assert.deepEqual(shipOrder({model:'ovni',ovniKit:{...kit,glowColor:color}},{purchases}),{});
+  }
+  assert.deepEqual(shipOrder({model:'ovni',ovniKit:{lights:'star',glowColor:'#112233'}},{purchases}),{'lights:star':250});
 });
 
 test('a disc and two copies of a turbine require the exact confirmed order and debit only once',async()=>{
@@ -1412,7 +1411,7 @@ test('a disc and two copies of a turbine require the exact confirmed order and d
 test('old OVNI builds keep unpaid preview items only in the workshop, with no automatic debit',()=>{
   const saved=earnedPlanets(6),at=Date.parse('2026-12-16T12:00:00-03:00');
   const pose={at:[900,201,300]},purchases={'disc:prism':210,'accessory:fan':180};
-  const paid={disc:'prism',accessories:{slot1:{type:'fan'}},mountPoses:{slot1:pose}};
+  const paid={disc:'prism',accessories:{slot1:{type:'fan',color:'#aabbcc'}},mountPoses:{slot1:pose}};
   const kit={disc:'prism',canopy:'triad',accessories:{slot1:{type:'fan',color:'#aabbcc'},slot2:{type:'orb'}},
     mountPoses:{slot1:pose,slot2:{tilt:15}}};
   saved.outfit={model:'ovni',ovniPaint:'azul',ovniKit:kit};
@@ -1421,7 +1420,7 @@ test('old OVNI builds keep unpaid preview items only in the workshop, with no au
   const trial={ovniTrial:{until:Date.parse('2026-12-16T17:00:00-03:00'),paint:'azul',kit},workshop:{purchases}};
   for(const record of [saved,trial]){
     const view=publicJourney(record,'student',at);
-    assert.deepEqual(view.outfit,{model:'ovni',ovniPaint:'solar',ovniKit:paid});
+    assert.deepEqual(view.outfit,{model:'ovni',ovniPaint:'azul',ovniKit:paid});
     assert.deepEqual(view.workshop.ovniPreview,{ovniPaint:'azul',ovniKit:kit});
     assert.deepEqual(view.workshop.purchases,purchases);
     assert.deepEqual(shipOrder(view.outfit,view.workshop),{});
@@ -1429,4 +1428,92 @@ test('old OVNI builds keep unpaid preview items only in the workshop, with no au
   assert.equal(publicJourney(saved,'student',at).credits,110);
   assert.deepEqual(publicJourney(saved,'admin',at).outfit,saved.outfit);
   assert.deepEqual(saved,before);
+});
+
+test('the Dragon bought in either ship works on both with independent colors and positions',async()=>{
+  const classic={paint:'menta',engine:'central',wings:'delta',decals:[dragon]};
+  const disc={model:'ovni',ovniPaint:'ouro',ovniKit:{decals:[{...dragon,part:'body',angle:57,color:'#2211dd'}]}};
+  const purchase={'decals:dragon':250};
+  for(const [first,second] of [[classic,disc],[disc,classic]]){
+    const s=await workshopAccount('student',earnedPlanets(6));
+    const buy=await s.save({...first,purchase,purchaseOnly:true});
+    assert.equal(buy.statusCode,200);
+    assert.equal(buy.body.credits,250);
+    assert.deepEqual(shipOrder(second,buy.body.workshop),{});
+    for(const draft of [first,second,first]){
+      const result=await s.save(draft);
+      assert.equal(result.statusCode,200);
+      assert.equal(result.body.credits,250);
+    }
+    const loaded=await s.journey();
+    assert.deepEqual(loaded.outfit.decals,classic.decals);
+    assert.deepEqual(loaded.outfit.ovniKit.decals,disc.ovniKit.decals);
+    assert.deepEqual(loaded.workshop.purchases,purchase);
+  }
+});
+
+test('every compatible design has one purchase key, unrelated models stay separate',()=>{
+  const {OVNI_OPTIONS,OVNI_SHARED,productKey,sharedProduct}=require('../dist/modelos.js');
+  for(const {id,price} of DECAL_DESIGNS){
+    assert.ok(sharedProduct('decals',id));
+    const classic={decals:[{id}]},disc={model:'ovni',ovniKit:{decals:[{id}]}};
+    const purchase={['decals:'+id]:price};
+    for(const draft of [classic,disc]){
+      assert.deepEqual(shipOrder(draft,{purchases:{}}),purchase);
+      assert.deepEqual(shipOrder(draft,{purchases:purchase}),{});
+    }
+  }
+  for(const [ovni,part] of Object.entries(OVNI_SHARED)){
+    for(const {id} of SHIP_OPTIONS[part]){
+      assert.ok(OVNI_OPTIONS[ovni].some(item=>item.id===id));
+      assert.ok(sharedProduct(part,id)&&sharedProduct(ovni,id));
+      const key=productKey(part,id);
+      assert.equal(productKey(ovni,id),key);
+      const shop={purchases:{[key]:SHIP_PRICES[part][id]}};
+      assert.deepEqual(shipOrder({[part]:id},shop),{});
+      assert.deepEqual(shipOrder({model:'ovni',ovniKit:{[ovni]:id}},shop),{});
+    }
+  }
+  assert.equal(sharedProduct('canopy','crystal'),false);
+  assert.equal(sharedProduct('disc','manta'),false);
+  assert.deepEqual(shipOrder({model:'ovni',ovniKit:{disc:'manta'}},{purchases:{'nose:manta':180}}),{'disc:manta':300});
+});
+
+test('old color receipts no longer reduce credits, including before the final, with no double refund',async()=>{
+  const initial=earnedPlanets(5);
+  const purchases={'ovniPaint:azul':150,'glow:blue':150};
+  initial.workshop={purchases};initial.credits=0;
+  const s=await workshopAccount('student',initial);
+  for(const state of await Promise.all([s.journey(),s.journey()]))assert.equal(state.credits,300);
+  assert.equal(s.stored().credits,300);
+  const classic={paint:'azul',wings:'delta',engine:'central',decals:[dragon]};
+  const bought=await s.save({...classic,purchase:{'decals:dragon':250}});
+  assert.equal(bought.statusCode,200);
+  assert.equal((await s.journey()).credits,50);
+  assert.equal(s.stored().credits,50);
+  assert.deepEqual(s.stored().workshop.purchases,{...purchases,'decals:dragon':250});
+  const previous=earnedPlanets(6);
+  previous.workshop={purchases:{'ovniPaint:custom':350,'decals:dragon':96}};
+  previous.credits=54;
+  const other=await workshopAccount('student',previous);
+  assert.equal((await other.journey()).credits,404);
+  assert.equal(other.stored().credits,404);
+});
+
+test('a student with no credits can save any colors without purchasing anything',async()=>{
+  const initial=earnedPlanets(6);
+  const purchases={'accessory:twinFan':250,'disc:saturn':250};
+  initial.workshop={purchases};
+  const s=await workshopAccount('student',initial);
+  assert.equal((await s.journey()).credits,0);
+  const ovniKit={disc:'saturn',accessories:{slot2:{type:'twinFan',color:'#fe0211'}},
+    markColor:'#aabbcc',bodyColor:'#123456',glassColor:'#123987',glowColor:'#ffcbda'};
+  const outfit={model:'ovni',ovniPaint:'eclipse',ovniKit};
+  const saved=await s.save({...outfit,purchase:{'ovniPaint:eclipse':250,'glow:custom':300}});
+  assert.equal(saved.statusCode,200);
+  assert.equal(saved.body.credits,0);
+  const loaded=await s.journey();
+  assert.deepEqual(loaded.outfit,outfit);
+  assert.deepEqual(loaded.workshop.purchases,purchases);
+  assert.equal(loaded.workshop.ovniPreview,undefined);
 });

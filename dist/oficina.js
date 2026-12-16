@@ -251,19 +251,16 @@ class ShipWorkshop {
       const row=this.lamps=document.createElement("section");
       row.className="lamp-colors paint-bar";row.setAttribute("aria-label","Cor das luzes");
       field.prepend(row);
-      for(const item of OVNI_GLOWS){
-        const hex=item.color,control=document.createElement(hex?"button":"label");
-        if(hex){
-          control.type="button";control.style.setProperty("--lamp",hex);control.dataset.hex=hex;
-          control.onclick=()=>this.changeDisc("glowColor",hex);
-          this.offer("glow",item,control,control);
-        }else{
-          const picker=this.lampPicker=document.createElement("input");
-          picker.type="color";picker.onchange=()=>this.changeDisc("glowColor",picker.value);
-          control.append(picker);this.offer("glow",item,control,picker,control);
-        }
-        row.append(control);
+      for(const {name,color} of OVNI_GLOWS){
+        const button=document.createElement("button");
+        button.type="button";button.title=name;button.setAttribute("aria-label",name);
+        button.style.setProperty("--lamp",color);button.dataset.hex=color;
+        button.onclick=()=>this.changeDisc("glowColor",color);
+        row.append(button);
       }
+      const picker=this.lampPicker=document.createElement("input");
+      picker.type="color";picker.setAttribute("aria-label","Outra cor de luz");
+      picker.onchange=()=>this.changeDisc("glowColor",picker.value);row.append(picker);
     }
     if(part==="accessory"){
       const hint=document.createElement("p");hint.className="accessory-hint";hint.setAttribute("aria-live","polite");
@@ -491,8 +488,6 @@ class ShipWorkshop {
         for(const button of this.paintTools)button.onclick=()=>this.choosePaintTool(button.dataset.tool);
         this.colorPicker=bar.querySelector("input");
         this.colorPicker.onchange=()=>this.applyColor(this.colorPicker.value);
-        const custom=bar.querySelector("label");
-        this.offer("ovniPaint",OVNI_PAINTS.find(item=>item.id==="custom"),custom,this.colorPicker,custom);
         this.paintHint=document.createElement("output");
         this.paintHint.className="paint-hint";
         field.prepend(bar,this.paintHint);
@@ -505,14 +500,9 @@ class ShipWorkshop {
         else{
           option.append(this.miniature(item,part));
           option.append(document.createTextNode(item.name));
-          const badge=document.createElement("small");
-          badge.className="part-price";option.append(badge);
-          this.offers.push({part,item,badge,input,label});
+          this.offer(part,item,option,input,label);
         }
-        if(part==="paint"){
-          input.onclick=()=>this.applyColor(item.color);
-          this.offer("ovniPaint",item,label,input,label);
-        }
+        if(part==="paint")input.onclick=()=>this.applyColor(item.color);
         else input.onchange=()=>{
           if(this.phase!=="edit"||this.saving||!input.checked)return;
           this.remember();this.draft[part]=item.id;this.refreshFit();
@@ -769,39 +759,21 @@ class ShipWorkshop {
     this.ovniAllowed=!connection||this.workshop.ovniUnlocked===true;
     this.balance=journey?.credits??0;
     byId("oficina-saldo").innerHTML=this.workshop.unlimited?"Acesso livre":CREDIT_ICON+creditLabel(this.balance);
-    for(const offer of this.offers)if(offer.part!=="ovniPaint")this.showOffer(offer);
-    this.paintPriceMode=null;
-    this.syncPaintPrices();
+    for(const offer of this.offers)this.showOffer(offer);
     this.updateOrder();
   }
-  syncPaintPrices(){
-    const mode=this.draft.model!=="ovni"?"classic":this.paintTarget==="all"?"bucket":"brush";
-    if(!this.offers||this.paintPriceMode===mode)return;
-    this.paintPriceMode=mode;
-    for(const offer of this.offers){
-      if(offer.part!=="ovniPaint")continue;
-      const {item,input,label}=offer;
-      if(mode==="classic"){
-        label.title=item.id==="custom"?"Outra cor":item.name;
-        input.setAttribute("aria-label",label.title);
-      }else{
-        const color=mode==="brush"&&item.id==="solar"?OVNI_PAINTS.find(p=>p.id==="orange"):item;
-        this.showOffer(offer,color);
-      }
-    }
-  }
-  showOffer({part,item,badge,input,label},choice=item){
+  showOffer({part,item,badge,input,label}){
     const {unlimited,purchases}=this.workshop;
-    const price=shipPrice(part,choice.id,this.workshop);
-    const owned=!unlimited&&Object.hasOwn(purchases,productKey(part,choice.id));
-    const compact=part==="ovniPaint"||part==="glow";
-    const disc=compact||Object.hasOwn(OVNI_OPTIONS,part);
+    const price=shipPrice(part,item.id,this.workshop);
+    const owned=!unlimited&&Object.hasOwn(purchases,productKey(part,item.id));
+    const disc=Object.hasOwn(OVNI_OPTIONS,part);
     const status=owned?(disc?"Comprado":part==="decals"?"Adquirido":"Adquirida"):
       price?creditLabel(price):disc?"Padrão":"Grátis";
     const paid=price>0&&!owned;
     badge.classList.toggle("paid",paid);
-    badge.innerHTML=paid?CREDIT_ICON+price:compact?(owned?"✓":"Base"):status;
-    label.title=choice.name+" · "+status+(compact&&choice.id==="custom"?" · Cores fora da paleta":"");
+    badge.innerHTML=paid?CREDIT_ICON+price:status;
+    const shared=(price||owned)&&sharedProduct(part,item.id);
+    label.title=item.name+" · "+status+(shared?" · Clássica e OVNI":"");
     input.setAttribute("aria-label",(part==="accessory"?"Adicionar ":"")+label.title);
   }
   updateOrder(){
@@ -817,13 +789,16 @@ class ShipWorkshop {
     list.replaceChildren();
     for(const [key,price] of Object.entries(items)){
       const [part,id]=key.split(":");
-      const catalog=part==="decals"?DECAL_DESIGNS:part==="ovniPaint"?OVNI_PAINTS:
-        part==="glow"?OVNI_GLOWS:OVNI_OPTIONS[part]||SHIP_OPTIONS[part];
+      const catalog=part==="decals"?DECAL_DESIGNS:OVNI_OPTIONS[part]||SHIP_OPTIONS[part];
       const item=catalog.find(item=>item.id===id);
       const category={decals:"Adesivo",disc:"Disco",canopy:"Cabine",pattern:"Grafismo",lights:"Luzes",
-        ovniPaint:"Pintura",glow:"Cor das luzes",turbines:"Turbina",sensors:"Sensor",crystals:"Cristal"};
+        turbines:"Turbina",sensors:"Sensor",crystals:"Cristal"};
       const row=document.createElement("li"),label=document.createElement("span"),amount=document.createElement("b");
       label.textContent=(category[item.family||part]||SHIP_TINTS[part+"Color"])+" · "+item.name;
+      if(sharedProduct(part,id)){
+        const ships=document.createElement("small");
+        ships.textContent="Clássica e OVNI";label.append(ships);
+      }
       amount.innerHTML=CREDIT_ICON+price;
       row.append(label,amount);list.append(row);
     }
@@ -1049,7 +1024,7 @@ class ShipWorkshop {
     this.refreshFit();
   }
   syncControls(){
-    this.syncFleet();this.syncPaintPrices();this.updateOrder();this.accessoryEditor?.sync();
+    this.syncFleet();this.updateOrder();this.accessoryEditor?.sync();
     const disc=this.draft.model==="ovni";
     byId("undo-bay").disabled=!this.history.length;
     const hex=this.activeColor,brush=this.isBrushing();

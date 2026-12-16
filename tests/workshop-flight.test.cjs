@@ -590,12 +590,14 @@ test('the checkout lists each decal only once and buying updates the badge witho
   const rows=byId('compra-itens').children;
   assert.equal(rows.length,2);
   assert.equal(rows[1].children[0].textContent,'Adesivo · Dragão');
+  assert.equal(rows[1].children[0].children[0].textContent,'Clássica e OVNI');
+  assert.equal(rows[0].children[0].children.length,0);
   assert.match(byId('compra-total').innerHTML,/400 créditos/);
   assert.equal(calls.length,0);
   await byId('compra-confirmar').onclick();
   assert.deepEqual({...calls[0].body.purchase},{'wings:flecha':150,'decals:dragon':250});
   assert.equal(shop.phase,'edit');assert.equal(shop.balance,0);
-  assert.match(label('dragon'),/Adquirido/);
+  assert.match(label('dragon'),/Adquirido · Clássica e OVNI/);
   assert.equal(byId('oficina-salvar').innerHTML,'Salvar e decolar');
   assert.equal(shop.draft.decals.length,2);
 });
@@ -1002,17 +1004,18 @@ test('removing pending OVNI purchases leaves the purchased design, owned decals 
   assert.equal(shop.history.at(-1).ovniKit.decals.length,2);
 });
 
-test('OVNI options, lamp picker and paint swatches show prices, ownership and only the default as base',()=>{
-  const {OVNI_OPTIONS,OVNI_PAINTS,shipPrice}=require('../dist/modelos.js');
+test('OVNI models show prices and ownership while all lamp colors are plain controls',()=>{
+  const {OVNI_OPTIONS,OVNI_GLOWS,shipPrice}=require('../dist/modelos.js');
   for(const unlimited of [false,true]){
     const {shop,node}=checkoutBench({unlimited,purchases:{'accessory:fan':180}});
     shop.draft.model='ovni';
     shop.paintTarget='all';
     const start=shop.offers.length;
     for(const part of Object.keys(OVNI_OPTIONS))shop.setupDiscTab({part,field:node()},node());
-    for(const item of OVNI_PAINTS.filter(p=>p.id!=='orange')){
-      const label=node();
-      shop.offer('ovniPaint',item,label,node(),label);
+    assert.equal(shop.lamps.children.length,OVNI_GLOWS.length+1);
+    for(const control of shop.lamps.children){
+      assert.doesNotMatch(control.attributes['aria-label'],/créditos|Comprado/);
+      assert.equal(control.children.length,0);
     }
     shop.showPrices();
     const offers=shop.offers.slice(start);
@@ -1023,11 +1026,9 @@ test('OVNI options, lamp picker and paint swatches show prices, ownership and on
       assert.ok(label.title.includes(expected),label.title);
       assert.ok(input.attributes['aria-label'].includes(expected));
     }
-    const orange=offers.find(o=>o.item.id==='solar');
-    shop.paintTarget=null;shop.syncPaintPrices();
-    assert.match(orange.label.title,/Laranja · 150 créditos/);
-    delete shop.draft.model;shop.syncPaintPrices();
-    assert.equal(orange.label.title,'Solar');
+    assert.equal(offers.some(o=>o.part==='glow'||o.part==='ovniPaint'),false);
+    assert.match(offers.find(o=>o.item.id==='sp480').label.title,/Clássica e OVNI/);
+    assert.doesNotMatch(offers.find(o=>o.item.id==='crystal').label.title,/Clássica e OVNI/);
     assert.equal(shop.workshop.unlimited,unlimited);
   }
 });
@@ -1040,24 +1041,26 @@ test('OVNI checkout lists designs once, updates the balance and restores the ori
   }});
   shop.changeDisc('glowColor','#39ffdf');
   assert.equal(shop.draft.ovniKit.glowColor,undefined);
-  assert.equal(byId('oficina-salvar').dataset.total,1170);
+  assert.equal(byId('oficina-salvar').dataset.total,1020);
   await shop.depart(true);
   assert.deepEqual(byId('compra-itens').children.map(el=>el.children[0].textContent).sort(),[
     'Disco · Prisma','Cabine · Cometa','Propulsores · Triplo','Grafismo · Raios',
-    'Luzes · Pulso','Turbina · Hélice','Pintura · Azul lunar'
+    'Luzes · Pulso','Turbina · Hélice'
   ].sort());
+  const shared=byId('compra-itens').children.map(row=>row.children[0]).filter(el=>el.children.length);
+  assert.deepEqual(shared.map(el=>el.textContent).sort(),['Cabine · Cometa','Propulsores · Triplo']);
   assert.equal(byId('compra-retirar').hidden,false);
   assert.equal(calls.length,0);
-  assert.match(byId('compra-saldo').textContent,/80 créditos/);
+  assert.match(byId('compra-saldo').textContent,/230 créditos/);
   await byId('compra-confirmar').onclick();
   assert.equal(calls.length,1);
-  assert.equal(client.journey.credits,80);
+  assert.equal(client.journey.credits,230);
   assert.equal(byId('oficina-salvar').dataset.total,0);
   assert.equal(byId('oficina-salvar').innerHTML,'Salvar e decolar');
 });
 
-test('removing unpaid OVNI choices preserves owned colors and poses without keeping orphaned stickers',async()=>{
-  const purchases={'accessory:fan':180,'ovniPaint:azul':150,'decals:fire':200};
+test('removing unpaid OVNI choices preserves free colors and poses without keeping orphaned stickers',async()=>{
+  const purchases={'accessory:fan':180,'decals:fire':200};
   const {shop,calls,byId}=checkoutBench({purchases});
   const kept={id:'fire',part:'slot1'},pose={at:[900,201,300]};
   Object.assign(shop.draft,{model:'ovni',ovniPaint:'azul',ovniKit:{
@@ -1070,7 +1073,24 @@ test('removing unpaid OVNI choices preserves owned colors and poses without keep
   assert.equal(calls.length,0);
   assert.equal(shop.draft.ovniPaint,'azul');
   assert.deepEqual(structuredClone(shop.draft.ovniKit),{bodyColor:'#5aaaff',
-    accessories:{slot1:{type:'fan'}},mountPoses:{slot1:pose},decals:[kept]});
+    glassColor:'#234567',glowColor:'#ff4339',accessories:{slot1:{type:'fan',color:'#123456'}},
+    mountPoses:{slot1:pose},decals:[kept]});
   assert.equal(shop.history.at(-1).ovniKit.accessories.slot1.color,'#123456');
   assert.equal(byId('oficina-salvar').dataset.total,0);
+});
+
+test('painting an OVNI with no balance only offers to save, even with a custom lamp color',async()=>{
+  const {shop,calls,byId}=checkoutBench({credits:0});
+  shop.draft.model='ovni';
+  shop.paintDisc('all','#123abc');
+  shop.paintDisc('glassColor','#fa8340');
+  shop.changeDisc('glowColor','#cd3aff');
+  assert.equal(byId('oficina-salvar').dataset.total,0);
+  assert.equal(byId('oficina-salvar').innerHTML,'Salvar e decolar');
+  await shop.depart(true);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].body.purchase,undefined);
+  assert.equal(shop.equipped.ovniKit.bodyColor,'#123abc');
+  assert.equal(shop.equipped.ovniKit.glassColor,'#fa8340');
+  assert.equal(shop.equipped.ovniKit.glowColor,'#cd3aff');
 });

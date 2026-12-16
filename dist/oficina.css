@@ -318,29 +318,12 @@
 .bay-fleet svg{width:1.4em;height:1.4em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .bay-fleet button[aria-pressed=true] svg{color:var(--aqua)}
 #ovni-cadeado{width:1em;height:1em;color:#ffe4a1}
-/* Price captions sit below the OVNI swatches. The Clássica uses the same
-   paint controls without showing these marks. */
-#oficina:not(.has-ovni) [data-part=paint] .part-price{display:none}
-#oficina.has-ovni [data-part=paint] label{display:flex;flex-direction:column;align-items:center;gap:5px}
-#oficina.has-ovni [data-part=paint] .part-price{order:1;font-size:clamp(11px,1vw,16px);min-height:1.2em}
-#oficina.has-ovni [data-part=paint] .paint-bar label{gap:2px}
-#oficina.has-ovni [data-part=paint] .paint-bar button{align-self:stretch}
-#oficina.has-ovni [data-part=paint] .paint-bar input{height:2em;width:2.7em}
-#oficina .lamp-colors{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0;padding:4px 0;margin:0 0 10px}
-#oficina .lamp-colors :is(button,label){
-  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;
-  min-width:0;min-height:0;padding:0;margin:0;border:0;background:none
-}
-#oficina .lamp-colors button::before,#oficina .lamp-colors input{
-  content:"";display:block;width:clamp(21px,8cqw,32px);height:auto;aspect-ratio:1;
-  border:2px solid #ffffff52;border-radius:50%;background:var(--lamp);box-shadow:0 0 12px #6eefff22
-}
-#oficina .lamp-colors input{border-radius:6px;position:static;opacity:1}
-#oficina .lamp-colors .part-price{font-size:clamp(11px,1vw,15px);gap:2px;min-height:1.15em}
-#oficina .lamp-colors button[aria-pressed=true]{background:none}
-#oficina .lamp-colors button[aria-pressed=true]::before{outline:2px solid white;outline-offset:2px}
-#oficina .lamp-colors button:hover::before{border-color:white}
-#oficina .paint-bar .bay-coin{width:.86em;height:.86em;stroke:none;fill:currentColor}
+.lamp-colors{padding:4px;justify-content:space-between;margin:0 0 12px}
+#oficina .lamp-colors button{min-height:0;flex:0 0 auto;width:clamp(18px,9cqw,33px);aspect-ratio:1;border:2px solid #ffffff52;border-radius:50%;background:var(--lamp);box-shadow:0 0 12px color-mix(in srgb,var(--lamp) 38%,transparent)}
+#oficina .lamp-colors button[aria-pressed=true]{background:var(--lamp);outline:2px solid white;outline-offset:2px}
+#oficina .lamp-colors button:hover{border-color:white}
+#oficina .lamp-colors input{width:clamp(24px,10cqw,38px);height:auto;aspect-ratio:1}
+#compra-itens small{display:block;color:#9de6d0;font-size:.83em;margin-top:2px}
 #oficina-compra{max-height:92dvh;overflow:auto}
 #compra-itens b{white-space:nowrap;flex:none}
 #oficina.has-ovni fieldset:is([data-part=disc],[data-part=pattern],[data-part=accessory],[data-part=lights]) canvas{width:min(100%,98px);height:auto;aspect-ratio:1.7}
@@ -444,9 +427,6 @@
     height:clamp(25px,9dvh - 28px,40px);object-fit:contain
   }
   #oficina-opcoes[data-category=lights] #category-options{max-height:30dvh}
-  #oficina.has-ovni [data-part=paint] label span{width:clamp(21px,3.6dvh,29px)}
-  #oficina.has-ovni [data-part=paint]>div{gap:5px 3px}
-  #oficina.has-ovni .paint-hint{margin:4px 0 7px;font-size:12px}
   #oficina-opcoes[data-category=accessory] #category-options{max-height:min(24dvh,174px);padding-block:3px}
   #oficina-opcoes [data-part=accessory] .drive-tabs{margin-bottom:2px}
   #oficina-opcoes [data-part=accessory] .drive-tabs button{padding:2px 0}

@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,publicEquipment,publicJourney}=require('./learning.cjs');
+const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -186,11 +186,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }
       if(route==='/api/math/journey'){
         let record=await services.get(path);
-        // Refresh cached balances for finals passed before the reward change.
-        if(record?.planets?.final?.completed){
+        // The live ranking reads cached credits, including during the OVNI trial.
+        if(record?.planets?.final?.completed||hasColorPurchases(record)){
           const expected=syncRewards(record);
           if(record.rankingPoints!==expected.rankingPoints||record.credits!==expected.credits)
-            record=await services.transaction(path,current=>current?.planets?.final?.completed?syncRewards(current):current);
+            record=await services.transaction(path,current=>current?syncRewards(current):current);
         }
         send(200,publicJourney(record,student.role,now()));return;
       }
