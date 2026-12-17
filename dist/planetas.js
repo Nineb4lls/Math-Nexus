@@ -1,5 +1,4 @@
 "use strict";
-const MOON_SURFACE={cor:[.51,.55,.63],airless:true};
 const WORLDS = [
   {
     id:"soma", nome:"Números", prefixo:"Planeta dos", destino:"ao planeta dos Números", cor:[.29,.71,.86], rot:.44, eixo:-.13, radius:.92, spin:.073,
@@ -18,8 +17,8 @@ const WORLDS = [
   {
     id:"multiplicacao", nome:"Adição e subtração", prefixo:"Planeta de", destino:"ao planeta de Adição e subtração", cor:[.49,.82,.62], rot:.59, eixo:-.17, radius:1.12, spin:.055,
     moons:[
-      {radius:.25, orbit:1.85, period:38, phase:-2.35, tilt:-.15},
-      {radius:.18, orbit:2.55, period:58, phase:.38, tilt:.27}
+      {terrain:"brasa",radius:.25, orbit:1.85, period:38, phase:-2.35, tilt:-.15},
+      {terrain:"geada",radius:.18, orbit:2.55, period:58, phase:.38, tilt:.27}
     ],
     perguntas:[
       ["Quantas estrelas há nas duas fileiras juntas?",[6,7,8,9],8,"Conte as estrelas das duas fileiras.","6 + 2 = 8 estrelas."],
@@ -37,7 +36,7 @@ const WORLDS = [
   },
   {
     id:"nucleo", nome:"Calcular para economizar", prefixo:"", destino:"ao planeta Calcular para economizar", cor:[.51,.57,.95], rot:.47, eixo:.21, radius:1.10, spin:.050, lava:true,
-    moons:[{radius:.29, orbit:1.97, period:46, phase:2.48, tilt:-.22}],
+    moons:[{terrain:"ouro",radius:.29, orbit:1.97, period:46, phase:2.48, tilt:-.22}],
     perguntas:[
       ["A nave trouxe 3 caixas com 8 cristais em cada uma e encontrou mais 6 cristais. Quantos tem agora?",[24,27,30,38],30,"Encontre o total das três caixas antes de juntar os seis cristais.","3 × 8 + 6 = 30 cristais."],
       ["Dos 48 sensores, 12 ficaram na nave. Os demais foram repartidos igualmente entre 6 sondas. Quantos sensores recebeu cada sonda?",[4,6,8,10],6,"Tire os 12 que ficaram e divida o que sobrou por 6.","48 − 12 = 36 e 36 ÷ 6 = 6 sensores."],
@@ -56,6 +55,23 @@ if(typeof location==="undefined"||nexusExpedition()){
   WORLDS.push({id:"final",nome:"Desafio final",prefixo:"Planeta do",destino:"ao desafio final",
     cor:[.98,.66,.22],rot:.25,eixo:-.26,radius:1.23,spin:.067,moons:[],perguntas:Array(32)});
 }
+// Both journeys share this texture catalogue, independent of the active orbits.
+// A moon without a custom terrain keeps the original cratered rock.
+const MOON_SURFACES=new Map([
+  {id:"classica",cor:[.51,.55,.63]},
+  {id:"brasa",cor:[1,.34,.11],lava:true},
+  {id:"geada",cor:[.55,.91,1],ice:true},
+  {id:"ouro",cor:[1,.75,.30],ice:true},
+  {id:"dunas",cor:[1,.64,.32]},
+  {id:"agata",cor:[1,.57,.84],ice:true},
+  {id:"prisma",cor:[.28,1,.95],ice:true},
+  {id:"jade",cor:[.68,.94,.42]},
+  {id:"abissal",cor:[.19,.68,1],ice:true}
+].map((surface,index)=>[surface.id,{
+  ...surface,airless:true,textureIndex:WORLDS.length+index,file:index?"lua-"+surface.id:"lua"
+}]));
+const moonSurface=moon=>MOON_SURFACES.get(moon.terrain)??MOON_SURFACES.get("classica");
+
 // The authenticated journey and the renderer's texture catalog keep their original
 // indices. Travel changes only the destinations drawn on the current chart.
 const SECOND_SYSTEM_WORLDS=[
@@ -64,8 +80,8 @@ const SECOND_SYSTEM_WORLDS=[
     activities:["ordem","saltos","sequencia"],
     surface:"soma",cor:[.25,.98,.87],palette:[.04,.91,.79, .49,.05,.10, .47,.11,.16],rot:.64,eixo:.22,radius:1.10,spin:.063,
     moons:[
-      {id:"e2-saltos",label:"Cálculos na reta",activities:["saltos"],radius:.26,orbit:1.92,period:46,phase:-.64,tilt:.22},
-      {id:"e2-sequencia",label:"Sequências numéricas",activities:["sequencia"],radius:.22,orbit:2.54,period:62,phase:2.51,tilt:-.14}
+      {id:"e2-saltos",terrain:"dunas",label:"Cálculos na reta",activities:["saltos"],radius:.26,orbit:1.92,period:46,phase:-.64,tilt:.22},
+      {id:"e2-sequencia",terrain:"agata",label:"Sequências numéricas",activities:["sequencia"],radius:.22,orbit:2.54,period:62,phase:2.51,tilt:-.14}
     ]
   },
   {
@@ -73,7 +89,7 @@ const SECOND_SYSTEM_WORLDS=[
     activities:["solido","molde","plana"],
     surface:"subtracao",cor:[1,.61,.37],palette:[0,.06,.92, 0,.82,.12, 1.09,.02,0],rot:.28,eixo:-.26,radius:1.04,spin:.076,ice:true,
     moons:[
-      {id:"e2-solidos",label:"Sólidos e planificações",activities:["solido","molde"],radius:.24,orbit:1.8,period:42,phase:-1.65,tilt:.14},
+      {id:"e2-solidos",terrain:"prisma",label:"Sólidos e planificações",activities:["solido","molde"],radius:.24,orbit:1.8,period:42,phase:-1.65,tilt:.14},
       {id:"e2-planas",label:"Figuras planas",activities:["plana"],radius:.26,orbit:2.46,period:58,phase:1.49,tilt:-.22}
     ]
   },
@@ -82,8 +98,8 @@ const SECOND_SYSTEM_WORLDS=[
     activities:["comprimento","perimetro","area"],
     surface:"multiplicacao",cor:[.89,.59,1],palette:[.21,0,.17, .80,0,.94, .02,.84,0],rot:.15,eixo:.29,radius:1.16,spin:.052,
     moons:[
-      {id:"e2-comprimento",label:"Medidas de comprimento",activities:["comprimento"],radius:.27,orbit:1.98,period:48,phase:-.89,tilt:.26},
-      {id:"e2-malha",label:"Área e perímetro",activities:["perimetro","area"],radius:.23,orbit:2.64,period:66,phase:2.36,tilt:-.29}
+      {id:"e2-comprimento",terrain:"jade",label:"Medidas de comprimento",activities:["comprimento"],radius:.27,orbit:1.98,period:48,phase:-.89,tilt:.26},
+      {id:"e2-malha",terrain:"abissal",label:"Área e perímetro",activities:["perimetro","area"],radius:.23,orbit:2.64,period:66,phase:2.36,tilt:-.29}
     ]
   },
   {

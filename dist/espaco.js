@@ -23,7 +23,9 @@ class StarJourney {
     this.conquestSites=[];this.moonFlags=new Map();this.conquestBurst=null;
     this.frameSeconds=0;
     const textures=WORLDS.map(w=>imageAsset(w.id+".webp")),materials=WORLDS.map(w=>imageAsset(w.id+"-material.webp"));
-    textures.push(imageAsset("lua.webp"));materials.push(imageAsset("lua-material.webp"));
+    for(const {file} of MOON_SURFACES.values()){
+      textures.push(imageAsset(file+".webp"));materials.push(imageAsset(file+"-material.webp"));
+    }
     textures.push(imageAsset("asteroide-rocha.webp"));materials.push(imageAsset("asteroide-relevo.webp"));
     this.hangarDoor=document.getElementById("porta-oficina");
     this.planets=new OrbitRenderer(document.getElementById("planetas"),document.getElementById("alternativo"),textures,materials,imageAsset("sol.webp"));
@@ -304,7 +306,8 @@ class StarJourney {
     if(lunar)Object.assign(this.lessonLanding,{moon:body,origin,satellite});
     const rotation=lunar?this.moonRotation(satellite):this.surfaceRotation(this.active);
     const normal=unit([-.18,.94,.29]),local=[vdot(rotation.slice(0,3),normal),vdot(rotation.slice(3,6),normal),vdot(rotation.slice(6,9),normal)];
-    this.lessonLanding.surface=surfaceRadius(this.planets?.topology[lunar?WORLDS.length:DESTINATIONS[this.active].textureIndex??this.active]?.field,local)-1;
+    const surfaceIndex=lunar?moonSurface(satellite).textureIndex:DESTINATIONS[this.active].textureIndex??this.active;
+    this.lessonLanding.surface=surfaceRadius(this.planets?.topology[surfaceIndex]?.field,local)-1;
     this.lessonDocked=null;
     if(this.reduced.matches)this.finishLessonLanding();
   }
@@ -323,7 +326,7 @@ class StarJourney {
     const dock=this.lessonDocked;
     if(!dock?.moon||this.reduced.matches){done();return;}
     this.moonFlags.set(dock.satellite,dock.touchdownRotation);
-    const burst=conquestBurst(dock,this.planets.topology[WORLDS.length].field);
+    const burst=conquestBurst(dock,this.planets.topology[moonSurface(dock.satellite).textureIndex].field);
     this.conquestBurst={...burst,moon:true,done};
   }
   celebrateConquest(){
@@ -774,12 +777,12 @@ class StarJourney {
         const radius=screen.k*moon.radius;
         if(!inView(screen,radius*1.06))continue;
         const attitude=this.mapAttitude(rotY(moon.phase+TAU*this.orbitalTime/moon.period));
-        const result=this.moonResult?.(moon);
-        this.planets.planet(WORLDS.length,[m.x-cam.x,cam.y-m.y,cam.z-m.z],moon.radius,radius,attitude,IDENTITY3,opacity,this.lightAt(m),MOON_SURFACE,lunar&&lunarBurst?lights.planet:0);
+        const result=this.moonResult?.(moon),surface=moonSurface(moon);
+        this.planets.planet(surface.textureIndex,[m.x-cam.x,cam.y-m.y,cam.z-m.z],moon.radius,radius,attitude,IDENTITY3,opacity,this.lightAt(m),surface,lunar&&lunarBurst?lights.planet:0);
         if(result&&opacity>.99&&radius>7){
           const body={...m,r:moon.radius};
           if(!this.moonFlags.has(moon))this.moonFlags.set(moon,this.moonRotation(moon));
-          submitConquestFlag(this.planets,WORLDS.length,body,cam,attitude,this.lightAt(m),
+          submitConquestFlag(this.planets,surface.textureIndex,body,cam,attitude,this.lightAt(m),
             this.reduced.matches?0:this.clock,result.correct===result.total,this.moonFlags.get(moon));
           if(lunar&&lunarBurst)submitConquestBurst(this.planets,this.conquestBurst,body,cam,attitude,radius);
         }

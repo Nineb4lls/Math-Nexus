@@ -191,3 +191,52 @@ test('lunar flights clear the parent and moon in portrait and landscape',()=>{
   })()`,ctx);
   assert.ok(rows.length>325&&rows.every(Boolean));
 });
+
+test('Each system has distinct lunar materials and one classic moon, separate from planet textures',()=>{
+  const ctx=setup();
+  const stages=vm.runInContext(`[WORLDS,SECOND_SYSTEM_WORLDS].map(worlds=>{
+    selectSolarSystem(worlds);
+    return ORBITS.flatMap(o=>o.moons.map(m=>moonSurface(m)));
+  })`,ctx);
+  const catalog=vm.runInContext('Array.from(MOON_SURFACES.values())',ctx);
+  const first=vm.runInContext('WORLDS.length',ctx);
+  const seen=new Set();
+  for(const moons of stages){
+    assert.equal(moons.filter(m=>m.id==='classica').length,1);
+    assert.ok(moons.filter(m=>m.id!=='classica').length>=moons.length/2);
+    assert.equal(new Set(moons.map(m=>m.textureIndex)).size,moons.length);
+    for(const surface of moons){
+      assert.ok(surface.airless);
+      assert.equal(catalog[surface.textureIndex-first],surface);
+      seen.add(surface.file);
+    }
+  }
+  assert.equal(seen.size,catalog.length);
+  for(const file of seen)for(const ending of ['.webp','-material.webp']){
+    const data=fs.readFileSync(path.join(root,'assets',file+ending));
+    assert.equal(data.toString('ascii',8,12),'WEBP');
+  }
+});
+
+test('Lunar touchdowns sample the height field of the selected moon in either system',()=>{
+  const rows=vm.runInContext(`(()=>{
+    const rows=[],topology=Array.from({length:WORLDS.length+MOON_SURFACES.size},(_,i)=>({
+      field:{w:1,h:1,pixels:[116+i]}
+    }));
+    for(const worlds of [WORLDS,SECOND_SYSTEM_WORLDS]){
+      selectSolarSystem(worlds);
+      for(const [active,orbit] of ORBITS.entries())for(const moon of orbit.moons){
+        const scene=Object.create(StarJourney.prototype);
+        Object.assign(scene,{w:1280,h:720,mode:'home',active,current:active,clock:0,orbitalTime:0,
+          chart:new SolarChart(1280,720),orbit:{yaw:0,pitch:0},mapRotation:IDENTITY3,
+          planets:{topology},reduced:{matches:false}});
+        scene.syncView();scene.landForLesson(()=>{},null,moon);
+        const field=topology[moonSurface(moon).textureIndex].field;
+        rows.push([scene.lessonLanding.surface,heightAt(field,0,0)]);
+      }
+    }
+    return rows;
+  })()`,setup());
+  assert.equal(rows.length,10);
+  for(const [actual,expected] of rows)assert.ok(Math.abs(actual-expected)<1e-8);
+});

@@ -462,7 +462,7 @@ class OrbitRenderer {
       i:0,alpha:1,tint:[0,0,0],ringAxis:[0,1,0],thrust:0,light:camera.light,shadow:this.floorShadow});
   }
   asteroid(pose,opening,alpha){
-    const i=WORLDS.length+1,{center,size,rotation:orientation,light,radius}=pose;
+    const i=this.textures.length-1,{center,size,rotation:orientation,light,radius}=pose;
     const shared={i,center,size,orientation,light,alpha,tint:ASTEROID_SURFACE.cor,ringAxis:[0,1,0],thrust:1};
     this.solid.push({...shared,kind:MATERIAL.planet,mesh:this.geometry(i,radius,asteroidGeometry),world:ASTEROID_SURFACE});
     if(!this.hangar)this.hangar=hangarGeometry();
