@@ -99,15 +99,13 @@ function practiceQuestion(kind,random=Math.random){
 
 // Per-visit successes give feedback on the chart without granting official progress.
 class StagePractice {
-  constructor(worlds,land,visitMoon){
-    this.worlds=worlds;this.lastPlanet=0;this.completed=new Set();
-    this.land=land;this.visitMoon=visitMoon;
+  constructor(worlds,visitMoon){
+    this.worlds=worlds;this.lastPlanet=0;this.results=new Map();
     this.targets=worlds.flatMap((w,world)=>w.moons.map((satellite,index)=>{
       const button=document.createElement("button");
       button.type="button";button.className="moon-extra";button.hidden=true;
-      button.title="Lua "+(index+1)+" · "+satellite.label;
-      button.setAttribute("aria-label",button.title);
-      const item={world,index,satellite,button,label:satellite.label,id:satellite.id};
+      const label="Lua "+(index+1)+" · "+satellite.label;
+      const item={world,index,satellite,button,label,id:satellite.id};
       button.addEventListener("click",()=>visitMoon(item));
       byId("universo").append(button);
       return item;
@@ -121,44 +119,19 @@ class StagePractice {
       finish?.();
     });
   }
-  status(index){
-    const world=this.worlds[index],sites=[world,...world.moons];
-    const count=sites.filter(s=>this.completed.has(s.id)).length;
-    if(count===sites.length)return "Treino completo";
-    if(!count)return world.final?"6 questões":"Capítulo "+(index+6)+" · 2 luas";
-    return count+" de "+sites.length+" treinos";
+  // Optional moons have independent results, just like those of the first system.
+  status(id){
+    return this.results.get(id)?.state??"pending";
   }
-  showPlanet(index){
-    const world=this.worlds[index],list=byId("treinos");
-    const link=(site,text,action)=>{
-      const button=document.createElement("button");
-      button.type="button";
-      button.className=site===world?"treino-planeta":"treino-lua";
-      const done=this.completed.has(site.id);
-      const icon=document.createElement("i");
-      icon.setAttribute("aria-hidden","true");
-      if(done){icon.textContent="✓";button.classList.add("feito");}
-      else icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">'+
-        (site===world?'<circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="12" ry="3" transform="rotate(-32 12 12)"/>':
-          '<path d="M20.4 15.2A9.2 9.2 0 0 1 8.8 3.6a9 9 0 1 0 11.6 11.6Z"/>')+'</svg>';
-      button.append(icon,text);
-      const arrow=document.createElementNS("http://www.w3.org/2000/svg","svg");
-      arrow.setAttribute("aria-hidden","true");
-      arrow.innerHTML='<use href="#ir-icon"></use>';button.append(arrow);
-      button.setAttribute("aria-label",(done?"Treino concluído. Repetir ":"Treinar ")+(site===world?"no planeta. ":"na lua. ")+text);
-      button.addEventListener("click",action);
-      return button;
-    };
-    const moons=this.targets.filter(t=>t.world===index);
-    list.replaceChildren(link(world,world.topic,this.land),
-      ...moons.map(t=>link(t.satellite,t.label,()=>this.visitMoon(t))));
-    const caption=document.createElement("p");
-    caption.textContent="Treino sem pontos · "+this.completed.size+" de 10 nesta visita";
-    list.append(caption);
+  resetOptions(index){
+    const world=this.worlds[index];
+    return [{id:world.id,label:"Planeta · "+world.nome},...this.targets.filter(t=>t.world===index)]
+      .filter(site=>this.results.has(site.id))
+      .map(site=>({planetId:site.id,label:site.label}));
   }
   open(site,finish){
     if(this.round)return;
-    this.round={site,finish,items:practiceRound(site,this.worlds),step:0,answered:false};
+    this.round={site,finish,items:practiceRound(site,this.worlds),step:0,answered:false,missed:new Set()};
     byId("treino-titulo").textContent=site.nome||site.label;
     byId("treino").showModal();
     this.present();
@@ -202,7 +175,13 @@ class StagePractice {
     r.answered=true;r.right=q.choices[r.selected]===q.answer;
     for(const b of answers.children)b.disabled=true;
     answers.children[r.selected].classList.add(r.right?"acerto":"erro");
-    if(r.right&&last)this.completed.add(r.site.id);
+    if(!r.right)r.missed.add(r.step);
+    // Keep a completed visit when a replay is closed early.
+    if(r.right&&last){
+      this.results.set(r.site.id,{state:"complete",total:r.items.length,correct:r.items.length-r.missed.size});
+    }else if(!this.results.has(r.site.id)){
+      this.results.set(r.site.id,{state:"incomplete"});
+    }
     byId("treino-retorno").textContent=r.right?(last?"Treino concluído!":"Você acertou!"):"Quase! Tente de novo.";
     next.textContent=r.right?(last?"Voltar ao planeta":"Próxima"):"Tentar de novo";
     next.focus({preventScroll:true});

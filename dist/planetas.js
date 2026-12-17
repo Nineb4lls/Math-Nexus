@@ -60,8 +60,8 @@ if(typeof location==="undefined"||nexusExpedition()){
 // indices. Travel changes only the destinations drawn on the current chart.
 const SECOND_SYSTEM_WORLDS=[
   {
-    id:"e2-reta",nome:"Ao infinito e além",prefixo:"Etapa 2 · Capítulo 6",destino:"ao planeta Ao infinito e além",
-    topic:"Reta numérica e sequências",activities:["ordem","saltos","sequencia"],
+    id:"e2-reta",nome:"Ao infinito e além",prefixo:"Planeta",destino:"ao planeta Ao infinito e além",
+    activities:["ordem","saltos","sequencia"],
     surface:"soma",cor:[.25,.98,.87],palette:[.04,.91,.79, .49,.05,.10, .47,.11,.16],rot:.64,eixo:.22,radius:1.10,spin:.063,
     moons:[
       {id:"e2-saltos",label:"Cálculos na reta",activities:["saltos"],radius:.26,orbit:1.92,period:46,phase:-.64,tilt:.22},
@@ -69,8 +69,8 @@ const SECOND_SYSTEM_WORLDS=[
     ]
   },
   {
-    id:"e2-formas",nome:"Meu projeto de papel",prefixo:"Etapa 2 · Capítulo 7",destino:"ao planeta Meu projeto de papel",
-    topic:"Formas geométricas",activities:["solido","molde","plana"],
+    id:"e2-formas",nome:"Meu projeto de papel",prefixo:"Planeta",destino:"ao planeta Meu projeto de papel",
+    activities:["solido","molde","plana"],
     surface:"subtracao",cor:[1,.61,.37],palette:[0,.06,.92, 0,.82,.12, 1.09,.02,0],rot:.28,eixo:-.26,radius:1.04,spin:.076,ice:true,
     moons:[
       {id:"e2-solidos",label:"Sólidos e planificações",activities:["solido","molde"],radius:.24,orbit:1.8,period:42,phase:-1.65,tilt:.14},
@@ -78,8 +78,8 @@ const SECOND_SYSTEM_WORLDS=[
     ]
   },
   {
-    id:"e2-medidas",nome:"Ao redor e dentro das figuras",prefixo:"Etapa 2 · Capítulo 8",destino:"ao planeta Ao redor e dentro das figuras",
-    topic:"Comprimento, perímetro e área",activities:["comprimento","perimetro","area"],
+    id:"e2-medidas",nome:"Ao redor e dentro das figuras",prefixo:"Planeta",destino:"ao planeta Ao redor e dentro das figuras",
+    activities:["comprimento","perimetro","area"],
     surface:"multiplicacao",cor:[.89,.59,1],palette:[.21,0,.17, .80,0,.94, .02,.84,0],rot:.15,eixo:.29,radius:1.16,spin:.052,
     moons:[
       {id:"e2-comprimento",label:"Medidas de comprimento",activities:["comprimento"],radius:.27,orbit:1.98,period:48,phase:-.89,tilt:.26},
@@ -87,8 +87,8 @@ const SECOND_SYSTEM_WORLDS=[
     ]
   },
   {
-    id:"e2-final",nome:"Desafio final",prefixo:"Etapa 2 · Capítulos 6 a 8",destino:"ao desafio final da Etapa 2",
-    topic:"Números, formas e medidas",final:true,
+    id:"e2-final",nome:"Desafio final",prefixo:"Planeta do",destino:"ao desafio final da Etapa 2",
+    final:true,
     surface:"nucleo",cor:[1,.75,.29],palette:[1,.29,0, .06,.81,0, 0,0,.77],rot:.32,eixo:-.18,radius:1.32,spin:.044,rings:true,lava:true,moons:[]
   }
 ].map(world=>({...world,textureIndex:WORLDS.findIndex(source=>source.id===world.surface)}));

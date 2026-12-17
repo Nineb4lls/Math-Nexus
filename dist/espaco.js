@@ -228,14 +228,19 @@ class StarJourney {
   homeCamera(i) {
     const p=this.worlds[i],portrait=this.portrait,orbit=ORBITS[i],hasMoons=orbit.moons.length>0;
     const workshop=i===WORKSHOP_INDEX;
-    const x=this.w*(portrait?(workshop?.58:.54):hasMoons?.675:.713);
-    const narrowSystem=portrait&&hasMoons&&this.chart.layout.stage===2;
+    const secondWithMoons=hasMoons&&this.chart.layout.stage===2;
+    const narrowSystem=portrait&&secondWithMoons;
+    // Keep both lunar orbits clear of the long titles in the left column.
+    const x=this.w*(portrait?(workshop?.58:.54):secondWithMoons?.70:hasMoons?.675:.713);
     const y=narrowSystem?this.h*limit(.31+(this.h-570)*.00022,.31,.38):
       this.h*(portrait?(this.h<630?.335:.365):.53)+(hasMoons?this.h*.03:0);
     let radius=portrait?Math.min(this.w*.36,this.h*.195):Math.min(this.h*.378,this.w*.25);
     if(DESTINATIONS[i].rings)radius*=portrait?.78:.75;
     if(workshop)radius*=portrait?.81:.77;
-    if(hasMoons)radius=Math.min(radius,this.w*(portrait?.43:.30)*p.r/orbit.reach,this.h*.285);
+    if(hasMoons){
+      const span=portrait?.43:secondWithMoons?.265:.30;
+      radius=Math.min(radius,this.w*span*p.r/orbit.reach,this.h*.285);
+    }
     if(narrowSystem)radius=Math.min(radius,this.h*limit(.08+(this.h-570)*.00009,.08,.118));
     const focal=this.h*(hasMoons?3.5:1.83),dz=p.r*Math.hypot(1,focal/radius),offset=(dz*dz-p.r*p.r)/dz;
     return {x:p.x-(x-this.w/2)*offset/focal,y:p.y-(y-this.h/2)*offset/focal,z:p.z-dz,f:focal,map:0};
@@ -800,9 +805,10 @@ class StarJourney {
       const sunlight=this.lightAt(body);
       const light=this.rankZoom&&i===this.current
         ?unit(sunlight.map((v,j)=>mix(v,[-.46,.77,.62][j],this.rankZoom))):sunlight;
-      this.planets.planet(DESTINATIONS[i].textureIndex??i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,light,DESTINATIONS[i],i===this.active&&!lunarBurst?lights?.planet:0);
+      const textureIndex=DESTINATIONS[i].textureIndex??i;
+      this.planets.planet(textureIndex,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,light,DESTINATIONS[i],i===this.active&&!lunarBurst?lights?.planet:0);
       if(this.isConquered?.(i)){
-        submitConquestFlag(this.planets,i,body,cam,rotation,light,this.reduced.matches?0:this.clock,
+        submitConquestFlag(this.planets,textureIndex,body,cam,rotation,light,this.reduced.matches?0:this.clock,
           this.isPerfect?.(i),this.conquestSites[i]?.rotation);
         if(i===this.active&&this.conquestBurst&&!lunarBurst)submitConquestBurst(this.planets,this.conquestBurst,body,cam,rotation,r);
       }
