@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
+const {stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -60,6 +60,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       const methods={'/api/math/launch':'POST','/api/math/session/exchange':'POST','/api/math/session':'GET','/api/math/journey':'GET','/api/math/attempts':'POST','/api/math/answers':'POST','/api/math/logout':'POST'};
       methods['/api/math/ranking']='GET';methods['/api/math/reset-challenge']='POST';methods['/api/math/outfit']='POST';methods['/api/math/lesson-video']='POST';
       methods['/api/math/ovni-visit']='POST';
+      methods['/api/math/training']='POST';methods['/api/math/training-answer']='POST';
       requireValue(methods[route],404,'Rota não encontrada.');requireValue(req.method===methods[route],405,'Método não permitido.');
       if(req.method==='POST')requireValue(incoming===(launch?PORTAL:origin),403,'Origem não permitida.');
       else requireValue(!incoming||incoming===origin,403,'Origem não permitida.');
@@ -105,7 +106,8 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       const bearer=req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
       const secret=bearer||(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
       requireValue(opaque(secret),401,'Entre novamente pelo Nexus.');
-      const session=await services.get('security/sessions/'+hash(secret));
+      const sessionPath='security/sessions/'+hash(secret);
+      const session=await services.get(sessionPath);
       requireValue(session&&session.expiresAt>now()&&(session.embedded===true)===Boolean(bearer),401,'Entre novamente pelo Nexus.');
       const user=await services.auth.getUser(session.uid);
       requireValue(!user.disabled&&(!user.tokensValidAfterTime||Date.parse(user.tokensValidAfterTime)<=session.createdAt),401,'Entre novamente pelo Nexus.');
@@ -127,6 +129,23 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }
       const journey=record=>publicJourney(record,student.role,studentAnswerKey);
       const path='students/'+session.uid;
+      if(route==='/api/math/training'){
+        requireValue(body.planetId==='e2-reta',400,'Treino inválido.');
+        if(student.role!=='admin'){
+          const progress=await services.get(path);
+          requireValue(PLANETS.every(id=>progress?.planets?.[id]?.completed===true),403,'Conclua a primeira etapa.');
+        }
+        const bank=await services.get('banks/e2-reta');
+        const {lesson,grading}=stageTwoRound(bank,student.role,session.training);
+        await services.transaction(sessionPath,current=>{
+          requireValue(current?.uid===session.uid&&current.expiresAt>now(),401,'Entre novamente pelo Nexus.');
+          return {...current,training:grading};
+        });
+        send(200,lesson);return;
+      }
+      if(route==='/api/math/training-answer'){
+        send(200,gradeStageTwo(session.training,body));return;
+      }
       const resumeVideos=record=>clearRepeatedVideos(record,now())?syncRewards(record):record;
       if(route==='/api/math/ovni-visit'){
         const {event}=body;

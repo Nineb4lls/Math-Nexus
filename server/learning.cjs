@@ -346,6 +346,30 @@ function submitAnswer(record,body,now=Date.now(),role=null){
   finishSubjectAttempt(planet,attempt,now);
   return record;
 }
+// Stage two is still ungraded. Keep a short-lived key in the launch session,
+// never in the first system's attempt history or in a student's lesson payload.
+function stageTwoRound(bank,role,previous,pick=randomInt){
+  const id='e2-reta';
+  requireValue(bank?.stage===2&&bank.planetId===id&&bank.questions?.length===300,503,'Banco de Ao infinito e além indisponível.');
+  const groups=validateBank(bank);
+  const questions=groups.map((group,index)=>{
+    const pool=group.filter(q=>q.id!==previous?.items?.[index]?.id);
+    const q=pool[pick(pool.length)];
+    requireValue(q.id.startsWith(id+'-')&&q.choices.length===4&&q.art?.type==='tempo'&&Array.isArray(q.art.items),503,'Questão de treino indisponível.');
+    return q;
+  });
+  const roundId=randomUUID();
+  return {
+    lesson:{id,stage:2,roundId,title:bank.title,questions:questions.map(q=>publicQuestion(q,canGuideLesson(role)))},
+    grading:{id,roundId,items:questions.map(q=>({id:q.id,choices:q.choices.map(c=>c.id),answerId:q.answerId}))}
+  };
+}
+function gradeStageTwo(round,{planetId,roundId,questionId,choiceId}){
+  requireValue(round?.id==='e2-reta'&&planetId===round.id&&roundId===round.roundId,409,'O treino mudou. Reabra o planeta.');
+  const item=round.items.find(q=>q.id===questionId);
+  requireValue(item&&item.choices.includes(choiceId),400,'Questão ou alternativa inválida.');
+  return {correct:choiceId===item.answerId};
+}
 function publicQuestion(q,showKey){
   return {id:q.id,...(q.part?{part:q.part}:{}),version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text})),
     ...(showKey?{correctChoiceId:q.answerId}:{})};
@@ -463,4 +487,4 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     }:null}];
   }))};
 }
-module.exports={moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};
+module.exports={stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};

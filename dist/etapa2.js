@@ -1,7 +1,7 @@
 "use strict";
 
-// Short, ungraded activities for exploring the second system. They are deliberately
-// independent from Nexus attempts, the question banks and account rewards.
+// Local activities for moons, chapters without a published bank, and offline play.
+// Connected bank rounds share this ungraded UI and stay separate from stage one.
 function practiceShuffle(list,random){
   const out=list.slice();
   for(let i=out.length-1;i>0;i--){
@@ -121,8 +121,28 @@ class StagePractice {
       .filter(site=>this.results.has(site.id))
       .map(site=>({planetId:site.id,label:site.label}));
   }
-  // Adapt the local questions to the shared lesson renderer. No Nexus attempt
-  // or entry in the first system's activity catalogue is created.
+  createBankRound(site,lesson){
+    if(site.id!=="e2-reta"||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||lesson.questions?.length!==15)
+      throw new Error("Treino indisponível. Reabra o planeta.");
+    const questions=lesson.questions;
+    return {
+      id:site.id,nome:site.nome,stage:2,roundId:lesson.roundId,responses:[],
+      perguntas:questions.map(q=>[q.prompt,q.choices.map(c=>c.text),
+        q.choices.find(c=>c.id===q.correctChoiceId)?.text??null,"",""]),
+      content:{title:site.nome,items:questions.map(q=>({
+        kind:"numeracy",lesson:q.art,story:q.story,prompt:q.prompt,alt:q.art.alt,
+        questionId:q.id,choiceIds:q.choices.map(c=>c.id)
+      }))}
+    };
+  }
+  async submitBank(client,round,step,choiceIndex){
+    const item=round.content.items[step];
+    const {correct}=await client.request("/training-answer",{
+      planetId:round.id,roundId:round.roundId,questionId:item.questionId,choiceId:item.choiceIds[choiceIndex]
+    });
+    if(typeof correct!=="boolean")throw new Error("Confirme a resposta novamente.");
+    return this.record(round,step,{choiceIndex,correct});
+  }
   createRound(site){
     const items=practiceRound(site,this.worlds),nome=site.nome||site.label;
     return {
@@ -135,7 +155,9 @@ class StagePractice {
   }
   submit(round,step,choiceIndex){
     const [,choices,answer]=round.perguntas[step];
-    const response={choiceIndex,correct:choices[choiceIndex]===answer};
+    return this.record(round,step,{choiceIndex,correct:choices[choiceIndex]===answer});
+  }
+  record(round,step,response){
     // Retrying is allowed. Review and the perfect flag use first answers only.
     round.responses[step]??=response;
     const total=round.perguntas.length;

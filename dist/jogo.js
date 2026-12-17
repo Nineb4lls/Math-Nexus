@@ -516,9 +516,25 @@ function showQuiz(){
   positionLessonActions();byId("close-quiz").before(soundButton);
   byId("quiz").showModal();sound.setView("quiz");
 }
-function openTraining(site,finish){
-  if(quiz)return;
-  quiz={world:active,round:training.createRound(site),finish,step:0,review:false};
+async function openTraining(site,finish){
+  if(quiz||nexusBusy)return;
+  let round;
+  if(nexus&&site.id==="e2-reta"){
+    const stage=training,target=active;
+    nexusBusy=true;lunarBusy(true);
+    byId("storage-notice").hidden=true;
+    try{
+      const lesson=await nexus.request("/training",{planetId:site.id});
+      if(view!=="home"||training!==stage||active!==target)return;
+      round=stage.createBankRound(site,lesson);
+    }catch(error){
+      if(view==="home"&&training===stage&&active===target){
+        byId("storage-notice").textContent=error.message;byId("storage-notice").hidden=false;
+      }
+    }finally{nexusBusy=false;lunarBusy(false);}
+    if(!round){finish();return;}
+  }else round=training.createRound(site);
+  quiz={world:active,round,finish,step:0,review:false};
   showQuiz();question();
 }
 async function openMoonLesson(item=moonChallenges[0]){
@@ -846,7 +862,15 @@ async function answer(n,b){
   const choiceIndex=[...byId("answers").children].indexOf(b);
   if(choiceIndex<0)return;
   if(quiz.round){
-    const response=training.submit(quiz.round,quiz.step,choiceIndex);
+    let response;
+    if(quiz.round.roundId){
+      nexusBusy=true;byId("confirm-answer").disabled=true;
+      try{response=await training.submitBank(nexus,quiz.round,quiz.step,choiceIndex);}
+      catch(error){
+        byId("feedback").textContent=error.message;byId("confirm-answer").disabled=false;
+        return;
+      }finally{nexusBusy=false;}
+    }else response=training.submit(quiz.round,quiz.step,choiceIndex);
     showAnswer(response);
     answerResult.show(response.correct?"right":"wrong");
     return;

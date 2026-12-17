@@ -1745,3 +1745,48 @@ test('a student with no credits can save any colors without purchasing anything'
   assert.deepEqual(loaded.workshop.purchases,purchases);
   assert.equal(loaded.workshop.ovniPreview,undefined);
 });
+
+test('Etapa 2 draws only the e2-reta bank and grades in the session without changing stage one',async()=>{
+  const s=setup(),body={planetId:'e2-reta'},url='/training';
+  const fixture=bank();
+  const approved={...fixture,stage:2,planetId:'e2-reta',title:'Ao infinito e além',questions:Array.from({length:300},(_,i)=>({
+    ...fixture.questions[Math.floor(i/2)],id:'e2-reta-q'+i,story:'Na trilha.',art:{type:'tempo',items:[['t',32,24,'?',18,'#14213f']]},
+    choices:['yes','no','other','fourth'].map((id,n)=>({id,text:String(n+1)}))
+  }))};
+  const headers=async uid=>{const a=await s.login(uid);return {cookie:a.cookie,'x-math-csrf':a.csrf};};
+  const a=await headers('alice'),b=await headers('bob');
+  s.data.set('banks/soma',fixture);
+  assert.equal((await s.request(url,body,a)).statusCode,403);
+  const planets=Object.fromEntries(['soma','subtracao','multiplicacao','divisao','nucleo','final'].map(id=>[id,{completed:true}]));
+  const record={planets,credits:90,rankingPoints:250};
+  s.data.set('students/alice',structuredClone(record));
+  assert.equal((await s.request(url,{planetId:'soma'},a)).statusCode,400);
+  assert.equal((await s.request(url,{planetId:'e2-saltos'},a)).statusCode,400);
+  assert.equal((await s.request(url,body,a)).statusCode,503);
+  s.data.set('banks/e2-reta',{...approved,stage:1});
+  assert.equal((await s.request(url,body,a)).statusCode,503);
+  s.data.set('banks/e2-reta',approved);
+  const {statusCode,body:round}=await s.request(url,body,a);
+  assert.equal(statusCode,200);assert.equal(round.stage,2);assert.equal(round.id,body.planetId);
+  assert.equal(round.questions.length,15);
+  assert.doesNotMatch(JSON.stringify(round),/answerId|correctChoiceId|explanation|grading/);
+  for(const [i,q] of round.questions.entries()){
+    assert.equal(q.position,i+1);assert.equal(q.difficulty,['easy','medium','hard'][Math.floor(i/5)]);
+    assert.match(q.id,/^e2-reta-/);assert.equal(q.story,'Na trilha.');assert.ok(q.art.items.length);
+  }
+  const send=(h,choiceId='yes',extra={})=>s.request('/training-answer',{...body,roundId:round.roundId,questionId:round.questions[0].id,choiceId,...extra},h);
+  assert.equal((await send(b)).statusCode,409);
+  assert.equal((await send(a,'invalid')).statusCode,400);
+  assert.equal((await send(a,'yes',{questionId:'soma-p1-v1'})).statusCode,400);
+  assert.deepEqual((await send(a,'no')).body,{correct:false});
+  assert.deepEqual((await send(a)).body,{correct:true});
+  const next=(await s.request(url,body,a)).body;
+  assert.ok(next.questions.every((q,i)=>q.id!==round.questions[i].id));
+  assert.equal((await send(a)).statusCode,409);
+  s.users.bob.role='admin';
+  assert.ok((await s.request(url,body,b)).body.questions.every(q=>q.correctChoiceId==='yes'));
+  s.users.alice.role='teacher';
+  assert.ok((await s.request(url,body,a)).body.questions.every(q=>q.correctChoiceId==='yes'));
+  assert.deepEqual(s.data.get('students/alice'),record);assert.equal(s.data.has('students/bob'),false);
+  assert.deepEqual(s.data.get('banks/soma'),bank());
+});

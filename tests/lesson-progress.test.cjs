@@ -581,3 +581,47 @@ test('Stage two allows retries and reviews first answers without changing offici
   assert.deepEqual(app.state().responses,[answers(4,3),[]]);
   assert.equal(app.storage.size,0);
 });
+
+test('Ao infinito e além presents all 15 bank questions, keeps retries local and does not fall back on an error',async()=>{
+  const app=trainingLesson('student'),{ctx,nodes}=app;
+  nodes.quiz.emit('cancel');
+  nodes.universo.classList.toggle=(name,on)=>on?nodes.universo.classes.add(name):nodes.universo.classes.delete(name);
+  ctx.document.createElementNS=()=>new Element();
+  vm.runInContext(fs.readFileSync(path.join(root,'mapas.js'),'utf8'),ctx);
+  const site={id:'e2-reta',nome:'Ao infinito e além'},requests=[];
+  const questions=Array.from({length:15},(_,i)=>({
+    id:'e2-reta-q'+i,story:'A sonda avançou.',prompt:'Qual é a marca?',
+    choices:['12','15','18','21'].map((text,i)=>({id:'c'+i,text})),
+    art:{type:'tempo',w:420,h:130,alt:'Uma reta.',items:[['t',200,64,'?',20,'#17294D']]}
+  }));
+  let unavailable=true,exits=0;
+  ctx.MathNexusConnection.request=async(path,body)=>{
+    requests.push([path,body]);
+    if(unavailable)throw new Error('Banco indisponível.');
+    if(path==='/training')return {id:site.id,stage:2,roundId:'visit',questions};
+    assert.equal(path,'/training-answer');
+    return {correct:body.choiceId==='c2'};
+  };
+  await ctx.openTraining(site,()=>exits++);
+  assert.equal(exits,1);assert.equal(nodes.quiz.open,false);assert.equal(app.state().quiz,null);
+  unavailable=false;
+  await ctx.openTraining(site,()=>exits++);
+  assert.equal(nodes['quiz-progress'].textContent,'Questão 1 de 15');
+  assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · Ao infinito e além');
+  assert.equal(nodes['activity-story'].textContent,questions[0].story);
+  assert.equal(nodes.question.textContent,questions[0].prompt);
+  assert.equal(nodes['activity-diagram'].children[0].attrs['aria-label'],'Uma reta.');
+  assert.equal(nodes['answer-key'].hidden,true);
+  assert.ok(app.state().quiz.round.perguntas.every(q=>q[2]===null));
+  const submit=async i=>{const b=nodes.answers.children[i];b.emit('click');await ctx.answer(null,b);};
+  unavailable=true;await submit(2);assert.equal(nodes['confirm-answer'].disabled,false);
+  assert.equal(app.state().quiz.round.responses.length,0);
+  unavailable=false;await submit(0);
+  assert.equal(requests.at(-1)[1].questionId,questions[0].id);
+  assert.equal(requests.at(-1)[1].choiceId,'c0');
+  assert.equal(nodes.next.textContent,'Tentar de novo');app.next();
+  for(let i=0;i<15;i++){await submit(2);app.next();}
+  assert.equal(nodes['lesson-result-count'].textContent,'14 de 15 acertos');
+  app.review();assert.ok(nodes.answers.children[0].classes.has('wrong'));
+  assert.deepEqual(app.state().solved,[4,0]);assert.equal(app.storage.size,0);
+});
