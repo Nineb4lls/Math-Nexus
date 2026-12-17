@@ -35,6 +35,7 @@ uniform bool ovni;
 uniform vec4 bayPlane;
 uniform int kind;
 uniform vec3 surfaceFx;
+uniform mat3 palette;
 varying vec3 eyePosition, localPosition, eyeNormal;
 varying vec2 uv;
 varying vec4 coating;
@@ -82,7 +83,7 @@ void main(){
     vec2 slope=texture2D(terrain,uv).rg*2.-1.;
     vec3 detail=orientation*normalize(tangent*slope.x+south*slope.y+radial*sqrt(max(.025,1.-dot(slope,slope))));
     n=normalize(mix(n,detail,.53));
-    vec3 base=texture2D(albedo,uv).rgb;
+    vec3 base=palette*texture2D(albedo,uv).rgb;
     float nd=dot(n,s),nv=clamp(dot(normalize(orientation*radial),v),0.,1.);
     float phase=dot(orientation*radial,s);
     float direct=smoothstep(-.17,.82,nd)*(.21+.79*smoothstep(-.22,.36,phase));
@@ -211,7 +212,7 @@ void main(){
     opacity*=glow*(.26+.32*lit+.22*whiteGlow);
   }else if(kind==5){
     float limb=pow(clamp(dot(n,v),0.,1.),.56);
-    col=texture2D(albedo,uv).rgb*mix(vec3(.99,.61,.41),vec3(1.045,1.055,1.05),limb);
+    col=palette*(texture2D(albedo,uv).rgb*mix(vec3(.99,.61,.41),vec3(1.045,1.055,1.05),limb));
   }else if(kind==6){
     if(eyePosition.z> -2.1)discard;
     col=coating.rgb;
@@ -341,7 +342,7 @@ class OrbitRenderer {
       if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
       gl.useProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);
       this.u={};this.attributes={};
-      for(const k of ["center","orientation","projection","size","alpha","kind","surfaceFx","tint","ringAxis","sun","albedo","terrain","thrust","chartFill","modelShade","whiteGlow","bayPlane","decal","ovni"])this.u[k]=gl.getUniformLocation(program,k);
+      for(const k of ["center","orientation","projection","size","alpha","kind","surfaceFx","palette","tint","ringAxis","sun","albedo","terrain","thrust","chartFill","modelShade","whiteGlow","bayPlane","decal","ovni"])this.u[k]=gl.getUniformLocation(program,k);
       for(const k of ["position","normal","texcoord","paint"]){const loc=gl.getAttribLocation(program,k);this.attributes[k]=loc;gl.enableVertexAttribArray(loc);}
       gl.uniform1i(this.u.albedo,0);gl.uniform1i(this.u.terrain,1);gl.uniform3fv(this.u.sun,SUN);
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -420,8 +421,9 @@ class OrbitRenderer {
   begin(w,h,focal,chartFill){
     this.w=w;this.h=h;this.focal=focal;this.chartFill=chartFill;this.solid=[];this.transparent=[];
   }
-  star(center,r,orientation,alpha=1){
-    this.solid.push({kind:MATERIAL.star,center,size:r,mesh:this.atmosphere,orientation,i:this.textures.length,alpha,tint:[1,.7,.2],ringAxis:[0,1,0],thrust:1,light:SUN});
+  star(center,r,orientation,alpha=1,blue=false){
+    const palette=blue?[.12,.39,1, .09,.81,.18, 1,.08,0]:null;
+    this.solid.push({kind:MATERIAL.star,palette,center,size:r,mesh:this.atmosphere,orientation,i:this.textures.length,alpha,tint:[1,.7,.2],ringAxis:[0,1,0],thrust:1,light:SUN});
   }
   planet(i,center,r,screenR,orientation,ringRotation,alpha,light,world=WORLDS[i],whiteGlow=0){
     const axis=ringRotation.slice(3,6),base={center,size:r,i,world,alpha,tint:world.cor,ringAxis:axis,thrust:1,light};
@@ -476,6 +478,7 @@ class OrbitRenderer {
     this.bind(cmd.mesh);
     gl.uniform3fv(u.center,cmd.center);gl.uniformMatrix3fv(u.orientation,false,cmd.orientation);
     gl.uniform1f(u.size,cmd.size);gl.uniform1f(u.alpha,cmd.alpha);gl.uniform1i(u.kind,k);
+    if(k===MATERIAL.planet||k===MATERIAL.star)gl.uniformMatrix3fv(u.palette,false,cmd.world?.palette??cmd.palette??IDENTITY3);
     gl.uniform3f(u.surfaceFx,cmd.world?.asteroid?-1:cmd.world?.rings?1:0,cmd.world?.ice?1:0,cmd.world?.lava?1:0);
     gl.uniform3fv(u.tint,cmd.tint);gl.uniform3fv(u.ringAxis,cmd.ringAxis);gl.uniform1f(u.thrust,cmd.thrust);
     gl.uniform3fv(u.sun,cmd.light);gl.uniform1f(u.modelShade,cmd.shade??1);gl.uniform1f(u.whiteGlow,cmd.whiteGlow??0);

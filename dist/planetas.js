@@ -56,8 +56,45 @@ if(typeof location==="undefined"||nexusExpedition()){
   WORLDS.push({id:"final",nome:"Desafio final",prefixo:"Planeta do",destino:"ao desafio final",
     cor:[.98,.66,.22],rot:.25,eixo:-.26,radius:1.23,spin:.067,moons:[],perguntas:Array(32)});
 }
-const WORKSHOP_INDEX=WORLDS.length;
-const DESTINATIONS=[...WORLDS,{
+// The authenticated journey and the renderer's texture catalog keep their original
+// indices. Travel changes only the destinations drawn on the current chart.
+const SECOND_SYSTEM_WORLDS=[
+  {
+    id:"e2-reta",nome:"Ao infinito e além",prefixo:"Etapa 2 · Capítulo 6",destino:"ao planeta Ao infinito e além",
+    topic:"Reta numérica e sequências",activities:["ordem","saltos","sequencia"],
+    surface:"soma",cor:[.25,.98,.87],palette:[.04,.91,.79, .49,.05,.10, .47,.11,.16],rot:.64,eixo:.22,radius:1.10,spin:.063,
+    moons:[
+      {id:"e2-saltos",label:"Cálculos na reta",activities:["saltos"],radius:.26,orbit:1.92,period:46,phase:-.64,tilt:.22},
+      {id:"e2-sequencia",label:"Sequências numéricas",activities:["sequencia"],radius:.22,orbit:2.54,period:62,phase:2.51,tilt:-.14}
+    ]
+  },
+  {
+    id:"e2-formas",nome:"Meu projeto de papel",prefixo:"Etapa 2 · Capítulo 7",destino:"ao planeta Meu projeto de papel",
+    topic:"Formas geométricas",activities:["solido","molde","plana"],
+    surface:"subtracao",cor:[1,.61,.37],palette:[0,.06,.92, 0,.82,.12, 1.09,.02,0],rot:.28,eixo:-.26,radius:1.04,spin:.076,ice:true,
+    moons:[
+      {id:"e2-solidos",label:"Sólidos e planificações",activities:["solido","molde"],radius:.24,orbit:1.8,period:42,phase:-1.65,tilt:.14},
+      {id:"e2-planas",label:"Figuras planas",activities:["plana"],radius:.26,orbit:2.46,period:58,phase:1.49,tilt:-.22}
+    ]
+  },
+  {
+    id:"e2-medidas",nome:"Ao redor e dentro das figuras",prefixo:"Etapa 2 · Capítulo 8",destino:"ao planeta Ao redor e dentro das figuras",
+    topic:"Comprimento, perímetro e área",activities:["comprimento","perimetro","area"],
+    surface:"multiplicacao",cor:[.89,.59,1],palette:[.21,0,.17, .80,0,.94, .02,.84,0],rot:.15,eixo:.29,radius:1.16,spin:.052,
+    moons:[
+      {id:"e2-comprimento",label:"Medidas de comprimento",activities:["comprimento"],radius:.27,orbit:1.98,period:48,phase:-.89,tilt:.26},
+      {id:"e2-malha",label:"Área e perímetro",activities:["perimetro","area"],radius:.23,orbit:2.64,period:66,phase:2.36,tilt:-.29}
+    ]
+  },
+  {
+    id:"e2-final",nome:"Desafio final",prefixo:"Etapa 2 · Capítulos 6 a 8",destino:"ao desafio final da Etapa 2",
+    topic:"Números, formas e medidas",final:true,
+    surface:"nucleo",cor:[1,.75,.29],palette:[1,.29,0, .06,.81,0, 0,0,.77],rot:.32,eixo:-.18,radius:1.32,spin:.044,rings:true,lava:true,moons:[]
+  }
+].map(world=>({...world,textureIndex:WORLDS.findIndex(source=>source.id===world.surface)}));
+const WORKSHOP_DESTINATION={
   id:"oficina", nome:"Oficina da nave", prefixo:"Asteroide", destino:"à oficina da nave",
   radius:.93, hullFactor:1.62
-}];
+};
+let WORKSHOP_INDEX=WORLDS.length;
+let DESTINATIONS=[...WORLDS,WORKSHOP_DESTINATION];

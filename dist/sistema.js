@@ -90,8 +90,19 @@ class OrbitalLayout {
     return disks;
   }
 }
-const ORBIT_LAYOUT=new OrbitalLayout(DESTINATIONS);
-const ORBITS=ORBIT_LAYOUT.orbits,SOL=ORBIT_LAYOUT.star;
+let ORBIT_LAYOUT=new OrbitalLayout(DESTINATIONS);
+let ORBITS=ORBIT_LAYOUT.orbits,SOL=ORBIT_LAYOUT.star;
+function selectSolarSystem(worlds){
+  if(DESTINATIONS[0]===worlds[0])return false;
+  WORKSHOP_INDEX=worlds.length;
+  DESTINATIONS=[...worlds,WORKSHOP_DESTINATION];
+  ORBIT_LAYOUT=new OrbitalLayout(DESTINATIONS);
+  ORBITS=ORBIT_LAYOUT.orbits;
+  SOL=ORBIT_LAYOUT.star;
+  ORBIT_LAYOUT.stage=worlds===SECOND_SYSTEM_WORLDS?2:1;
+  SOL.blue=ORBIT_LAYOUT.stage===2;
+  return true;
+}
 const orbitalPoint=(i,t,berth=false)=>ORBIT_LAYOUT.pointAt(i,t,berth);
 function cross2(a,b,c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);}
 function pointSegment2(p,a,b){
@@ -226,7 +237,10 @@ class SolarChart {
     const portrait=w/h<.9;
     this.layout=layout;
     this.w=w;this.h=h;this.centerY=h*(portrait?.56:.54);
-    this.incline=portrait?.86:limit(h/w*.81+.02,.33,.65);
+    // Fit the second system along the long edge of a phone, leaving its moons readable.
+    const vertical=portrait&&layout.stage===2;
+    this.mapRoll=vertical?Math.PI/2:0;
+    this.incline=vertical?limit(.92*w/h,.43,.82):portrait?.86:limit(h/w*.81+.02,.33,.65);
     // Reserve space for the vertical counters even when the orbital disk rotates.
     this.gutter=portrait?Math.min(w*.145,Math.max(56,w*.09)):Math.min(w*.134,300);
     this.top=Math.max(h*(portrait?.17:.093),Math.min(82,h*.15));
@@ -254,7 +268,7 @@ class SolarChart {
   frame(focus,map,t,reference,flyby=0,rotation=IDENTITY3){
     let twist=1.125-this.layout.angleAt(focus,t);
     const ref=reference??0;twist=ref+Math.atan2(Math.sin(twist-ref),Math.cos(twist-ref));
-    const angle=twist*(1-map),roll=mix(-.10,0,map),incl=mix(mix(.64,this.incline,map),.85,flyby*map);
+    const angle=twist*(1-map),roll=mix(-.10,this.mapRoll,map),incl=mix(mix(.64,this.incline,map),.85,flyby*map);
     const c=Math.cos(roll),s=Math.sin(roll),depth=Math.sqrt(1-incl*incl),a=Math.cos(angle),b=Math.sin(angle);
     this.ux=c*a-s*incl*b;this.uy=s*a+c*incl*b;this.uz=depth*b;
     this.vx=-c*b-s*incl*a;this.vy=-s*b+c*incl*a;this.vz=depth*a;

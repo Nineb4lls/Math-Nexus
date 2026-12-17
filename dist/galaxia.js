@@ -7,7 +7,7 @@ function galaxyStageStates(stages, getProgress, admin=false) {
   return stages.map(stage => {
     const progress = getProgress(stage);
     const total = stage.worlds.length;
-    const completed = stage.worlds.filter((world, i) => progress[i] >= world.perguntas.length).length;
+    const completed = stage.training ? 0 : stage.worlds.filter((world, i) => progress[i] >= world.perguntas.length).length;
     const done = unlocked && total > 0 && completed === total;
     const state = {unlocked:admin||unlocked, done, total, completed, started: progress.some(n => n > 0)};
     unlocked = done;
@@ -73,6 +73,9 @@ class GalaxyMenu {
     if (!state.unlocked) {
       title = "Etapa " + (index + 1) + " bloqueada";
       detail = "Conclua a Etapa " + index + " para liberar.";
+    } else if (this.stages[index].training) {
+      title = "Etapa " + (index + 1) + " · Treino";
+      detail = "3 planetas · 6 luas · 1 desafio final";
     } else if (!state.total) {
       title = "Etapa " + (index + 1) + " liberada";
       detail = "As missões deste sistema estão em preparação.";
@@ -81,7 +84,7 @@ class GalaxyMenu {
     document.getElementById("leitura-detalhe").textContent = detail;
     const meter = document.getElementById("leitura-progresso");
     meter.replaceChildren();
-    meter.hidden = !state.unlocked || !state.total;
+    meter.hidden = !state.unlocked || !state.total || !!this.stages[index].training;
     if (!meter.hidden) {
       for (let i = 0; i < state.total; i++) {
         const tick = document.createElement("i");

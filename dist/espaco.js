@@ -45,6 +45,14 @@ class StarJourney {
     this.enableMapOrbit();
     this.tick=this.tick.bind(this);this.frameId=requestAnimationFrame(this.tick);
   }
+  changeSystem(start){
+    this.chart=new SolarChart(this.w,this.h);
+    this.orbitalTime=0;this.lastShip=null;this.current=start;
+    this.mapRotation=IDENTITY3;this.mapHold=false;
+    this.moonFlags.clear();this.conquestSites=[];
+    this.orbit={yaw:0,pitch:0,toYaw:0,toPitch:0};
+    this.setView("home",start,true);
+  }
   enableOrbit(){
     const zone=document.getElementById("orbitar"),door=this.hangarDoor;let drag=null,blockedClick=null;
     const apply=(dx,dy)=>{
@@ -221,11 +229,14 @@ class StarJourney {
     const p=this.worlds[i],portrait=this.portrait,orbit=ORBITS[i],hasMoons=orbit.moons.length>0;
     const workshop=i===WORKSHOP_INDEX;
     const x=this.w*(portrait?(workshop?.58:.54):hasMoons?.675:.713);
-    const y=this.h*(portrait?(this.h<630?.335:.365):.53)+(hasMoons?this.h*.03:0);
+    const narrowSystem=portrait&&hasMoons&&this.chart.layout.stage===2;
+    const y=narrowSystem?this.h*limit(.31+(this.h-570)*.00022,.31,.38):
+      this.h*(portrait?(this.h<630?.335:.365):.53)+(hasMoons?this.h*.03:0);
     let radius=portrait?Math.min(this.w*.36,this.h*.195):Math.min(this.h*.378,this.w*.25);
     if(DESTINATIONS[i].rings)radius*=portrait?.78:.75;
     if(workshop)radius*=portrait?.81:.77;
     if(hasMoons)radius=Math.min(radius,this.w*(portrait?.43:.30)*p.r/orbit.reach,this.h*.285);
+    if(narrowSystem)radius=Math.min(radius,this.h*limit(.08+(this.h-570)*.00009,.08,.118));
     const focal=this.h*(hasMoons?3.5:1.83),dz=p.r*Math.hypot(1,focal/radius),offset=(dz*dz-p.r*p.r)/dz;
     return {x:p.x-(x-this.w/2)*offset/focal,y:p.y-(y-this.h/2)*offset/focal,z:p.z-dz,f:focal,map:0};
   }
@@ -288,7 +299,7 @@ class StarJourney {
     if(lunar)Object.assign(this.lessonLanding,{moon:body,origin,satellite});
     const rotation=lunar?this.moonRotation(satellite):this.surfaceRotation(this.active);
     const normal=unit([-.18,.94,.29]),local=[vdot(rotation.slice(0,3),normal),vdot(rotation.slice(3,6),normal),vdot(rotation.slice(6,9),normal)];
-    this.lessonLanding.surface=surfaceRadius(this.planets?.topology[lunar?WORLDS.length:this.active]?.field,local)-1;
+    this.lessonLanding.surface=surfaceRadius(this.planets?.topology[lunar?WORLDS.length:DESTINATIONS[this.active].textureIndex??this.active]?.field,local)-1;
     this.lessonDocked=null;
     if(this.reduced.matches)this.finishLessonLanding();
   }
@@ -335,7 +346,7 @@ class StarJourney {
     this.lessonDocked=null;
   }
   surfaceRotation(i,group=this.mapAttitude(this.planetRotation(i))){
-    const w=WORLDS[i],site=this.conquestSites?.[i];
+    const w=DESTINATIONS[i],site=this.conquestSites?.[i];
     const spin=site?mul3(site.rotation,rotY((this.clock-site.at)*w.spin)):mul3(rotZ(w.eixo),rotY((.5-w.rot)*TAU+this.clock*w.spin));
     return mul3(group,spin);
   }
@@ -540,7 +551,7 @@ class StarJourney {
         if(!pt){pen=false;continue;}
         if(pen)c.lineTo(pt.x,pt.y);else c.moveTo(pt.x,pt.y);pen=true;
       }
-      c.globalAlpha=alpha;c.strokeStyle=i===this.current?"rgba(224,186,105,.51)":"rgba(153,181,201,.35)";c.stroke();
+      c.globalAlpha=alpha;c.strokeStyle=i===this.current?(SOL.blue?"rgba(107,225,255,.66)":"rgba(224,186,105,.51)"):"rgba(153,181,201,.35)";c.stroke();
     }
     if(cam.map>.55){
       const strength=ease((cam.map-.55)/.45);
@@ -588,9 +599,15 @@ class StarJourney {
     if(cam.map<.035&&(p.x+r<0||p.x-r>this.w||p.y+r<0||p.y-r>this.h))return;
     if(p.x+reach<0||p.x-reach>this.w||p.y+reach<0||p.y-reach>this.h)return;
     const c=this.sky,glow=c.createRadialGradient(p.x,p.y,0,p.x,p.y,reach);
-    glow.addColorStop(0,"rgba(255,201,77,.63)");glow.addColorStop(.28,"rgba(255,176,44,.56)");
-    glow.addColorStop(.34,"rgba(255,156,36,.36)");glow.addColorStop(.46,"rgba(255,122,27,.14)");
-    glow.addColorStop(.66,"rgba(255,119,39,.048)");glow.addColorStop(1,"rgba(255,119,39,0)");
+    if(SOL.blue){
+      glow.addColorStop(0,"#e1ffff");glow.addColorStop(.28,"#8beaffda");
+      glow.addColorStop(.34,"#45ccff92");glow.addColorStop(.46,"#398cff43");
+      glow.addColorStop(.66,"#527aff14");glow.addColorStop(1,"#4659fb00");
+    }else{
+      glow.addColorStop(0,"rgba(255,201,77,.63)");glow.addColorStop(.28,"rgba(255,176,44,.56)");
+      glow.addColorStop(.34,"rgba(255,156,36,.36)");glow.addColorStop(.46,"rgba(255,122,27,.14)");
+      glow.addColorStop(.66,"rgba(255,119,39,.048)");glow.addColorStop(1,"rgba(255,119,39,0)");
+    }
     c.save();c.globalAlpha=alpha;c.fillStyle=glow;c.fillRect(p.x-reach,p.y-reach,reach*2,reach*2);c.restore();
   }
   mapAttitude(attitude){
@@ -731,7 +748,7 @@ class StarJourney {
     this.planets.begin(this.w,this.h,cam.f,cam.map);
     const sun=this.project(SOL,cam);
     if(sunAlpha>.003&&sun&&sun.depth>SOL.r*.85&&sun.x+sun.k*SOL.r*1.4>0&&sun.x-sun.k*SOL.r*1.4<this.w&&sun.y+sun.k*SOL.r*1.4>0&&sun.y-sun.k*SOL.r*1.4<this.h)
-      this.planets.star([SOL.x-cam.x,cam.y-SOL.y,cam.z-SOL.z],SOL.r,this.mapAttitude(rotY(this.clock*.034)),sunAlpha);
+      this.planets.star([SOL.x-cam.x,cam.y-SOL.y,cam.z-SOL.z],SOL.r,this.mapAttitude(rotY(this.clock*.034)),sunAlpha,SOL.blue);
 
     let exterior=null;
     const labelObstacles=[];
@@ -783,7 +800,7 @@ class StarJourney {
       const sunlight=this.lightAt(body);
       const light=this.rankZoom&&i===this.current
         ?unit(sunlight.map((v,j)=>mix(v,[-.46,.77,.62][j],this.rankZoom))):sunlight;
-      this.planets.planet(i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,light,WORLDS[i],i===this.active&&!lunarBurst?lights?.planet:0);
+      this.planets.planet(DESTINATIONS[i].textureIndex??i,[body.x-cam.x,cam.y-body.y,cam.z-body.z],body.r,r,rotation,ring,alpha,light,DESTINATIONS[i],i===this.active&&!lunarBurst?lights?.planet:0);
       if(this.isConquered?.(i)){
         submitConquestFlag(this.planets,i,body,cam,rotation,light,this.reduced.matches?0:this.clock,
           this.isPerfect?.(i),this.conquestSites[i]?.rotation);

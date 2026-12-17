@@ -173,6 +173,7 @@ class OrbitRaster {
       projected[j+3]=r;projected[j+4]=g;projected[j+5]=bl;projected[j+6]=ar;projected[j+7]=ag;projected[j+8]=ab;
       projected[j+9]=u*inv;projected[j+10]=v*inv;projected[j+11]=alpha;
     }
+    const palette=cmd.world?.palette??cmd.palette;
     const texture=cmd.decal?ShipDecals.texels(cmd.decal):globe||star||bay?this.colorMap(cmd.i):null;
     const data=this.frame.data,depth=this.depth,W=this.w,H=this.h,A=projected;
     const triangles=bay?this.clipRoom(projected,idx,count):idx;
@@ -209,9 +210,15 @@ class OrbitRaster {
               const factor=channel===1?.40+1.28*grain:channel===2?.30+1.30*grain:.45+1.02*grain;
               r*=factor;g*=factor;bl*=factor;
             }else{
-              const red=w00*table[p00]+w10*table[p10]+w01*table[p01]+w11*table[p11];
-              const green=w00*table[p00+1]+w10*table[p10+1]+w01*table[p01+1]+w11*table[p11+1];
-              const blue=w00*table[p00+2]+w10*table[p10+2]+w01*table[p01+2]+w11*table[p11+2];
+              let red=w00*table[p00]+w10*table[p10]+w01*table[p01]+w11*table[p11];
+              let green=w00*table[p00+1]+w10*table[p10+1]+w01*table[p01+1]+w11*table[p11+1];
+              let blue=w00*table[p00+2]+w10*table[p10+2]+w01*table[p01+2]+w11*table[p11+2];
+              if(palette){
+                const R=red,G=green,B=blue;
+                red=palette[0]*R+palette[3]*G+palette[6]*B;
+                green=palette[1]*R+palette[4]*G+palette[7]*B;
+                blue=palette[2]*R+palette[5]*G+palette[8]*B;
+              }
               const lava=cmd.world?.lava?Math.max(0,Math.min(.72,(red-blue)/220))*(1.16-r):0;
               r=(r+lava)*red/255+wa*A[a+6]+wb*A[b+6]+wc*A[c+6];
               g=(g+lava)*green/255+wa*A[a+7]+wb*A[b+7]+wc*A[c+7];
