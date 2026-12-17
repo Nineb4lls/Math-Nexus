@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {moonSpec,PLANETS,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
+const {moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -11,6 +11,14 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const challenge=value=>createHash('sha256').update(value).digest('base64url');
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const opaque=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
+async function readBank(services,id,forFinal=false){
+  const stored=await services.get('banks/'+id);
+  // The original 150-item numbers bank was replaced by the published
+  // 300-item edition bundled with the server. Use the same one as planet 1.
+  const oldNumbers=id==='soma'&&stored?.questions?.length===150&&stored.questions.every(q=>q.id?.startsWith('soma-p'));
+  if(oldNumbers||(!stored&&(!forFinal||id==='soma')))return builtInBank(id);
+  return stored;
+}
 function saveOutfit(current,role,outfit,{purchase,purchaseOnly}){
   // Rebuild both the balance and order on each database transaction retry.
   const record=syncRewards(current);
@@ -208,10 +216,17 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         requireValue(key(body.planetId)&&typeof body.retry==='boolean',400,'Tentativa inválida.');
         const spec=moonSpec(body.planetId),source=spec?.parent||body.planetId;
         requireValue(PLANETS.includes(source),400,'Planeta inválido.');
-        const generated=spec?.difficulty||source==='final';
-        const stored=generated?null:await services.get('banks/'+source);
-        const oldNumbers=source==='soma'&&stored?.questions?.length===150&&stored.questions.every(q=>q.id?.startsWith('soma-p'));
-        const bank=generated?null:oldNumbers||!stored?builtInBank(source):stored;
+        let bank=null;
+        if(source==='final'){
+          const progress=await services.get(path);
+          if(attemptState(progress,source,body,student.role).resume){
+            send(200,journey(progress));return;
+          }
+          const entries=await Promise.all(FINAL_PLANETS.map(async id=>[id,await readBank(services,id,true)]));
+          bank=Object.fromEntries(entries);
+        }else if(!spec?.difficulty){
+          bank=await readBank(services,source);
+        }
         updated=await services.transaction(path,current=>{
           const record=startAttempt(current,body.planetId,bank,body,now(),undefined,student.role);
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;

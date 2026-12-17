@@ -4,6 +4,7 @@ const {createHandler,hash,challenge,COOKIE}=require('../server/handler.cjs');
 const {SHIP_OPTIONS,SHIP_PRICES,SHIP_BONUS,DECAL_DESIGNS,DECAL_LIMIT,shipOutfit,shipOrder,shipPrice}=require('../dist/modelos.js');
 const {randomBytes}=require('node:crypto');
 const bank=()=>({version:'v1',published:true,title:'Números',questions:Array.from({length:150},(_,i)=>({id:'q'+i,version:'v1',position:Math.floor(i/10)+1,difficulty:['easy','medium','hard'][Math.floor(i/50)],prompt:'Pergunta',choices:[{id:'yes',text:'1'},{id:'no',text:'2'}],answerId:'yes',explanation:'Solução secreta',skill:'numbers'}))});
+const {finalBanks,installBanks}=require('./final-banks.cjs');
 function watchIfDue(record){
   const p=record.planets.soma,a=p.attempts[p.currentId];
   if(a.videoDue)completeLessonVideo(record,{planetId:'soma',attemptId:a.id,checkpoint:a.videoDue},a.videoDueAt+84000);
@@ -334,9 +335,9 @@ test('a cada dois erros acumulados, exige a aula do próprio planeta e retoma o 
 
 test('Desafio final preserva tentativas de 24 questões e usa 32 ao tentar de novo',()=>{
   const {applyNexusJourney}=require('../dist/nexus-client.js');
-  const record=startAttempt(null,'final',null,{},1000000,undefined,'admin');
+  const record=startAttempt(null,'final',finalBanks(),{},1000000,undefined,'admin');
   const planet=record.planets.final,a=planet.attempts[planet.currentId];
-  a.questions=a.questions.slice(0,24);
+  a.questions=a.questions.slice(0,24).map((q,i)=>({...q,difficulty:['easy','easy','medium','hard'][i%4]}));
   a.bankVersion='final-v1';
   planet.watched=[1,2];
   const worlds=[{id:'final'}];
@@ -346,7 +347,7 @@ test('Desafio final preserva tentativas de 24 questões e usa 32 ao tentar de no
   assert.equal(worlds[0].serverResult.total,24);
   assert.equal(worlds[0].serverResult.required,17);
   a.result={passed:false};
-  startAttempt(record,'final',null,{retry:true,previousAttemptId:a.id},1000002,undefined,'admin');
+  startAttempt(record,'final',finalBanks(),{retry:true,previousAttemptId:a.id},1000002,undefined,'admin');
   sync();
   assert.equal(worlds[0].serverResult.total,32);
   assert.equal(worlds[0].serverResult.required,23);
@@ -569,8 +570,97 @@ test('Lua da Economia exige conclusão, sorteia 3 médias e 4 difíceis e aceita
   }
 });
 
+test('final: existing attempts resume without banks, retries fetch the latest published questions once',async()=>{
+  const s=setup(),banks=installBanks(s.data);
+  const record={planets:Object.fromEntries(Object.keys(banks).map(id=>[id,{completed:true}]))};
+  s.data.set('students/alice',record);
+  const login=await s.login(),headers={cookie:login.cookie,'x-math-csrf':login.csrf};
+  const open=previousAttemptId=>s.request('/attempts',{planetId:'final',retry:!!previousAttemptId,previousAttemptId},headers);
+  const saved=()=>s.data.get('students/alice').planets.final;
+  const original=structuredClone(banks);
+  const first=(await open()).body.planets.final.attempt;
+  assert.equal(saved().attempts[first.id].bankVersion,'final-v3');
+  assert.doesNotMatch(JSON.stringify(first),/answerId|correctChoiceId|Comentário/);
+  assert.deepEqual(banks,original);
+  const all=new Map(Object.values(banks).flatMap(bank=>bank.questions.map(q=>[q.id,q])));
+  const previous=new Set(first.questions.map(q=>q.id));
+  for(const [i,q] of saved().attempts[first.id].questions.entries()){
+    const source=all.get(q.id);
+    assert.deepEqual(q,{...source,position:i+1,part:1+Math.floor(i/4)});
+    assert.equal(first.questions[i].story,source.story);
+  }
+  for(const id of Object.keys(banks))s.data.delete('banks/'+id);
+  assert.deepEqual((await open()).body.planets.final.attempt,first);
+  saved().attempts[first.id].result={passed:false,correct:0};
+  const history=structuredClone(saved().attempts[first.id]);
+  assert.equal((await open(first.id)).statusCode,503);
+  assert.equal(saved().currentId,first.id);
+  for(const bank of Object.values(banks)){
+    for(const q of bank.questions)q.story='Revisão '+q.id;
+  }
+  installBanks(s.data,banks);
+  const [a,b]=await Promise.all([open(first.id),open(first.id)]);
+  assert.equal(a.statusCode,200);assert.equal(b.statusCode,200);
+  const retry=a.body.planets.final.attempt;
+  assert.deepEqual(b.body.planets.final.attempt,retry);
+  assert.equal(retry.number,2);
+  assert.ok(retry.questions.every(q=>!previous.has(q.id)&&q.story==='Revisão '+q.id));
+  assert.deepEqual(saved().attempts[first.id],history);
+  assert.equal(Object.keys(saved().attempts).length,2);
+});
+
+test('final: banks keep original levels, skills, diagrams and the matching video, including shared savings',()=>{
+  const {applyNexusJourney}=require('../dist/nexus-client.js');
+  const banks=finalBanks(),parts=new Set();
+  const source=new Map();
+  for(const [i,bank] of Object.values(banks).entries()){
+    for(const q of bank.questions){
+      const part=i<2?i+1:i===2?(q.position<=9?3:4):i===3?(q.position<=7?5:6):
+        (q.position<=7||q.prompt.includes('empatar')?7:8);
+      source.set(q.id,{part,slot:i+'/'+q.position,question:q});
+    }
+  }
+  let seed=507;
+  const pick=n=>Math.floor(((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*n);
+  for(let round=0;round<60;round++){
+    const record=startAttempt(null,'final',banks,{},1,pick,'admin');
+    const planet=record.planets.final,attempt=planet.attempts[planet.currentId];
+    assert.equal(attempt.practicePool,undefined);
+    assert.equal(new Set(attempt.questions.map(q=>source.get(q.id).slot)).size,32);
+    for(const [i,q] of attempt.questions.entries()){
+      const {part,question}=source.get(q.id);
+      assert.equal(q.part,part);
+      assert.equal(q.part,1+Math.floor(i/4));
+      assert.equal(q.difficulty,question.difficulty);
+      assert.deepEqual(q.art,question.art);
+      if(q.skill==='economias-em-dupla')parts.add(part);
+    }
+    const journey=publicJourney(record,'student');
+    applyNexusJourney(journey,[{id:'final'}],{});
+    const questions=journey.planets.final.attempt.questions;
+    questions[0].part=2;
+    assert.throws(()=>applyNexusJourney(journey,[{id:'final'}],{}),/Questões inválidas/);
+    questions[0].part=1;
+    questions[0].difficulty=questions[0].difficulty==='easy'?'hard':'easy';
+    assert.throws(()=>applyNexusJourney(journey,[{id:'final'}],{}),/Questões inválidas/);
+  }
+  assert.deepEqual(parts,new Set([7,8]));
+});
+
+test('final: unavailable or incompatible banks cannot silently substitute generated questions',()=>{
+  for(const change of [
+    banks=>{banks.divisao.published=false;},
+    banks=>{banks.multiplicacao.title='Multiplicação';},
+    banks=>{for(const q of banks.nucleo.questions)q.skill='compras-na-feira';}
+  ]){
+    const banks=finalBanks();change(banks);
+    assert.throws(()=>startAttempt(null,'final',banks,{},1,undefined,'admin'),{status:503});
+  }
+});
+
 test('final: eight independent videos, optional credit, resume at last gate and pass at 23',async()=>{
   const s=setup(),planetId='final';
+  installBanks(s.data);
   const session=await s.login(),headers={cookie:session.cookie,'x-math-csrf':session.csrf};
   const post=(url,body)=>s.request(url,{planetId,...body},headers);
   assert.equal((await post('/attempts',{retry:false})).statusCode,403);
@@ -580,6 +670,7 @@ test('final: eight independent videos, optional credit, resume at last gate and 
   const snapshot=async()=> (await post('/attempts',{retry:false})).body.planets.final.attempt;
   const first=await snapshot(),attemptId=first.id;
   assert.equal(first.questions.length,32);
+  assert.deepEqual(['easy','medium','hard'].map(level=>first.questions.filter(q=>q.difficulty===level).length),[16,8,8]);
   assert.ok(first.questions.every(q=>!q.answerId));
   const current=()=>s.data.get('students/alice').planets.final.attempts[attemptId];
   let time=1000000;
@@ -594,7 +685,7 @@ test('final: eight independent videos, optional credit, resume at last gate and 
       assert.equal(new Set(q.choices.map(c=>c.text)).size,4);
       assert.ok(q.choices.some(c=>c.id===q.answerId));
     }
-    assert.equal(q.difficulty,['easy','easy','medium','hard'][i%4]);
+    assert.equal(q.position,i+1);
     const choiceId=q.choices.find(c=>(c.id===q.answerId)===right).id;
     const res=await post('/answers',{attemptId,questionId:q.id,choiceId,requestId:attemptId+':'+q.id,activeMs:150});
     assert.equal(res.statusCode,200);
@@ -625,7 +716,7 @@ test('final: eight independent videos, optional credit, resume at last gate and 
 test('final: all eight gates can occur and completed lessons carry over after failure',()=>{
   const planetId='final';
   let now=1000000;
-  const record=startAttempt(null,planetId,null,{},now,undefined,'admin');
+  const record=startAttempt(null,planetId,finalBanks(),{},now,undefined,'admin');
   const planet=record.planets.final;
   for(const score of [0,22]){
     const a=planet.attempts[planet.currentId],attemptId=a.id;
@@ -639,7 +730,7 @@ test('final: all eight gates can occur and completed lessons carry over after fa
     }
     assert.equal(a.result.passed,false);
     assert.deepEqual(planet.watched,[1,2,3,4,5,6,7,8]);
-    if(!score)startAttempt(record,planetId,null,{retry:true,previousAttemptId:a.id},now,undefined,'admin');
+    if(!score)startAttempt(record,planetId,finalBanks(),{retry:true,previousAttemptId:a.id},now,undefined,'admin');
   }
 });
 
@@ -693,7 +784,7 @@ for(const [planetId,split,first,second] of [['multiplicacao',9,178000,152000],['
 function earnedPlanets(count){
   const record={planets:{}};
   for(const planetId of require('../server/learning.cjs').PLANETS.slice(0,count)){
-    startAttempt(record,planetId,bank());
+    startAttempt(record,planetId,planetId==='final'?finalBanks():bank());
     const p=record.planets[planetId],a=p.attempts[p.currentId];
     for(const q of a.questions)submitAnswer(record,{planetId,attemptId:a.id,questionId:q.id,
       choiceId:q.answerId,activeMs:100,requestId:a.id+':'+q.id});
@@ -1169,7 +1260,8 @@ test('pular uma parte libera só a matéria pendente, sem marcar como assistida'
     const s=setup();s.users.alice.role='teacher';
     const {PLANETS}=require('../server/learning.cjs');
     const previous=PLANETS.slice(0,PLANETS.indexOf(planetId));
-    if(planetId!=='final'){
+    if(planetId==='final')installBanks(s.data);
+    else{
       const source=bank();
       source.questions=source.questions.flatMap(q=>['a','b'].map(s=>({...q,id:q.id+s})));
       s.data.set('banks/'+planetId,source);

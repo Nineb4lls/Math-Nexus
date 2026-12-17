@@ -105,7 +105,7 @@ test('empty and unrecognized answers never manufacture a content difficulty',asy
 
 test('all 75 published slots and all 32 final questions resolve to classroom topics',()=>{
   const {questionSkill}=require('../server/report-skills.cjs');
-  const {finalQuestions}=require('../server/final.cjs');
+  const {finalBanks}=require('./final-banks.cjs');
   const keys=new Set();
   for(const bank of ['soma','mapas','adsub','tempo','real']){
     for(let p=1;p<=15;p++){
@@ -120,11 +120,14 @@ test('all 75 published slots and all 32 final questions resolve to classroom top
   assert.equal(questionSkill({skill:'quanto-falta-para-comprar-'}).skillKey,'quanto-falta-para-comprar');
   assert.equal(questionSkill({id:'divisao-p1-v1'},'base-v1').skillLabel,'Divisão em partes iguais');
   assert.equal(questionSkill({id:'final-q17',version:'other'}).skillLabel,null);
-  const final=finalQuestions(n=>n-1);
+  const {planets:{final:planet}}=startAttempt(null,'final',finalBanks(),{},now,n=>n-1,'admin');
+  const final=planet.attempts[planet.currentId].questions;
   assert.equal(final.length,32);
   assert.ok(final.every(q=>keys.has(questionSkill(q).skillKey)));
-  assert.equal(questionSkill(final[0]).skillKey,'leitura-do-abaco');
-  assert.equal(questionSkill(final[29]).skillLabel,'Cálculo de troco');
+  assert.ok(final.every(q=>!q.id.startsWith('final-q')));
+  // Historical, generated attempts retain their old mapping.
+  assert.equal(questionSkill({id:'soma-p5-v20'},'final-v2').skillKey,'leitura-do-abaco');
+  assert.equal(questionSkill({id:'final-q30'},'final-v2').skillLabel,'Cálculo de troco');
 });
 
 test('equal error rates prioritize more affected students and use the exact 70% boundary',()=>{

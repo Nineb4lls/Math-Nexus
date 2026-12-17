@@ -3,7 +3,8 @@ const {randomInt,randomUUID}=require('node:crypto');
 const {lessonRewards}=require('../dist/progresso.js');
 const {SHIP_BONUS,SHIP_PRICES,shipOutfit,shipOrder,withoutPendingOvni,readDecals,restoreOvniKit}=require('../dist/modelos.js');
 const {finalQuestions}=require('./final.cjs');
-const PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo','final'];
+const FINAL_PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo'];
+const PLANETS=[...FINAL_PLANETS,'final'];
 class ApiError extends Error {constructor(status,message){super(message);this.status=status;}}
 function requireValue(condition,status,message){if(!condition)throw new ApiError(status,message);}
 const key=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -91,29 +92,58 @@ function startMoon(record,spec,bank,retry,now,pick,role){
     questions,responses:[],startedAt:now,result:null};
   return record;
 }
-function startAttempt(record,planetId,bank,{retry=false,previousAttemptId=null}={},now=Date.now(),pick=randomInt,role=null){
-  const spec=moonSpec(planetId);
-  if(spec)return startMoon(record,spec,bank,retry,now,pick,role);
-  requireValue(PLANETS.includes(planetId),400,'Planeta inválido.');
-  record=record||{planets:{}};record.planets??={};
+// A new final draws one candidate per skill before grouping by video.
+// Classify using the original position, never the position in the final.
+function drawFinal(banks,previous,pick){
+  const exclude=new Set(previous?.questions.map(q=>q.id));
+  const lessons=FINAL_PLANETS.flatMap(id=>{
+    const bank=banks?.[id],groups=validateBank(bank);
+    requireValue(!Object.hasOwn(topics,id)||bySubject(id,bank),503,'Conteúdo do planeta indisponível.');
+    const parts=videoMinimumMs[id].map(()=>[]);
+    for(const group of groups){
+      const pool=group.filter(q=>!exclude.has(q.id));
+      if(!pool.length)continue;
+      const q=pool[pick(pool.length)];
+      const part=parts.length===1?1:lessonPart(id,q);
+      parts[part-1].push(q);
+    }
+    return parts;
+  });
+  const questions=finalQuestions(lessons,pick);
+  requireValue(questions&&new Set(questions.map(q=>q.id)).size===questions.length,503,'Não foi possível montar o desafio com os bancos disponíveis.');
+  return questions;
+}
+
+// Check the same rules before fetching the five banks and again inside
+// the student transaction, since another tab may have started a round.
+function attemptState(record,planetId,{retry=false,previousAttemptId=null},role){
   const index=PLANETS.indexOf(planetId);
-  requireValue(role==='admin'||PLANETS.slice(0,index).every(id=>record.planets[id]?.completed===true),403,'Conclua o planeta anterior.');
-  const planet=record.planets[planetId]||{completed:false,attempts:{},currentId:null};
+  requireValue(index>=0,400,'Planeta inválido.');
+  requireValue(role==='admin'||PLANETS.slice(0,index).every(id=>record?.planets?.[id]?.completed===true),403,'Conclua o planeta anterior.');
+  const planet=record?.planets?.[planetId]||{completed:false,attempts:{},currentId:null};
   const current=planet.attempts?.[planet.currentId];
-  if(current&&!retry){
+  if(retry){
+    requireValue(key(previousAttemptId),400,'Tentativa anterior inválida.');
+    if(current?.previousId===previousAttemptId)return {planet,current,resume:true};
+    requireValue(current?.id===previousAttemptId&&current.result?.passed===false&&!planet.completed,409,'Esta tentativa não pode ser reiniciada.');
+  }
+  return {planet,current,resume:!!current&&!retry};
+}
+function startAttempt(record,planetId,bank,options={},now=Date.now(),pick=randomInt,role=null){
+  const spec=moonSpec(planetId);
+  if(spec)return startMoon(record,spec,bank,options.retry,now,pick,role);
+  const {planet,current,resume}=attemptState(record,planetId,options,role);
+  if(resume){
+    if(options.retry)return record;
     if(planetId==='soma')refreshNumbers(current,bank,pick);
     if(planetId!=='final'&&!current.result&&!current.practicePool)attachPractice(current,bank,planetId,pick);
     return record;
   }
-  if(retry){
-    requireValue(key(previousAttemptId),400,'Tentativa anterior inválida.');
-    if(current?.previousId===previousAttemptId)return record;
-    requireValue(current?.id===previousAttemptId&&current.result?.passed===false&&!planet.completed,409,'Esta tentativa não pode ser reiniciada.');
-  }
+  record=record||{planets:{}};record.planets??={};
   const final=planetId==='final';
   const groups=final?null:validateBank(bank);
-  const questions=final?finalQuestions(pick,current):groups.map((g,i)=>{const pool=g.filter(q=>q.id!==current?.questions[i]?.id);return structuredClone(pool[pick(pool.length)]);});
-  const attempt={id:randomUUID(),number:(current?.number||0)+1,previousId:current?.id||null,bankVersion:final?'final-v2':bank.version,title:final?'Desafio final':bank.title||planetId,questions,responses:[],result:null,startedAt:now};
+  const questions=final?drawFinal(bank,current,pick):groups.map((g,i)=>{const pool=g.filter(q=>q.id!==current?.questions[i]?.id);return structuredClone(pool[pick(pool.length)]);});
+  const attempt={id:randomUUID(),number:(current?.number||0)+1,previousId:current?.id||null,bankVersion:final?'final-v3':bank.version,title:final?'Desafio final':bank.title||planetId,questions,responses:[],result:null,startedAt:now};
   if(!final)attachPractice(attempt,bank,planetId,pick,groups);
   planet.attempts??={};planet.attempts[attempt.id]=attempt;planet.currentId=attempt.id;record.planets[planetId]=planet;
   return record;
@@ -390,4 +420,4 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     }:null}];
   }))};
 }
-module.exports={moonSpec,PLANETS,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};
+module.exports={moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};

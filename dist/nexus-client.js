@@ -83,8 +83,15 @@ function applyNexusJourney(journey,worlds,content) {
     if(attempt){
       if(typeof attempt.id!=='string'||!Number.isSafeInteger(attempt.number)||attempt.number<1||attempt.questions?.length!==total||!Array.isArray(attempt.responses)||attempt.responses.length>total)throw new Error('Tentativa inválida.');
       const ids=new Set();
+      // The final balances levels across the round. Not every video has
+      // questions at all three levels in its planet's bank.
+      const remaining=final?{easy:total/2,medium:total/4,hard:total/4}:null;
       questions=attempt.questions.map((q,i)=>{
-        if(!q.id||!q.version||ids.has(q.id)||q.position!==i+1||(final?(q.part!==1+Math.floor(i/4)||q.difficulty!==['easy','easy','medium','hard'][i%4]):q.difficulty!==['easy','medium','hard'][Math.floor(i/5)])||typeof q.prompt!=='string'||!Array.isArray(q.choices)||q.choices.length<2||q.choices.length>6||q.choices.some(c=>typeof c.id!=='string'||typeof c.text!=='string')||new Set(q.choices.map(c=>c.id)).size!==q.choices.length)throw new Error('Questões inválidas.');
+        if(final){
+          if(q.part!==1+Math.floor(i/4)||!(remaining[q.difficulty]>0))throw new Error('Questões inválidas.');
+          remaining[q.difficulty]--;
+        }else if(q.difficulty!==['easy','medium','hard'][Math.floor(i/5)])throw new Error('Questões inválidas.');
+        if(!q.id||!q.version||ids.has(q.id)||q.position!==i+1||typeof q.prompt!=='string'||!Array.isArray(q.choices)||q.choices.length<2||q.choices.length>6||q.choices.some(c=>typeof c.id!=='string'||typeof c.text!=='string')||new Set(q.choices.map(c=>c.id)).size!==q.choices.length)throw new Error('Questões inválidas.');
         ids.add(q.id);
         // Deliberately never import a correct answer from a question payload.
         return [q.prompt,q.choices.map(c=>c.text),null,'',''];
