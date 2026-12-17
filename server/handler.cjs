@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
+const {moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -127,6 +127,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }
       const journey=record=>publicJourney(record,student.role,studentAnswerKey);
       const path='students/'+session.uid;
+      const resumeVideos=record=>clearRepeatedVideos(record,now())?syncRewards(record):record;
       if(route==='/api/math/ovni-visit'){
         const {event}=body;
         requireValue(student.role==='student',403,'Prévia e conquista exclusivas de alunos.');
@@ -203,6 +204,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }
       if(route==='/api/math/journey'){
         let record=await services.get(path);
+        if(clearRepeatedVideos(record,now()))record=await services.transaction(path,resumeVideos);
         // The live ranking reads cached credits, including refunds for past paint purchases.
         if(record?.planets?.final?.completed||hasColorPurchases(record)){
           const expected=syncRewards(record);
@@ -228,12 +230,12 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
           bank=await readBank(services,source);
         }
         updated=await services.transaction(path,current=>{
-          const record=startAttempt(current,body.planetId,bank,body,now(),undefined,student.role);
+          const record=startAttempt(resumeVideos(current),body.planetId,bank,body,now(),undefined,student.role);
           record.student={uid:student.uid,classId:student.classId,role:student.role};return record;
         });
       }else if(route==='/api/math/answers'){
         updated=await services.transaction(path,current=>{
-          const record=submitAnswer(current,body,now(),student.role);
+          const record=submitAnswer(resumeVideos(current),body,now(),student.role);
           const spec=moonSpec(body.planetId);
           return (spec?record[spec.field].result:record.planets[body.planetId].attempts[body.attemptId].result?.passed) ? syncRewards(record) : record;
         });

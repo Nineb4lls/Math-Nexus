@@ -291,7 +291,7 @@ test('last required practice must finish before either reward is earned',()=>{
   assert.equal(state.planets.soma.attempt.result.points,91);
 });
 
-test('a cada dois erros acumulados, exige a aula do próprio planeta e retoma o reforço',async()=>{
+test('exige a aula única após dois erros, retoma o reforço e não cobra novamente',async()=>{
   const s=setup();s.users.alice.role='admin';
   const login=await s.login(),headers={cookie:login.cookie,'x-math-csrf':login.csrf};
   let time=1000000;
@@ -307,29 +307,77 @@ test('a cada dois erros acumulados, exige a aula do próprio planeta e retoma o 
       assert.equal(reply.statusCode,status);
       if(status===200)current=reply.body.planets[planetId].attempt;
     };
-    for(const checkpoint of [3,7]){
-      if(checkpoint===7)await send(true);
-      for(const right of [false,true]){
-        await send(right);assert.equal(current.videoDue,0);
+    const checkpoint=3;
+    await send(false);await send(true);assert.equal(current.videoDue,0);
+    await send(false);assert.equal(current.videoDue,checkpoint);
+    const practiceId=current.practice.id;
+    current=await open();assert.equal(current.videoDue,checkpoint);
+    await send(true,409);
+    const payload={planetId,attemptId:id,checkpoint};
+    const clear=(body=payload)=>s.request('/lesson-video',body,headers);
+    time+=duration-1;s.setTime(time);
+    assert.equal((await clear()).statusCode,409);
+    s.setTime(++time);
+    assert.equal((await clear({...payload,part:undefined,planetId:planetId==='soma'?'subtracao':'soma'})).statusCode,409);
+    assert.equal((await clear({...payload,checkpoint:checkpoint+1})).statusCode,409);
+    if(planetId==='soma')delete payload.planetId; // A previously opened client.
+    const done=await clear();
+    assert.equal(done.statusCode,200);
+    current=done.body.planets[planetId].attempt;
+    assert.equal(current.videoDue,0);assert.equal(current.practice.id,practiceId);
+    assert.equal((await clear()).statusCode,200);
+    assert.deepEqual(current.watched,[1]);
+    // Resume in the middle of the new pair of errors. Both follow-ups remain available.
+    await send(true);await send(false);await send(true);
+    current=await open();assert.equal(current.id,id);
+    await send(false);assert.equal(current.videoDue,0);assert.ok(current.practice);
+    await send(false);assert.equal(current.videoDue,0);assert.equal(current.practice,null);
+    current=await open();assert.equal(current.videoDue,0);assert.deepEqual(current.watched,[1]);
+  }
+});
+
+test('uma videoaula única assistida na entrada vale também na retomada e em nova tentativa',()=>{
+  for(const [planetId,duration] of [['soma',84000],['subtracao',162000]]){
+    const source=bank(),record={planets:planetId==='soma'?{}:{soma:{completed:true}}};
+    startAttempt(record,planetId,source,{},1000);
+    const planet=record.planets[planetId],firstId=planet.currentId;
+    const watch={planetId,attemptId:firstId,checkpoint:0};
+    assert.throws(()=>completeLessonVideo(record,watch,1000+duration-1),{status:409});
+    assert.throws(()=>completeLessonVideo(record,{...watch,skip:true},1000+duration,'student'),{status:403});
+    assert.throws(()=>completeLessonVideo(record,{...watch,skip:true},1000+duration,'teacher'),{status:409});
+    for(let i=0;i<2;i++)completeLessonVideo(record,watch,1000+duration);
+    for(let round=0;round<2;round++){
+      if(round)startAttempt(record,planetId,source,{retry:true,previousAttemptId:firstId});
+      const a=planet.attempts[planet.currentId];
+      for(const q of a.questions){
+        submitAnswer(record,{planetId,attemptId:a.id,questionId:q.id,choiceId:'no',activeMs:1,requestId:a.id+':'+q.id});
+        assert.equal(publicJourney(record,'student').planets[planetId].attempt.videoDue,0);
       }
-      await send(false);assert.equal(current.videoDue,checkpoint);
-      const practiceId=current.practice.id;
-      current=await open();assert.equal(current.videoDue,checkpoint);
-      await send(true,409);
-      const payload={planetId,attemptId:id,checkpoint};
-      const clear=(body=payload)=>s.request('/lesson-video',body,headers);
-      time+=duration-1;s.setTime(time);
-      assert.equal((await clear()).statusCode,409);
-      s.setTime(++time);
-      assert.equal((await clear({...payload,part:undefined,planetId:planetId==='soma'?'subtracao':'soma'})).statusCode,409);
-      assert.equal((await clear({...payload,checkpoint:checkpoint+1})).statusCode,409);
-      if(planetId==='soma')delete payload.planetId; // A previously opened client.
-      const done=await clear();
-      assert.equal(done.statusCode,200);
-      current=done.body.planets[planetId].attempt;
-      assert.equal(current.videoDue,0);assert.equal(current.practice.id,practiceId);
-      assert.equal((await clear()).statusCode,200);
+      assert.equal(a.result.correct,0);
+      assert.deepEqual(publicJourney(record,'student').planets[planetId].attempt.watched,[1]);
     }
+  }
+});
+
+test('retomar uma cobrança duplicada antiga libera a última questão e contabiliza o resultado uma vez',async()=>{
+  const s=setup(),session=await s.login(),record=startAttempt(null,'soma',bank());
+  const p=record.planets.soma,a=p.attempts[p.currentId];
+  for(let i=0;i<15;i++){
+    submitAnswer(record,answer(record,i,![0,1,12,14].includes(i)));
+    if(i===1)watchIfDue(record);
+  }
+  // Old single-lesson records stored videoCleared but not watched.
+  delete p.watched;assert.equal(a.videoCleared,2);
+  a.videoDue=15;a.result=null;delete a.finishedAt;p.completed=false;
+  s.data.set('students/alice',record);
+  for(let visit=0;visit<2;visit++){
+    const reply=await s.request('/journey',undefined,{cookie:session.cookie});
+    assert.equal(reply.statusCode,200);
+    const resumed=reply.body.planets.soma.attempt;
+    assert.equal(resumed.videoDue,0);assert.deepEqual(resumed.watched,[1]);
+    assert.equal(resumed.result.correct,11);assert.equal(resumed.result.passed,true);
+    assert.equal(s.data.get('students/alice').rankingPoints,73);
+    assert.equal(reply.body.credits,36);
   }
 });
 
@@ -762,6 +810,41 @@ for(const [planetId,split,first,second] of [['multiplicacao',9,178000,152000],['
     while(a.responses.length<15||a.pendingPractice)answer(true);
     assert.equal(state().result.correct,12);
     assert.equal(state().result.activeMs,18*12);
+  });
+
+  test(planetId+' conta os erros de A e B separadamente e cobra cada vídeo uma única vez',()=>{
+    const planets={},banks=finalBanks();
+    for(const id of Object.keys(banks)){
+      if(id===planetId)break;
+      planets[id]={completed:true};
+    }
+    const record=startAttempt({planets},planetId,banks[planetId],{},1000,()=>0,'student');
+    const p=record.planets[planetId],a=p.attempts[p.currentId],attemptId=a.id;
+    const state=()=>publicJourney(structuredClone(record),'student').planets[planetId].attempt;
+    let now=1000;
+    const answer=(correct,due=0)=>{
+      const q=a.pendingPractice?a.practicePool[a.responses.length-1]:a.questions[a.responses.length];
+      const choiceId=q.choices.find(c=>(c.id===q.answerId)===correct).id;
+      submitAnswer(record,{planetId,attemptId,questionId:q.id,requestId:attemptId+':'+q.id,choiceId,activeMs:2},now,'student');
+      assert.equal(state().videoDue,due);
+    };
+    const watch=(part,duration)=>{
+      now+=duration;
+      completeLessonVideo(record,{planetId,attemptId,checkpoint:part,part},now,'student');
+      assert.equal(state().videoDue,0);
+    };
+    answer(false);answer(false,1);watch(1,first);
+    answer(false);answer(false);
+    while(a.responses.length<split)answer(true);
+    answer(false);answer(true);
+    startAttempt(record,planetId,banks[planetId],{},now,()=>0,'student');
+    assert.deepEqual(state().watched,[1]);
+    answer(false,2);assert.ok(state().practice);
+    watch(2,second);
+    answer(false);answer(false);answer(false);
+    assert.deepEqual(state().watched,[1,2]);
+    while(a.responses.length<15||a.pendingPractice)answer(true);
+    assert.equal(state().result.correct,10);
   });
   test(planetId+' preserva aula opcional e aguarda a aula pendente no último reforço',()=>{
     const source=bank();
@@ -1252,6 +1335,9 @@ test('liberar o gabarito para alunos inclui o reforço, sem liberar o pulo de v�
     await send(true);
     assert.equal(attempt.responses.length,2);
     assert.equal(attempt.practice,null);
+    await send(false);await send(false);
+    assert.equal(attempt.videoDue,0);
+    assert.ok(!attempt.watched?.includes(1));
   }
 });
 

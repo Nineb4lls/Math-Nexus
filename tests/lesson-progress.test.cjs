@@ -286,12 +286,35 @@ test('aula opcional no planeta certo, retorno obrigatório após erros intercala
     player.played={length:1,start:()=>0,end:()=>41};
     player.emit('ended');assert.equal(action.disabled,true);
     player.played.end=()=>player.duration;
-    player.emit('ended');assert.equal(action.disabled,false);
+    player.emit('ended');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(action.disabled,false);
+    if(!part)assert.equal(calls.length,1);
     if(part){tabs.children[2-part].onclick();assert.equal(action.disabled,false);}
     await action.onclick();
-    assert.deepEqual(calls,[{path:'/lesson-video',planetId:id,attemptId:attempt.id,checkpoint:5,...(part?{part}:{})}]);
+    assert.deepEqual(calls,[{path:'/lesson-video',planetId:id,attemptId:attempt.id,checkpoint:5,part:part||1}]);
     assert.equal(dialog.open,false);assert.equal(state().quiz.step,2);
     assert.equal(state().quiz.practice.id,'reforco-3');
+  }
+});
+
+test('ao reabrir o planeta, apresenta só aulas ainda pendentes e permite entrar direto quando todas foram vistas',async()=>{
+  for(const [id,watched] of [['soma',[1]],['subtracao',[1]],['multiplicacao',[1]],['divisao',[1,2]],['nucleo',[2]]]){
+    const attempt={id:'a1',number:1,watched,questions:[]};
+    const nexus={session:{student:{role:'student'}},journey:{planets:{[id]:{attempt}}},
+      state:{completed:[false],solved:[0],responses:[[]],attempts:[1]},track(){}};
+    const {ctx,nodes,state}=setup(new Map(),{worlds:[world(id,15)],nexus});
+    ctx.openLesson(true);
+    const hasRemaining=id==='multiplicacao'||id==='nucleo';
+    assert.equal(Boolean(nodes['planet-video'].open),hasRemaining);
+    if(hasRemaining){
+      const tabs=nodes['.video-parts'].children;
+      const next=watched[0]===1?1:0;
+      assert.equal(tabs[next].attrs['aria-pressed'],'true');
+      await nodes['.video-action'].onclick();
+    }
+    assert.equal(state().quiz.step,0);
+    assert.equal(nodes.answers.children.length,4);
   }
 });
 

@@ -47,3 +47,50 @@ test('pular a aula obrigatória de uma matéria informa a parte certa sem regist
     await modal.action.onclick();assert.equal(calls.length,1);assert.equal(modal.action.disabled,true);
   }
 });
+
+test('aula única só registra a exibição completa e grava antes de continuar',async()=>{
+  for(const planet of ['soma','subtracao']){
+    for(const required of [false,true]){
+      const ctx={document:{createElement:element,getElementById:element},nexus:null};
+      const modal=vm.runInNewContext(fs.readFileSync(require.resolve('../dist/videoaula.js'),'utf8')+';new PlanetVideo()',ctx);
+      const saved=[];
+      modal.show(planet,required,()=>{},{due:required?1:0,onWatched:part=>saved.push(part)});
+      assert.equal(modal.group.hidden,true);
+      const v=modal.player;
+      v.duration=180;
+      v.played={length:1,start:()=>0,end:()=>90};
+      v.ended();
+      assert.deepEqual(saved,[]);
+      assert.equal(modal.action.disabled,required);
+      v.played.end=()=>180;
+      v.ended();
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(modal.action.disabled,false);
+      assert.equal(modal.failedSave,false);
+      v.ended();assert.deepEqual(saved,[1]);
+      await modal.action.onclick();
+      assert.equal(modal.dialog.open,false);
+    }
+  }
+});
+
+test('a segunda aula continua disponível e uma aula já vista pode ser revista por escolha',async()=>{
+  const ctx={document:{createElement:element,getElementById:element},nexus:null};
+  const modal=vm.runInNewContext(fs.readFileSync(require.resolve('../dist/videoaula.js'),'utf8')+';new PlanetVideo()',ctx);
+  const saved=[];
+  modal.show('divisao',false,()=>{},{watched:[1],onWatched:i=>saved.push(i)});
+  assert.equal(modal.player,modal.players[1]);
+  assert.ok(modal.buttons[0].firstElementChild.textContent.startsWith('✓'));
+  modal.select(0);
+  const v=modal.player;
+  v.duration=180;v.played={length:1,start:()=>0,end:()=>180};
+  v.ended();assert.deepEqual(saved,[]);
+  await modal.action.onclick();
+  modal.show('divisao',true,()=>{},{due:2,watched:[1],onWatched:i=>saved.push(i)});
+  modal.select(0);assert.equal(modal.player,modal.players[1]);
+  assert.equal(modal.action.disabled,true);
+  Object.assign(modal.player,{duration:180,played:v.played});
+  modal.player.ended();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(saved,[2]);assert.equal(modal.action.disabled,false);
+});

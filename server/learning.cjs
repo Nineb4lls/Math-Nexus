@@ -159,6 +159,27 @@ function attachPractice(attempt,bank,planetId,pick,groups){
 }
 const videoMinimumMs={soma:[84000],subtracao:[162000],multiplicacao:[178000,152000],divisao:[177000,138000],nucleo:[165000,172500]};
 videoMinimumMs.final=Object.values(videoMinimumMs).flat();
+const singleVideoPlanets=Object.keys(videoMinimumMs).filter(id=>videoMinimumMs[id].length===1);
+
+// Older one-video attempts saved only the position at which the gate was cleared.
+// A staff skip releases the current attempt, but never earns viewing credit.
+function watchedSingle(planet){
+  return planet.watched?.includes(1)||Object.values(planet.attempts||{}).some(a=>a.videoCleared>0&&!a.skippedParts?.includes(1));
+}
+
+// An older client could leave a second gate open, even after the last answer.
+function clearRepeatedVideos(record,now){
+  let changed=false;
+  for(const id of singleVideoPlanets){
+    const planet=record?.planets?.[id],a=planet?.attempts?.[planet.currentId];
+    if(!a?.videoDue||!watchedSingle(planet))continue;
+    planet.watched=[1];
+    a.videoDue=0;
+    finishSubjectAttempt(planet,a,now);
+    changed=true;
+  }
+  return changed;
+}
 
 // Published banks group variants by skill. Older snapshots may only carry position.
 const topics={
@@ -239,9 +260,23 @@ function completeLessonVideo(record,{planetId='soma',attemptId,checkpoint,part,s
     finishSubjectAttempt(planet,attempt,now);
     return record;
   }
-  requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint)&&checkpoint>=2,409,'Tentativa inválida.');
+  requireValue(attempt&&attempt.id===attemptId&&Number.isInteger(checkpoint),409,'Tentativa inválida.');
+  // Single lessons keep their original answer-count checkpoint for open tabs.
+  // A full viewing at entry (checkpoint 0) earns the same credit as a required one.
+  if(times.length===1&&checkpoint===0){
+    requireValue(!skip&&!attempt.videoDue,409,'Não há aula opcional disponível.');
+    if(watchedSingle(planet))return record;
+    requireValue(!attempt.result&&now-attempt.startedAt>=times[0],409,'Conclua a videoaula para continuar.');
+    planet.watched=[1];
+    return record;
+  }
+  requireValue(checkpoint>=2,409,'Tentativa inválida.');
   if(attempt.videoCleared===checkpoint&&!attempt.videoDue)return record;
   requireValue(attempt.videoDue===checkpoint&&(skip||now-attempt.videoDueAt>=times[selected-1]),409,'Conclua a videoaula para continuar.');
+  if(times.length===1){
+    if(skip)attempt.skippedParts=[1];
+    else planet.watched=[1];
+  }
   attempt.videoCleared=checkpoint;
   attempt.videoDue=0;
   delete attempt.wrongStreak;
@@ -300,10 +335,11 @@ function submitAnswer(record,body,now=Date.now(),role=null){
     finishSubjectAttempt(planet,attempt,now);
     return record;
   }
-  if(!response.correct&&!attempt.result&&Object.hasOwn(videoMinimumMs,planetId)&&
+  if(!response.correct&&!attempt.videoCleared&&Object.hasOwn(videoMinimumMs,planetId)&&
+     !(singleVideoPlanets.includes(planetId)&&watchedSingle(planet))&&
      !(planetId==="multiplicacao"&&attempt.title==="Multiplicação")&&
      !(planetId==="divisao"&&attempt.title==="Divisão")&&
-     answerHistory(responses,practice).slice(attempt.videoCleared||0).filter(r=>!r.correct).length>=2){
+     answerHistory(responses,practice).filter(r=>!r.correct).length>=2){
     attempt.videoDue=responses.length+practice.length;
     attempt.videoDueAt=now;
   }
@@ -391,6 +427,13 @@ function publicEquipment(record,role){
   }
   return {workshop,outfit};
 }
+function lessonVideoState(id,planet,a){
+  if(bySubject(id,a))return {watched:planet.watched||[],videoDue:requiredPart(id,planet,a)};
+  // Older clients interpret a "watched" array as a list of selectable subjects.
+  // Keep the single-video checkpoint format until that lesson has been seen.
+  if(singleVideoPlanets.includes(id)&&watchedSingle(planet))return {watched:[1],videoDue:0};
+  return {videoDue:a.videoDue||0};
+}
 function publicJourney(record,role=null,studentAnswerKey=false){
   const {credits,byAttempt}=journeyRewards(record);
   // Showing a key grants no staff actions, including skipping a required lesson.
@@ -411,7 +454,7 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     ...(canGuideLesson(role)?{canSkipVideo:true}:{}),planets:Object.fromEntries(PLANETS.map(id=>{
     const p=record?.planets?.[id],a=p?.attempts?.[p.currentId];
     return [id,{completed:p?.completed===true,attempt:a?{
-      id:a.id,number:a.number,title:a.title,...(bySubject(id,a)?{watched:p.watched||[],videoDue:requiredPart(id,p,a)}:{videoDue:a.videoDue||0}),
+      id:a.id,number:a.number,title:a.title,...lessonVideoState(id,p,a),
       practice:a.pendingPractice?question(a.practicePool[a.responses.length-1]):null,
       lastPractice:(a.practiceResponses||[]).at(-1)||null,
       questions:a.questions.map(question),
@@ -420,4 +463,4 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     }:null}];
   }))};
 }
-module.exports={moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};
+module.exports={moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};

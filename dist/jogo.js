@@ -618,18 +618,35 @@ function videoStorageKey(current){
   const id=WORLDS[current.world].id;
   return storageKey+".video."+(id==="soma"?"":id+".")+current.attempt;
 }
+function localVideoCompleted(){
+  try{return Number(localStorage.getItem(videoStorageKey(quiz)))>0;}
+  catch{return false;}
+}
 function videoCheckpoint(){
   if(!quiz||quiz.round||quiz.moon||quiz.review||finished(quiz.world))return 0;
   const planetId=WORLDS[quiz.world].id;
   if(!Object.hasOwn(planetLessons,planetId))return 0;
   if(nexus)return nexus.journey.planets[planetId].attempt.videoDue||0;
   const count=solved[quiz.world],list=responses[quiz.world];
-  const cleared=Number(localStorage.getItem(videoStorageKey(quiz)))||0;
-  return list.slice(cleared,count).filter(r=>r?.correct===false).length>=2?count:0;
+  if(localVideoCompleted())return 0;
+  return list.slice(0,count).filter(r=>r?.correct===false).length>=2?count:0;
+}
+function shouldOfferVideo(){
+  if(quiz.review||quiz.step!==0||quiz.videoOffered===quiz.attempt)return false;
+  const id=WORLDS[quiz.world].id,lesson=planetLessons[id];
+  if(!lesson)return false;
+  if(quiz.moon)return true;
+  if(!nexus)return !localVideoCompleted();
+  const attempt=nexus.journey.planets[id]?.attempt;
+  if(id==="multiplicacao"&&attempt?.title==="Multiplicação"||id==="divisao"&&attempt?.title==="Divisão")return false;
+  const watched=attempt?.watched||[];
+  return (lesson.parts||[lesson]).some((_,i)=>!watched.includes(i+1));
 }
 function showSubjectVideos(current,due,planetId){
   const attempt=nexus.journey.planets[planetId].attempt;
-  const resume=current.answered&&!due;
+  // Single-video checkpoints are response counts, never player indices.
+  const requiredPart=due&&!planetLessons[planetId].parts?1:due;
+  const resume=current.screen==="questions"&&current.answered&&!due;
   const saveVideo=async(part,skip=false)=>{
     nexus.journey=await nexus.request("/lesson-video",{planetId,attemptId:attempt.id,checkpoint:due,part,...(skip?{skip:true}:{})});
     mergeSavedProgress(nexus.refresh());
@@ -639,7 +656,7 @@ function showSubjectVideos(current,due,planetId){
     if(quiz!==current||resume)return;
     if(due)current.step=solved[current.world];
     question();
-  },{due,watched:attempt.watched,onWatched:saveVideo,canSkip:canSkipLessonVideo()});
+  },{due:requiredPart,watched:attempt.watched,onWatched:saveVideo,canSkip:canSkipLessonVideo()});
 }
 byId("final-videos").addEventListener("click",()=>{
   if(quiz&&!quiz.round&&!nexusBusy&&quiz.screen==="questions"&&WORLDS[quiz.world].id==="final")presentVideo(videoCheckpoint());
@@ -648,7 +665,8 @@ function presentVideo(due){
   const current=quiz,planetId=WORLDS[current.world].id;
   current.videoOffered=current.attempt;
   nexus?.track(nexus.clockKey,false);
-  if(!current.moon&&nexus&&Array.isArray(nexus.journey.planets[planetId].attempt.watched))return showSubjectVideos(current,due,planetId);
+  const single=!planetLessons[planetId].parts;
+  if(!current.moon&&nexus&&(single||Array.isArray(nexus.journey.planets[planetId].attempt.watched)))return showSubjectVideos(current,due,planetId);
   planetVideo.show(planetId,Boolean(due),async(part,skip)=>{
     if(due){
       if(nexus){
@@ -658,7 +676,9 @@ function presentVideo(due){
       }else localStorage.setItem(videoStorageKey(current),String(due));
     }
     if(quiz===current){current.step=current.moon?nexus.moonAttempt(current.moon.id).responses.length:solved[current.world];question();}
-  },{canSkip:canSkipLessonVideo()});
+  },{canSkip:canSkipLessonVideo(),...(!nexus&&single?{
+    due:due?1:0,onWatched:()=>localStorage.setItem(videoStorageKey(current),"1")
+  }:{})});
 }
 // Official attempts only use the current key provided by Nexus.
 let showAnswerKey=true;
@@ -689,9 +709,7 @@ byId("answer-key").addEventListener("click",()=>{
 function question(){
   if(quiz.round)return renderQuestion(quiz.round);
   const due=videoCheckpoint();
-  if(due||(!quiz.review&&Object.hasOwn(planetLessons,WORLDS[quiz.world].id)&&
-      !( !quiz.moon&&WORLDS[quiz.world].id==="multiplicacao"&&nexus?.journey?.planets.multiplicacao?.attempt?.title==="Multiplicação")&&
-      !(WORLDS[quiz.world].id==="divisao"&&nexus?.journey?.planets.divisao?.attempt?.title==="Divisão")&&quiz.step===0&&quiz.videoOffered!==quiz.attempt)){
+  if(due||shouldOfferVideo()){
     presentVideo(due);
     if(quiz.moon){
       planetVideo.dialog.querySelector("#planet-video-title").textContent="Desafio extra · "+nexus.moonAttempt(quiz.moon.id).title;

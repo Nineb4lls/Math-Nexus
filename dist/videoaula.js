@@ -71,7 +71,7 @@ class PlanetVideo {
     try{
       await this.onWatched(i+1);
       this.completed.add(i+1);
-      this.buttons[i].firstElementChild.textContent="✓ "+this.parts[i].title;
+      if(this.buttons[i])this.buttons[i].firstElementChild.textContent="✓ "+this.parts[i].title;
       this.message="Aula concluída. Você já pode continuar.";
       this.action.textContent="Continuar desafio";
       this.failedSave=false;
@@ -135,7 +135,7 @@ class PlanetVideo {
       :(lesson.parts?"Você pode assistir a uma ou às duas aulas ou começar o desafio agora.":"Você pode assistir agora ou começar o desafio.");
     this.action.textContent=required?"Assista para continuar":(lesson.parts?"Começar desafio":"Pular vídeo e começar");
     this.action.disabled=required;
-    if(this.bySubject){
+    if(this.bySubject&&lesson.parts){
       this.message=required?"Você errou duas questões desta matéria. Assista à aula para continuar.":"Escolha as aulas que quiser rever ou siga para as questões.";
       this.group.classList.add("final-list");
       if(!required)this.action.textContent="Continuar desafio";
@@ -145,7 +145,8 @@ class PlanetVideo {
       this.action.textContent="Pular vídeo";
       this.action.disabled=false;
     }
-    this.select(this.due?this.due-1:0);
+    const unseen=this.parts.findIndex((_,i)=>!this.completed.has(i+1));
+    this.select(this.due?this.due-1:Math.max(0,unseen));
     this.dialog.showModal();
     this.action.onclick=async()=>{
       if(this.failedSave&&!this.busy){await this.saveLesson(this.players.indexOf(this.player));return;}
