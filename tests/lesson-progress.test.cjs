@@ -491,3 +491,70 @@ test('reduced motion shows the OVNI immediately, redraws on resize and offers th
   app.dismiss('workshop');
   assert.equal(app.events.at(-1),'resume');assert.deepEqual(app.travel,[[1,2]]);
 });
+
+function trainingLesson(role){
+  const state={solved:[4,0],responses:[answers(4,3),[]],completed:[false,false],attempts:[1,0]};
+  const nexus={session:{student:{role}},state,journey:{planets:{}}};
+  const app=setup(new Map(),{nexus});
+  app.ctx.PLANET_ONE_QUESTIONS=[];
+  for(const file of ['atividades.js','atividades-ilustracoes.js','etapa2.js']){
+    vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),app.ctx);
+  }
+  vm.runInContext('training=new StagePractice([],()=>{});',app.ctx);
+  app.ctx.openTraining({id:'e2-formas',nome:'Meu projeto de papel',activities:['solido','plana','molde']},()=>app.exited=true);
+  return app;
+}
+
+test('Stage two reuses the lesson screen and restricts answer markers to teachers and admins',()=>{
+  for(const role of ['teacher','admin','student']){
+    const app=trainingLesson(role),{nodes}=app;
+    assert.equal(nodes.quiz.open,true);
+    assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · Meu projeto de papel');
+    assert.equal(nodes['quiz-progress'].textContent,'Questão 1 de 3');
+    assert.equal(nodes['activity-track'].attrs['aria-valuemax'],'3');
+    assert.match(nodes['activity-diagram'].innerHTML,/<svg /);
+    assert.ok(nodes['activity-figure'].attrs['aria-label']);
+    const options=nodes.answers.children;
+    assert.deepEqual(options.map(b=>b.firstElementChild.textContent),['A','B','C','D']);
+    assert.equal(nodes['confirm-answer'].disabled,true);
+    const [,choices,key]=app.state().quiz.round.perguntas[0];
+    assert.equal(nodes['answer-key'].hidden,role==='student');
+    options.forEach((b,i)=>assert.equal(b.dataset.key,role==='student'?undefined:choices[i]===key?'right':'wrong'));
+    nodes['answer-key'].emit('click');
+    assert.ok(options.every(b=>!b.dataset.key));
+    nodes.quiz.emit('cancel');
+    assert.equal(app.exited,true);
+    assert.equal(nodes.quiz.open,false);
+  }
+});
+
+test('Stage two allows retries and reviews first answers without changing official progress',()=>{
+  const app=trainingLesson('student'),{nodes}=app;
+  const {round}=app.state().quiz;
+  const [,first,key]=round.perguntas[0];
+  const wrong=first.findIndex(choice=>choice!==key);
+  app.submit(wrong);
+  assert.equal(nodes.next.textContent,'Tentar de novo');
+  assert.ok(!nodes.answers.children.some(b=>b.classes.has('right')));
+  app.next();
+  assert.equal(app.state().quiz.step,0);
+  for(const [,choices,answer] of round.perguntas){
+    app.submit(choices.indexOf(answer));
+    app.next();
+  }
+  assert.deepEqual(app.shown,['wrong','right','right','right']);
+  assert.equal(nodes['lesson-result-score'].textContent,'66%');
+  assert.equal(nodes['lesson-result-count'].textContent,'2 de 3 acertos');
+  assert.match(nodes.feedback.textContent,/Treino sem pontos/);
+  app.review();
+  assert.ok(nodes.answers.children[wrong].classes.has('wrong'));
+  for(const button of nodes.answers.children)assert.equal(button.disabled,true);
+  for(let i=0;i<round.perguntas.length;i++)app.next();
+  assert.equal(nodes.next.textContent,'Concluir');
+  app.next();
+  assert.equal(app.exited,true);
+  assert.equal(app.state().quiz,null);
+  assert.deepEqual(app.state().solved,[4,0]);
+  assert.deepEqual(app.state().responses,[answers(4,3),[]]);
+  assert.equal(app.storage.size,0);
+});

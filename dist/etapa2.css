@@ -9,33 +9,10 @@
 @media(min-aspect-ratio:9/10) and (max-width:850px){
   #universo[data-system="2"] .home.long h1{font-size:min(4.8vw,9.2vh)}
 }
-#treino{background:#fafaff;color:#262648;width:min(730px,93vw);max-height:94dvh;border:0;border-radius:22px;padding:0;box-shadow:0 25px 100px #01081dc9}
-#treino::backdrop{background:#02071c9c;backdrop-filter:blur(7px)}
-#treino header{position:static;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 5%;background:linear-gradient(110deg,#10142f,#302056);color:white;pointer-events:auto}
-#treino-tipo{color:#bde9ff;font-size:.92rem;font-weight:580}
-#treino-titulo{margin-top:4px;font-size:clamp(1.16rem,3vw,1.55rem)}
-#treino-fechar{border:0;display:grid;place-items:center;height:44px;width:44px;flex:none;color:white;background:none}
-#treino-fechar svg{width:25px;height:25px}
-#treino section{padding:clamp(16px,3vh,34px) 5% 22px}
-#treino-passo{font-size:.95rem;color:#6343a2;font-weight:720}
-#treino-pergunta{font-size:clamp(1.15rem,2.25vw,1.52rem);line-height:1.29;margin:.55em 0;outline:none}
-#treino-arte svg{display:block;width:min(100%,500px);height:auto;margin:0 auto 1em}
-#treino-arte text{font:700 20px "DM Sans",sans-serif;fill:#292747;text-anchor:middle}
-#treino-respostas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#treino-respostas button{
-  border:2px solid #d6d5e9;border-radius:14px;min-height:54px;padding:8px 5px;
-  font-size:clamp(1rem,2vw,1.22rem);font-weight:700;color:inherit;background:white
-}
-#treino-respostas button[aria-pressed="true"]{border-color:#68479e;background:#eeebfb}
-#treino-respostas button.acerto{border-color:#208866;background:#e2faef}
-#treino-respostas button.erro{border-color:#b1445c;background:#fff0f2}
-#treino :focus-visible{outline-color:#238fa8}
-#treino footer{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:20px;font-weight:680}
-#treino-proximo{color:white;background:#66459b;max-width:60%;margin-left:auto}
-#treino-proximo:disabled{background:#e3dfec;color:#68637d}
-@media(max-width:520px){
-  #treino-respostas{gap:8px}
-  #treino-respostas button{min-height:46px}
-  #treino footer{font-size:.92rem;margin-top:14px}
-  #treino-proximo{font-size:.96rem;padding:.6em .95em}
+#activity-diagram[data-kind="training"] text{font-size:20px;font-weight:700;text-anchor:middle}
+@media(max-width:680px){
+  #universo[data-system="2"] .activity-content{gap:14px;padding-block:12px}
+  #universo[data-system="2"] .activity-problem{gap:10px}
+  #activity-diagram[data-kind="training"]{padding:0}
+  #universo[data-system="2"] #quiz .answer{min-height:54px;padding-block:8px}
 }

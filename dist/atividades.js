@@ -30,9 +30,9 @@ const ACTIVITY_CONTENT={
 const activityText=value=>String(value).replace(/(\d) (?=\d{3}\b)/g,"$1\u00a0");
 class ActivityPresentation{
   show(world,step,practice=null){
-    const content=ACTIVITY_CONTENT[world.id],art=practice?{unit:'',kind:practice.art?'numeracy':'remote',lesson:practice.art,questionId:practice.id,story:practice.story||'',prompt:practice.prompt,alt:practice.art?.alt||''}:content.items[step],q=world.perguntas[step];
+    const content=world.content??ACTIVITY_CONTENT[world.id],art=practice?{unit:'',kind:practice.art?'numeracy':'remote',lesson:practice.art,questionId:practice.id,story:practice.story||'',prompt:practice.prompt,alt:practice.art?.alt||''}:content.items[step],q=world.perguntas[step];
     document.getElementById("activity-title").textContent=activityText(content.title);
-    document.getElementById("activity-breadcrumb").textContent="· Etapa 1 · "+world.nome;
+    document.getElementById("activity-breadcrumb").textContent="· Etapa "+(world.stage??1)+" · "+world.nome;
     const divider=q[0].lastIndexOf(". ");
     document.getElementById("activity-story").textContent=activityText(art.story??(divider<0?"":q[0].slice(0,divider+1)));
     document.getElementById("question").textContent=activityText(art.prompt??(divider<0?q[0]:q[0].slice(divider+2)));

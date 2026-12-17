@@ -118,10 +118,9 @@ test('The portrait layout fits the second system on a phone without rotating the
 
 function practiceScene(){
   const element=()=>({
-    dataset:{},children:[],classList:{add(){}},firstElementChild:{setAttribute(){}},
+    dataset:{},children:[],
     addEventListener(type,listener){this[type]=listener;},
-    setAttribute(){},removeAttribute(){},focus(){},showModal(){},
-    replaceChildren(...nodes){this.children=nodes;},append(node){this.children.push(node);}
+    setAttribute(){},removeAttribute(){},append(node){this.children.push(node);}
   });
   const nodes={},byId=id=>nodes[id]??=element();
   const {second,StagePractice}=system({document:{createElement:element},byId});
@@ -132,7 +131,8 @@ function practiceScene(){
 test('Only the six moon targets are added to the scene. There is no second activity menu',()=>{
   const {second,visits,byId}=practiceScene();
   const html=fs.readFileSync(path.join(__dirname,'../dist/index.html'),'utf8');
-  assert.doesNotMatch(html,/id="treinos"/);
+  assert.doesNotMatch(html,/id="treinos?"/);
+  assert.match(html,/id="quiz"/);
   assert.ok(second.every(w=>!w.prefixo.includes('Capítulo')));
   for(const button of byId('universo').children){
     assert.equal(button.className,'moon-extra');
@@ -160,21 +160,21 @@ test('Stage two uses the same map and home states, separately for each planet an
     assert.equal(byId('reset-challenge').hidden,true);
     assert.deepEqual(hitButtons.map(b=>b.badge.textContent),[label,'Pendente','Pendente','Você está aqui','']);
   };
-  function answer(){
-    const r=training.round,q=r.items[r.step];
-    byId('treino-respostas').children[q.choices.indexOf(q.answer)].click();
-    training.advance();training.advance();
+  function answer(round,step=0){
+    const [,choices,key]=round.perguntas[step];
+    assert.equal(training.submit(round,step,choices.indexOf(key)).correct,true);
   }
   const planet=second[0],moon=planet.moons[0];
-  training.open(moon);answer();check('Pendente');
+  answer(training.createRound(moon));check('Pendente');
   assert.equal(training.status(moon.id),'complete');
-  training.open(planet);answer();check('Incompleto');
-  for(let i=1;i<planet.activities.length;i++)answer();
+  const round=training.createRound(planet);
+  answer(round);check('Incompleto');
+  for(let i=1;i<planet.activities.length;i++)answer(round,i);
   check('Completo');
   assert.equal(training.status(planet.moons[1].id),'pending');
   assert.deepEqual(Array.from(training.resetOptions(0),item=>item.planetId),[planet.id,moon.id]);
   assert.equal(training.resetOptions(1).length,0);
-  training.open(planet);answer();byId('treino').close();check('Completo');
+  answer(training.createRound(planet));check('Completo');
   training.results.delete(planet.id);check('Pendente');
   assert.equal(training.status(moon.id),'complete');
 });

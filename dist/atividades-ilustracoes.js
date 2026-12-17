@@ -90,6 +90,12 @@ function activityWideDiagram(kind){
   return activitySvg(drawing,"0 0 560 230");
 }
 function drawActivityIllustration(root,art){
+  if(art.kind==="training"){
+    // This markup comes exclusively from the local practiceQuestion templates.
+    root.className="activity-drawing";root.dataset.kind=art.kind;delete root.dataset.groups;
+    root.innerHTML='<svg viewBox="0 0 420 134">'+art.svg+'</svg>';
+    return;
+  }
   if(art.kind==="numeracy"){drawNumeracyIllustration(root,art.lesson);return;}
   root.replaceChildren();root.dataset.kind=art.kind;root.dataset.groups=String(art.groups.length);
   const caption=group=>{

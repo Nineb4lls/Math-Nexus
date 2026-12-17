@@ -110,14 +110,6 @@ class StagePractice {
       byId("universo").append(button);
       return item;
     }));
-    const dialog=byId("treino");
-    byId("treino-fechar").addEventListener("click",()=>dialog.close());
-    byId("treino-proximo").addEventListener("click",()=>this.advance());
-    dialog.addEventListener("close",()=>{
-      const finish=this.round?.finish;
-      this.round=null;
-      finish?.();
-    });
   }
   // Optional moons have independent results, just like those of the first system.
   status(id){
@@ -129,61 +121,30 @@ class StagePractice {
       .filter(site=>this.results.has(site.id))
       .map(site=>({planetId:site.id,label:site.label}));
   }
-  open(site,finish){
-    if(this.round)return;
-    this.round={site,finish,items:practiceRound(site,this.worlds),step:0,answered:false,missed:new Set()};
-    byId("treino-titulo").textContent=site.nome||site.label;
-    byId("treino").showModal();
-    this.present();
+  // Adapt the local questions to the shared lesson renderer. No Nexus attempt
+  // or entry in the first system's activity catalogue is created.
+  createRound(site){
+    const items=practiceRound(site,this.worlds),nome=site.nome||site.label;
+    return {
+      id:site.id,nome,stage:2,responses:[],
+      perguntas:items.map(q=>[q.prompt,q.choices,q.answer,"",""]),
+      content:{title:nome,items:items.map(q=>({
+        kind:"training",story:"",prompt:q.prompt,alt:q.alt,svg:q.art
+      }))}
+    };
   }
-  present(){
-    const r=this.round,q=r.items[r.step];
-    r.selected=null;r.answered=false;
-    byId("treino-passo").textContent="Questão "+(r.step+1)+" de "+r.items.length;
-    byId("treino-pergunta").textContent=q.prompt;
-    byId("treino-arte").innerHTML='<svg viewBox="0 0 420 134" role="img">'+q.art+'</svg>';
-    byId("treino-arte").firstElementChild.setAttribute("aria-label",q.alt);
-    const answers=byId("treino-respostas");
-    const next=byId("treino-proximo");
-    next.disabled=true;next.textContent="Confirmar";
-    byId("treino-retorno").textContent="";
-    answers.replaceChildren(...q.choices.map((value,i)=>{
-      const button=document.createElement("button");button.type="button";
-      button.setAttribute("aria-pressed","false");
-      button.textContent=value;
-      button.addEventListener("click",()=>{
-        if(r.answered)return;
-        r.selected=i;
-        for(const b of answers.children)b.setAttribute("aria-pressed",String(b===button));
-        next.disabled=false;
-      });
-      return button;
-    }));
-    byId("treino-pergunta").focus({preventScroll:true});
-    byId("treino").scrollTop=0;
-  }
-  advance(){
-    const r=this.round;
-    if(!r||r.selected===null)return;
-    const next=byId("treino-proximo"),last=r.step===r.items.length-1;
-    if(r.answered){
-      if(r.right&&last){byId("treino").close();return;}
-      if(r.right)r.step++;
-      this.present();return;
+  submit(round,step,choiceIndex){
+    const [,choices,answer]=round.perguntas[step];
+    const response={choiceIndex,correct:choices[choiceIndex]===answer};
+    // Retrying is allowed. Review and the perfect flag use first answers only.
+    round.responses[step]??=response;
+    const total=round.perguntas.length;
+    if(response.correct&&step===total-1){
+      const correct=round.responses.filter(r=>r.correct).length;
+      this.results.set(round.id,{state:"complete",total,correct});
+    }else if(!this.results.has(round.id)){
+      this.results.set(round.id,{state:"incomplete"});
     }
-    const q=r.items[r.step],answers=byId("treino-respostas");
-    r.answered=true;r.right=q.choices[r.selected]===q.answer;
-    for(const b of answers.children)b.disabled=true;
-    answers.children[r.selected].classList.add(r.right?"acerto":"erro");
-    if(!r.right)r.missed.add(r.step);
-    // Keep a completed visit when a replay is closed early.
-    if(r.right&&last){
-      this.results.set(r.site.id,{state:"complete",total:r.items.length,correct:r.items.length-r.missed.size});
-    }else if(!this.results.has(r.site.id)){
-      this.results.set(r.site.id,{state:"incomplete"});
-    }
-    byId("treino-retorno").textContent=r.right?(last?"Treino concluído!":"Você acertou!"):"Quase! Tente de novo.";
-    next.textContent=r.right?(last?"Voltar ao planeta":"Próxima"):"Tentar de novo";
-    next.focus({preventScroll:true});
+    return response;
   }
 }
