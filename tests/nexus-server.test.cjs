@@ -1876,14 +1876,14 @@ test(parent+' moons share the parent bank, respect missions and preserve each as
 });
 
 test('A moon exhausts each level before reusing older questions, including after a planet visit',()=>{
-  const {stageTwoRound}=require('../server/learning.cjs');
+  const {trainingRound}=require('../server/learning.cjs');
   const approved=trainingBank('e2-reta',[1,1,1,2,3, 1,2,2,3,3, 1,2,2,3,3]);
   const banks={'e2-reta':approved};
-  let previous=stageTwoRound(banks,'e2-reta',[],()=>0);
+  let previous=trainingRound(banks,'e2-reta',[],()=>0);
   const seen=new Set(previous.questions.map(q=>q.id));
   const eligible=approved.questions.filter(q=>q.mission===2&&q.difficulty!=='easy');
   for(let visit=0;visit<17;visit++){
-    const lesson=stageTwoRound(banks,'e2-saltos',previous.seen,()=>0);
+    const lesson=trainingRound(banks,'e2-saltos',previous.seen,()=>0);
     assert.equal(new Set(lesson.questions.map(q=>q.id)).size,7);
     for(const q of lesson.questions){
       assert.ok(!previous.questions.some(last=>last.id===q.id));
@@ -2076,4 +2076,99 @@ test('a missing, mixed or incomplete mission cannot start a partial final or cha
     assert.equal((await request('/training',{planetId:'e2-final'})).statusCode,503);
     assert.deepEqual(record(),saved);
   }
+});
+
+test('Etapa 3 requires completion of both systems, exposes only e3-p1, and isolates its bank and rewards',async()=>{
+  const s=setup(),planetId='e3-p1',user=await s.login('alice');
+  const auth={cookie:user.cookie,'x-math-csrf':user.csrf};
+  const open=(id=planetId,extra={})=>s.request('/training',{planetId:id,...extra},auth);
+  const record=()=>s.data.get('students/alice');
+  const approved={...trainingBank(planetId,Array(15).fill(1)),stage:3,title:'Adicionando muitas vezes'};
+  const path='banks/'+planetId;
+  s.data.set(path,approved);
+  assert.equal((await open()).statusCode,403);
+  const planets=Object.fromEntries(['soma','subtracao','multiplicacao','divisao','nucleo','final'].map(id=>[id,{completed:true}]));
+  s.data.set('students/alice',{planets,stageTwo:{},stageTwoSeen:['e2-reta-q1']});
+  for(const key of ['e2-reta','e2-formas','e2-medidas','e2-final']){
+    assert.equal((await open()).statusCode,403);
+    record().stageTwo[key]={questions:[],roundId:key,number:1,result:{passed:true,points:100,credits:50}};
+  }
+  const before=structuredClone(record().stageTwo);
+  for(const id of ['e3-p1-l1','e3-p2','e3-p2-l1','e3-p3','e3-p3-l1','e3-p3-l2','e3-p4','e3-p4-l1','e3-final']){
+    assert.equal((await open(id)).statusCode,400);
+    assert.equal((await s.request('/training-answer',{planetId:id},auth)).statusCode,400);
+  }
+  for(const bad of [null,{...approved,stage:2},{...approved,planetId:'e2-reta'},{...approved,published:false}]){
+    s.data.set(path,bad);
+    assert.equal((await open()).statusCode,503);
+    assert.equal(record().stageThree,undefined);
+  }
+  s.data.set(path,approved);
+  const [a,b]=await Promise.all([open(),open()]);
+  assert.equal(a.statusCode,200);
+  const round=a.body;
+  assert.equal(round.roundId,b.body.roundId);
+  assert.equal(round.stage,3);assert.equal(round.questions.length,15);
+  assert.equal(round.stageTwo,undefined);
+  assert.doesNotMatch(JSON.stringify(round),/answerId|correctChoiceId|explanation|grading/);
+  for(const [index,q] of round.questions.entries()){
+    assert.ok(q.id.startsWith('e3-p1-'));
+    assert.equal(q.difficulty,['easy','medium','hard'][Math.floor(index/5)]);
+    assert.equal(q.position,index+1);
+  }
+  const submit=(i,choiceId='yes')=>s.request('/training-answer',{planetId,questionId:round.questions[i].id,
+    choiceId,roundId:round.roundId,activeMs:300},auth);
+  assert.equal((await submit(1)).statusCode,409);
+  assert.equal((await submit(0)).body.stageThree[planetId].answered,1);
+  assert.equal((await submit(0,'no')).statusCode,409);
+  const saved=(await open()).body;
+  assert.deepEqual(saved.questions,round.questions);
+  assert.equal(saved.responses.length,1);
+  for(let i=1;i<15;i++)assert.equal((await submit(i)).statusCode,200);
+  const final=(await submit(14)).body;
+  assert.equal(final.result.required,11);
+  assert.equal(final.result.points,150);assert.equal(final.result.credits,60);
+  assert.equal(final.credits,260);assert.equal(record().rankingPoints,550);
+  const journey=(await s.request('/journey',undefined,auth)).body;
+  assert.equal(journey.stageThree[planetId].result.passed,true);
+  assert.equal(journey.stageThree[planetId].total,15);
+  assert.equal((await open()).body.roundId,round.roundId);
+  assert.equal((await open(planetId,{retry:true,previousRoundId:round.roundId})).statusCode,409);
+  assert.deepEqual(record().stageTwo,before);assert.deepEqual(record().stageTwoSeen,['e2-reta-q1']);
+  assert.deepEqual(record().planets,planets);
+  assert.equal(record().stageThreeSeen.length,15);
+  const reset=()=>s.request('/reset-challenge',{planetId,attemptId:round.roundId},auth);
+  assert.equal((await reset()).statusCode,403);
+  s.users.alice.role='admin';
+  assert.equal((await reset()).statusCode,200);
+  assert.equal(record().stageThree[planetId],undefined);
+  assert.equal(record().rankingPoints,400);assert.equal(record().credits,200);
+  assert.deepEqual(record().stageTwo,before);
+});
+
+test('Etapa 3 keeps retries, history and bonus separate from the second stage',async()=>{
+  const s=setup(),planetId='e3-p1';
+  s.users.bob.role='admin';
+  const user=await s.login('bob'),headers={cookie:user.cookie,'x-math-csrf':user.csrf};
+  s.data.set('banks/'+planetId,{...trainingBank(planetId,Array(15).fill(1)),stage:3,title:'Adicionando muitas vezes'});
+  const open=extra=>s.request('/training',{planetId,...extra},headers);
+  const first=(await open()).body;
+  assert.ok(first.questions.every(q=>q.correctChoiceId==='yes'));
+  async function finish(round,right){
+    let reply;
+    for(const [i,q] of round.questions.entries()){
+      reply=await s.request('/training-answer',{planetId,roundId:round.roundId,questionId:q.id,choiceId:i<right?'yes':'no'},headers);
+      assert.equal(reply.statusCode,200);
+    }
+    return reply.body.result;
+  }
+  const failed=await finish(first,10);
+  assert.equal(failed.passed,false);assert.equal(failed.points+failed.credits,0);
+  const second=(await open({retry:true,previousRoundId:first.roundId})).body;
+  assert.equal(second.number,2);
+  assert.ok(second.questions.every((q,i)=>q.id!==first.questions[i].id));
+  const passed=await finish(second,15);
+  assert.equal(passed.passed,true);assert.equal(passed.points,100);
+  assert.equal(s.data.get('students/bob').stageTwo,undefined);
+  assert.equal(s.data.get('students/bob').stageThreeSeen.length,30);
 });

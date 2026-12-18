@@ -108,11 +108,10 @@ const SECOND_SYSTEM_WORLDS=[
     surface:"nucleo",cor:[1,.75,.29],palette:[1,.29,0, .06,.81,0, 0,0,.77],rot:.32,eixo:-.18,radius:1.32,spin:.044,rings:true,lava:true,moons:[]
   }
 ].map(world=>({...world,textureIndex:WORLDS.findIndex(source=>source.id===world.surface)}));
-// Stage 3 is a map preview. These IDs belong to future activities, not to the
-// banks or the local practice questions of the other solar systems.
+// Only sites with a published bank are playable in the third system.
 const THIRD_SYSTEM_WORLDS=[
   {
-    id:"e3-p1",nome:"Planeta 1",prefixo:"",destino:"ao Planeta 1",
+    id:"e3-p1",nome:"Adicionando muitas vezes",prefixo:"Planeta",destino:"ao planeta Adicionando muitas vezes",bankSize:15,
     surface:"soma",cor:[1,.49,.56],palette:[1.06,.16,.38, .06,.55,.20, 0,.03,.74],rot:.31,eixo:.18,radius:1.06,spin:.068,
     moons:[{id:"e3-p1-l1",radius:.26,orbit:1.93,period:42,phase:-.74,tilt:.23}]
   },

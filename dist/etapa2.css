@@ -14,8 +14,8 @@
 }
 #activity-diagram[data-kind="training"] text{font-size:20px;font-weight:700;text-anchor:middle}
 @media(max-width:680px){
-  #universo[data-system="2"] .activity-content{gap:14px;padding-block:12px}
-  #universo[data-system="2"] .activity-problem{gap:10px}
+  #universo:is([data-system="2"],[data-system="3"]) .activity-content{gap:14px;padding-block:12px}
+  #universo:is([data-system="2"],[data-system="3"]) .activity-problem{gap:10px}
   #activity-diagram[data-kind="training"]{padding:0}
-  #universo[data-system="2"] #quiz .answer{min-height:54px;padding-block:8px}
+  #universo:is([data-system="2"],[data-system="3"]) #quiz .answer{min-height:54px;padding-block:8px}
 }

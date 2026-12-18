@@ -59,6 +59,15 @@ function mountRanking(client) {
       labels[world.id]='Etapa 2 · '+world.nome;
       entries[world.id]={completed:attempt?.result?.passed===true,attempt};
     }
+    const stageThree=client.journey?.stageThree;
+    if(stageThree){
+      for(const world of THIRD_SYSTEM_WORLDS){
+        if(!world.bankSize)continue;
+        const attempt=stageThree[world.id];
+        labels[world.id]='Etapa 3 · '+world.nome;
+        entries[world.id]={completed:attempt?.result?.passed===true,attempt};
+      }
+    }
     const planets=Object.entries(entries);
     const position = ownStanding?.position;
     const values = {

@@ -587,6 +587,7 @@ for(const site of [
   {id:'e2-reta',nome:'Ao infinito e além'},
   {id:'e2-formas',nome:'Meu projeto de papel'},
   {id:'e2-medidas',nome:'Ao redor e dentro das figuras'},
+  {id:'e3-p1',nome:'Adicionando muitas vezes',stage:3,bankSize:15,moons:[]},
   {id:'e2-malha',label:'Área e perímetro'},
   {id:'e2-final',nome:'Desafio final',final:true}
 ])
@@ -595,6 +596,11 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   const [points,credits]=site.label?[60,30]:site.final?[193,96]:[93,46];
   const app=trainingLesson('student',site.label?site:null),{ctx,nodes}=app;
   nodes.quiz.emit('cancel');
+  const stage=site.stage||2,field=stage===3?'stageThree':'stageTwo';
+  if(stage===3){
+    ctx.trainingWorlds=[site];
+    vm.runInContext('training=new StagePractice(trainingWorlds,()=>{},{},3);',ctx);
+  }
   nodes.universo.classList.toggle=(name,on)=>on?nodes.universo.classes.add(name):nodes.universo.classes.delete(name);
   ctx.document.createElementNS=()=>new Element();
   vm.runInContext(fs.readFileSync(path.join(root,'mapas.js'),'utf8'),ctx);
@@ -607,14 +613,14 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   }));
   let unavailable=true,exits=0,result=null;
   const responses=[];
-  const progress=()=>({credits:29+(result?.credits||0),stageTwo:{[site.id]:{
+  const progress=()=>({credits:29+(result?.credits||0),[field]:{[site.id]:{
     roundId:'visit',number:1,total:size,answered:responses.length,result
   }}});
   ctx.MathNexusConnection.request=async(path,body)=>{
     requests.push([path,body]);
     if(unavailable)throw new Error('Banco indisponível.');
     assert.equal(body.planetId,site.id);
-    if(path==='/training')return {id:site.id,stage:2,roundId:'visit',number:1,questions,responses,result,...progress()};
+    if(path==='/training')return {id:site.id,stage,roundId:'visit',number:1,questions,responses,result,...progress()};
     assert.equal(path,'/training-answer');
     assert.equal(body.questionId,questions[responses.length].id);
     const correct=body.choiceId==='c2';
@@ -627,7 +633,7 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   unavailable=false;
   await ctx.openTraining(site,()=>exits++);
   assert.equal(nodes['quiz-progress'].textContent,'Questão 1 de '+size);
-  assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · '+(site.nome||site.label));
+  assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa '+stage+' · '+(site.nome||site.label));
   assert.equal(nodes['activity-story'].textContent,questions[0].story);
   assert.equal(nodes.question.textContent,questions[0].prompt);
   assert.equal(nodes['activity-diagram'].children[0].attrs['aria-label'],'Uma reta.');
@@ -651,6 +657,7 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   assert.equal(nodes['lesson-result-points'].textContent,'+'+points);
   assert.equal(nodes['lesson-result-credits'].textContent,'+'+credits);
   assert.equal(ctx.MathNexusConnection.journey.credits,29+credits);
+  assert.equal(ctx.MathNexusConnection.journey[field][site.id].answered,size);
   assert.equal(nodes.feedback.textContent,'');
   assert.equal(nodes.next.textContent,'Concluir');
   app.next();

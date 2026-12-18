@@ -120,7 +120,8 @@ class StagePractice {
     "Medidas de comprimento",
     "Área e perímetro"
   ];
-  constructor(worlds,visitMoon,progress){
+  constructor(worlds,visitMoon,progress,stage=2){
+    this.stage=stage;this.progressKey=stage===3?"stageThree":"stageTwo";
     this.worlds=worlds;this.lastPlanet=0;this.results=new Map();
     this.targets=createMoonTargets(worlds,visitMoon);
     this.connected=progress!==undefined;
@@ -128,6 +129,7 @@ class StagePractice {
   }
   // Optional moons have independent results, just like those of the first system.
   status(id){
+    if(this.stage===3&&!this.usesBank(id))return "preparing";
     return this.results.get(id)?.state??"pending";
   }
   resetOptions(index){
@@ -137,6 +139,7 @@ class StagePractice {
       .map(site=>({planetId:site.id,label:site.label,attemptId:this.results.get(site.id).roundId}));
   }
   bankRoundSize(id){
+    if(this.stage===3)return this.worlds.find(world=>world.id===id)?.bankSize??0;
     if(id==="e2-final")return StagePractice.finalTopics.length*4;
     if(id==="e2-reta"||id==="e2-formas"||id==="e2-medidas")return 15;
     return this.targets.some(target=>target.id===id)?7:0;
@@ -153,9 +156,10 @@ class StagePractice {
     }
   }
   sync(client,reply){
-    if(reply.stageTwo){
-      client.journey.stageTwo=reply.stageTwo;
-      this.restore(reply.stageTwo);
+    const progress=reply[this.progressKey];
+    if(progress){
+      client.journey[this.progressKey]=progress;
+      this.restore(progress);
     }
     if(Number.isSafeInteger(reply.credits))client.journey.credits=reply.credits;
   }
@@ -172,7 +176,7 @@ class StagePractice {
     const final=site.id==="e2-final",questions=lesson?.questions;
     // Previously assigned six-item finals remain available for resume and review.
     const legacy=final&&questions?.length===6&&questions.every(q=>q.part==null);
-    if(!size||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||!Array.isArray(questions)||(!legacy&&questions.length!==size))
+    if(!size||lesson?.stage!==this.stage||lesson.id!==site.id||!lesson.roundId||!Array.isArray(questions)||(!legacy&&questions.length!==size))
       throw new Error("Desafio indisponível. Reabra a atividade.");
     if(final&&!legacy){
       const levels={easy:14,medium:7,hard:7};
@@ -186,7 +190,7 @@ class StagePractice {
       choiceIndex:questions[i].choices.findIndex(c=>c.id===r.choiceId),correct:r.correct
     }));
     return {
-      id:site.id,nome,site,stage:2,roundId:lesson.roundId,number:lesson.number,extra:size===7,
+      id:site.id,nome,site,stage:this.stage,roundId:lesson.roundId,number:lesson.number,extra:size===7,
       responses,result:lesson.result,
       perguntas:questions.map(q=>[q.prompt,q.choices.map(c=>c.text),
         q.choices.find(c=>c.id===q.correctChoiceId)?.text??null,"",""]),
