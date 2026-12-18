@@ -121,8 +121,11 @@ class StagePractice {
       .filter(site=>this.results.has(site.id))
       .map(site=>({planetId:site.id,label:site.label}));
   }
+  usesBank(id){
+    return id==="e2-reta"||id==="e2-formas"||id==="e2-medidas";
+  }
   createBankRound(site,lesson){
-    if(site.id!=="e2-reta"||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||lesson.questions?.length!==15)
+    if(!this.usesBank(site.id)||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||lesson.questions?.length!==15)
       throw new Error("Treino indisponível. Reabra o planeta.");
     const questions=lesson.questions;
     return {

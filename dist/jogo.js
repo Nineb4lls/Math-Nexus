@@ -519,7 +519,7 @@ function showQuiz(){
 async function openTraining(site,finish){
   if(quiz||nexusBusy)return;
   let round;
-  if(nexus&&site.id==="e2-reta"){
+  if(nexus&&training.usesBank(site.id)){
     const stage=training,target=active;
     nexusBusy=true;lunarBusy(true);
     byId("storage-notice").hidden=true;

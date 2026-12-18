@@ -524,7 +524,7 @@ function trainingLesson(role){
     vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),app.ctx);
   }
   vm.runInContext('training=new StagePractice([],()=>{});',app.ctx);
-  app.ctx.openTraining({id:'e2-formas',nome:'Meu projeto de papel',activities:['solido','plana','molde']},()=>app.exited=true);
+  app.ctx.openTraining({id:'e2-local',nome:'Treino local',activities:['comprimento','perimetro','area']},()=>app.exited=true);
   return app;
 }
 
@@ -532,7 +532,7 @@ test('Stage two reuses the lesson screen and restricts answer markers to teacher
   for(const role of ['teacher','admin','student']){
     const app=trainingLesson(role),{nodes}=app;
     assert.equal(nodes.quiz.open,true);
-    assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · Meu projeto de papel');
+    assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · Treino local');
     assert.equal(nodes['quiz-progress'].textContent,'Questão 1 de 3');
     assert.equal(nodes['activity-track'].attrs['aria-valuemax'],'3');
     assert.match(nodes['activity-diagram'].innerHTML,/<svg /);
@@ -582,15 +582,16 @@ test('Stage two allows retries and reviews first answers without changing offici
   assert.equal(app.storage.size,0);
 });
 
-test('Ao infinito e além presents all 15 bank questions, keeps retries local and does not fall back on an error',async()=>{
+for(const site of [{id:'e2-reta',nome:'Ao infinito e além'},{id:'e2-formas',nome:'Meu projeto de papel'},{id:'e2-medidas',nome:'Ao redor e dentro das figuras'}])
+test(site.nome+' presents all 15 bank questions, keeps retries local and does not fall back on an error',async()=>{
   const app=trainingLesson('student'),{ctx,nodes}=app;
   nodes.quiz.emit('cancel');
   nodes.universo.classList.toggle=(name,on)=>on?nodes.universo.classes.add(name):nodes.universo.classes.delete(name);
   ctx.document.createElementNS=()=>new Element();
   vm.runInContext(fs.readFileSync(path.join(root,'mapas.js'),'utf8'),ctx);
-  const site={id:'e2-reta',nome:'Ao infinito e além'},requests=[];
+  const requests=[];
   const questions=Array.from({length:15},(_,i)=>({
-    id:'e2-reta-q'+i,story:'A sonda avançou.',prompt:'Qual é a marca?',
+    id:site.id+'-q'+i,story:'A sonda avançou.',prompt:'Qual é a marca?',
     choices:['12','15','18','21'].map((text,i)=>({id:'c'+i,text})),
     art:{type:'tempo',w:420,h:130,alt:'Uma reta.',items:[['t',200,64,'?',20,'#17294D']]}
   }));
@@ -598,6 +599,7 @@ test('Ao infinito e além presents all 15 bank questions, keeps retries local an
   ctx.MathNexusConnection.request=async(path,body)=>{
     requests.push([path,body]);
     if(unavailable)throw new Error('Banco indisponível.');
+    assert.equal(body.planetId,site.id);
     if(path==='/training')return {id:site.id,stage:2,roundId:'visit',questions};
     assert.equal(path,'/training-answer');
     return {correct:body.choiceId==='c2'};
@@ -607,7 +609,7 @@ test('Ao infinito e além presents all 15 bank questions, keeps retries local an
   unavailable=false;
   await ctx.openTraining(site,()=>exits++);
   assert.equal(nodes['quiz-progress'].textContent,'Questão 1 de 15');
-  assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · Ao infinito e além');
+  assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · '+site.nome);
   assert.equal(nodes['activity-story'].textContent,questions[0].story);
   assert.equal(nodes.question.textContent,questions[0].prompt);
   assert.equal(nodes['activity-diagram'].children[0].attrs['aria-label'],'Uma reta.');

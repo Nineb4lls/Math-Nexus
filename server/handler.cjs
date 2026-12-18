@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
+const {STAGE_TWO_BANKS,stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -130,12 +130,13 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       const journey=record=>publicJourney(record,student.role,studentAnswerKey);
       const path='students/'+session.uid;
       if(route==='/api/math/training'){
-        requireValue(body.planetId==='e2-reta',400,'Treino inválido.');
+        requireValue(STAGE_TWO_BANKS.includes(body.planetId),400,'Treino inválido.');
         if(student.role!=='admin'){
           const progress=await services.get(path);
           requireValue(PLANETS.every(id=>progress?.planets?.[id]?.completed===true),403,'Conclua a primeira etapa.');
         }
-        const bank=await services.get('banks/e2-reta');
+        const bank=await services.get('banks/'+body.planetId);
+        requireValue(bank?.planetId===body.planetId,503,'Banco de treino indisponível.');
         const {lesson,grading}=stageTwoRound(bank,student.role,session.training);
         await services.transaction(sessionPath,current=>{
           requireValue(current?.uid===session.uid&&current.expiresAt>now(),401,'Entre novamente pelo Nexus.');

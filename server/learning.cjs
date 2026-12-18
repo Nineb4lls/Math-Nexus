@@ -348,9 +348,10 @@ function submitAnswer(record,body,now=Date.now(),role=null){
 }
 // Stage two is still ungraded. Keep a short-lived key in the launch session,
 // never in the first system's attempt history or in a student's lesson payload.
+const STAGE_TWO_BANKS=Object.freeze(['e2-reta','e2-formas','e2-medidas']);
 function stageTwoRound(bank,role,previous,pick=randomInt){
-  const id='e2-reta';
-  requireValue(bank?.stage===2&&bank.planetId===id&&bank.questions?.length===300,503,'Banco de Ao infinito e além indisponível.');
+  const id=bank?.planetId;
+  requireValue(STAGE_TWO_BANKS.includes(id)&&bank.stage===2&&bank.questions?.length===300,503,'Banco de treino indisponível.');
   const groups=validateBank(bank);
   const questions=groups.map((group,index)=>{
     const pool=group.filter(q=>q.id!==previous?.items?.[index]?.id);
@@ -365,7 +366,7 @@ function stageTwoRound(bank,role,previous,pick=randomInt){
   };
 }
 function gradeStageTwo(round,{planetId,roundId,questionId,choiceId}){
-  requireValue(round?.id==='e2-reta'&&planetId===round.id&&roundId===round.roundId,409,'O treino mudou. Reabra o planeta.');
+  requireValue(STAGE_TWO_BANKS.includes(round?.id)&&planetId===round.id&&roundId===round.roundId,409,'O treino mudou. Reabra o planeta.');
   const item=round.items.find(q=>q.id===questionId);
   requireValue(item&&item.choices.includes(choiceId),400,'Questão ou alternativa inválida.');
   return {correct:choiceId===item.answerId};
@@ -487,4 +488,4 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     }:null}];
   }))};
 }
-module.exports={stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};
+module.exports={STAGE_TWO_BANKS,stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};

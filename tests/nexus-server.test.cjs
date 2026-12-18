@@ -1746,11 +1746,13 @@ test('a student with no credits can save any colors without purchasing anything'
   assert.equal(loaded.workshop.ovniPreview,undefined);
 });
 
-test('Etapa 2 draws only the e2-reta bank and grades in the session without changing stage one',async()=>{
-  const s=setup(),body={planetId:'e2-reta'},url='/training';
+for(const [planetId,title] of [['e2-reta','Ao infinito e além'],['e2-formas','Meu projeto de papel'],['e2-medidas','Ao redor e dentro das figuras']])
+test('Etapa 2 draws only the '+planetId+' bank and grades in the session without changing stage one',async()=>{
+  const s=setup(),body={planetId},url='/training';
+  const other=planetId==='e2-reta'?'e2-formas':'e2-reta';
   const fixture=bank();
-  const approved={...fixture,stage:2,planetId:'e2-reta',title:'Ao infinito e além',questions:Array.from({length:300},(_,i)=>({
-    ...fixture.questions[Math.floor(i/2)],id:'e2-reta-q'+i,story:'Na trilha.',art:{type:'tempo',items:[['t',32,24,'?',18,'#14213f']]},
+  const approved={...fixture,stage:2,planetId,title,questions:Array.from({length:300},(_,i)=>({
+    ...fixture.questions[Math.floor(i/2)],id:planetId+'-q'+i,story:'Na trilha.',art:{type:'tempo',items:[['t',32,24,'?',18,'#14213f']]},
     choices:['yes','no','other','fourth'].map((id,n)=>({id,text:String(n+1)}))
   }))};
   const headers=async uid=>{const a=await s.login(uid);return {cookie:a.cookie,'x-math-csrf':a.csrf};};
@@ -1763,21 +1765,24 @@ test('Etapa 2 draws only the e2-reta bank and grades in the session without chan
   assert.equal((await s.request(url,{planetId:'soma'},a)).statusCode,400);
   assert.equal((await s.request(url,{planetId:'e2-saltos'},a)).statusCode,400);
   assert.equal((await s.request(url,body,a)).statusCode,503);
-  s.data.set('banks/e2-reta',{...approved,stage:1});
+  s.data.set('banks/'+planetId,{...approved,stage:1});
   assert.equal((await s.request(url,body,a)).statusCode,503);
-  s.data.set('banks/e2-reta',approved);
+  s.data.set('banks/'+planetId,{...approved,planetId:other});
+  assert.equal((await s.request(url,body,a)).statusCode,503);
+  s.data.set('banks/'+planetId,approved);
   const {statusCode,body:round}=await s.request(url,body,a);
   assert.equal(statusCode,200);assert.equal(round.stage,2);assert.equal(round.id,body.planetId);
   assert.equal(round.questions.length,15);
   assert.doesNotMatch(JSON.stringify(round),/answerId|correctChoiceId|explanation|grading/);
   for(const [i,q] of round.questions.entries()){
     assert.equal(q.position,i+1);assert.equal(q.difficulty,['easy','medium','hard'][Math.floor(i/5)]);
-    assert.match(q.id,/^e2-reta-/);assert.equal(q.story,'Na trilha.');assert.ok(q.art.items.length);
+    assert.ok(q.id.startsWith(planetId+'-'));assert.equal(q.story,'Na trilha.');assert.ok(q.art.items.length);
   }
   const send=(h,choiceId='yes',extra={})=>s.request('/training-answer',{...body,roundId:round.roundId,questionId:round.questions[0].id,choiceId,...extra},h);
   assert.equal((await send(b)).statusCode,409);
   assert.equal((await send(a,'invalid')).statusCode,400);
   assert.equal((await send(a,'yes',{questionId:'soma-p1-v1'})).statusCode,400);
+  assert.equal((await send(a,'yes',{planetId:other})).statusCode,409);
   assert.deepEqual((await send(a,'no')).body,{correct:false});
   assert.deepEqual((await send(a)).body,{correct:true});
   const next=(await s.request(url,body,a)).body;
