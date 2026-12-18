@@ -230,17 +230,17 @@ class StarJourney {
   homeCamera(i) {
     const p=this.worlds[i],portrait=this.portrait,orbit=ORBITS[i],hasMoons=orbit.moons.length>0;
     const workshop=i===WORKSHOP_INDEX;
-    const secondWithMoons=hasMoons&&this.chart.layout.stage===2;
-    const narrowSystem=portrait&&secondWithMoons;
+    const compact=hasMoons&&this.chart.layout.stage>=2;
+    const narrowSystem=portrait&&compact;
     // Keep both lunar orbits clear of the long titles in the left column.
-    const x=this.w*(portrait?(workshop?.58:.54):secondWithMoons?.70:hasMoons?.675:.713);
+    const x=this.w*(portrait?(workshop?.58:.54):compact?.70:hasMoons?.675:.713);
     const y=narrowSystem?this.h*limit(.31+(this.h-570)*.00022,.31,.38):
       this.h*(portrait?(this.h<630?.335:.365):.53)+(hasMoons?this.h*.03:0);
     let radius=portrait?Math.min(this.w*.36,this.h*.195):Math.min(this.h*.378,this.w*.25);
     if(DESTINATIONS[i].rings)radius*=portrait?.78:.75;
     if(workshop)radius*=portrait?.81:.77;
     if(hasMoons){
-      const span=portrait?.43:secondWithMoons?.265:.30;
+      const span=portrait?.43:compact?.265:.30;
       radius=Math.min(radius,this.w*span*p.r/orbit.reach,this.h*.285);
     }
     if(narrowSystem)radius=Math.min(radius,this.h*limit(.08+(this.h-570)*.00009,.08,.118));
@@ -559,7 +559,7 @@ class StarJourney {
         if(!pt){pen=false;continue;}
         if(pen)c.lineTo(pt.x,pt.y);else c.moveTo(pt.x,pt.y);pen=true;
       }
-      c.globalAlpha=alpha;c.strokeStyle=i===this.current?(SOL.blue?"rgba(107,225,255,.66)":"rgba(224,186,105,.51)"):"rgba(153,181,201,.35)";c.stroke();
+      c.globalAlpha=alpha;c.strokeStyle=i===this.current?(SOL.violet?"rgba(201,151,255,.70)":SOL.blue?"rgba(107,225,255,.66)":"rgba(224,186,105,.51)"):"rgba(153,181,201,.35)";c.stroke();
     }
     if(cam.map>.55){
       const strength=ease((cam.map-.55)/.45);
@@ -607,7 +607,11 @@ class StarJourney {
     if(cam.map<.035&&(p.x+r<0||p.x-r>this.w||p.y+r<0||p.y-r>this.h))return;
     if(p.x+reach<0||p.x-reach>this.w||p.y+reach<0||p.y-reach>this.h)return;
     const c=this.sky,glow=c.createRadialGradient(p.x,p.y,0,p.x,p.y,reach);
-    if(SOL.blue){
+    if(SOL.violet){
+      glow.addColorStop(0,"#fff3ff");glow.addColorStop(.28,"#f2bcffdf");
+      glow.addColorStop(.34,"#db8bff9a");glow.addColorStop(.46,"#b361ff50");
+      glow.addColorStop(.66,"#8d55f91d");glow.addColorStop(1,"#864af500");
+    }else if(SOL.blue){
       glow.addColorStop(0,"#e1ffff");glow.addColorStop(.28,"#8beaffda");
       glow.addColorStop(.34,"#45ccff92");glow.addColorStop(.46,"#398cff43");
       glow.addColorStop(.66,"#527aff14");glow.addColorStop(1,"#4659fb00");
@@ -756,7 +760,7 @@ class StarJourney {
     this.planets.begin(this.w,this.h,cam.f,cam.map);
     const sun=this.project(SOL,cam);
     if(sunAlpha>.003&&sun&&sun.depth>SOL.r*.85&&sun.x+sun.k*SOL.r*1.4>0&&sun.x-sun.k*SOL.r*1.4<this.w&&sun.y+sun.k*SOL.r*1.4>0&&sun.y-sun.k*SOL.r*1.4<this.h)
-      this.planets.star([SOL.x-cam.x,cam.y-SOL.y,cam.z-SOL.z],SOL.r,this.mapAttitude(rotY(this.clock*.034)),sunAlpha,SOL.blue);
+      this.planets.star([SOL.x-cam.x,cam.y-SOL.y,cam.z-SOL.z],SOL.r,this.mapAttitude(rotY(this.clock*.034)),sunAlpha,SOL.palette);
 
     let exterior=null;
     const labelObstacles=[];

@@ -10,8 +10,8 @@ const lessonStaff=adminAccess||nexus?.session?.student?.role==="teacher";
 const canViewAnswerKey=()=>lessonStaff||
   (nexus?.session?.student?.role==="student"&&nexus.journey?.canViewAnswerKey===true);
 const canSkipLessonVideo=()=>lessonStaff&&nexus.journey?.canSkipVideo===true;
-let training=null;
-const lastAccessible=()=>training?training.worlds.length-1:adminAccess?total-1:firstIncomplete();
+let training=null,preview=null;
+const lastAccessible=()=>preview||training?WORKSHOP_INDEX-1:adminAccess?total-1:firstIncomplete();
 let nexusBusy=false;
 const visitKey=storageKey+".ultimo-planeta";
 const total=WORLDS.length;
@@ -190,11 +190,13 @@ let scene,oficina;
 function enterSystem(stage){
   if(view!=="galaxy")return;
   training=stage.training??null;
+  preview=stage.preview??null;
   const changed=selectSolarSystem(stage.worlds);
-  const to=training?training.lastPlanet:landingPlanet();
+  const to=(preview||training)?.lastPlanet??landingPlanet();
   const destination=DESTINATIONS[to].nome;
-  byId("universo").dataset.system=training?"2":"1";
-  byId("sun-name").textContent=training?"Aurora":"Sol";
+  byId("universo").dataset.system=String(ORBIT_LAYOUT.stage??1);
+  byId("sun-name").textContent=SOL.name??"Sol";
+  byId("mapa-title").textContent=preview?"Etapa 3 · Atividades em preparação":"Sistema solar";
   if(!scene||changed)buildDestinations();
   if(!scene){
     scene=new StarJourney(to,placeMap,flightProgress);
@@ -202,26 +204,34 @@ function enterSystem(stage){
   }else if(changed)scene.changeSystem(to);
   scene.isConquered=i=>planetState(i)==="complete";
   scene.isPerfect=i=>{
+    if(preview)return false;
     if(!training)return perfect(i);
     const result=training.results.get(DESTINATIONS[i].id);
     return result?.state==="complete"&&result.correct===result.total&&(!result.number||result.number===1);
   };
   for(const target of scene.moonTargets||[])target.button.hidden=true;
-  scene.canPlayMoon=i=>!!training||adminAccess||complete(i);
-  scene.moonTargets=training?training.targets:nexus?moonChallenges.map(item=>({
+  scene.canPlayMoon=i=>!!preview||!!training||adminAccess||complete(i);
+  scene.moonTargets=preview?preview.targets:training?training.targets:nexus?moonChallenges.map(item=>({
     ...item,button:byId(item.buttonId),satellite:ORBITS[item.world].moons[item.index]
   })):[];
   scene.moonResult=moon=>{
+    if(preview)return null;
     if(training)return training.status(moon.id)==="complete"?training.results.get(moon.id):null;
     if(!nexus)return null;
     const target=scene.moonTargets.find(item=>item.satellite===moon);
     return target&&nexus.moonAttempt(target.id)?.result;
   };
-  if(training||nexus)updateMoonLabel();
+  if(preview||training||nexus)updateMoonLabel();
   switchView("jump");nav("Pular voo","ir-icon");
   byId("nav").focus({preventScroll:true});
   announce("Salto para o sistema solar.");
   const dock=skipped=>{
+    if(preview){
+      active=scene.current=to;
+      showSystemMap(true);
+      announce("Etapa 3. Explore o sistema Íris. As atividades estão em preparação.");
+      return;
+    }
     home(to,{instant:skipped||scene.reduced.matches});
     announce("Você chegou "+DESTINATIONS[to].destino+".");
   };
@@ -241,7 +251,8 @@ const stages=[
   {key:storageKey,worlds:WORLDS,enter(){enterSystem(this);}},
   {key:"math-nexus.espacial.etapa2.v1",worlds:SECOND_SYSTEM_WORLDS,
     training:new StagePractice(SECOND_SYSTEM_WORLDS,beginMoonLanding,nexus?(nexus.journey.stageTwo||{}):undefined),enter(){enterSystem(this);}},
-  {key:"math-nexus.espacial.etapa3.v1",worlds:[]}
+  {key:"math-nexus.espacial.etapa3.v1",worlds:THIRD_SYSTEM_WORLDS,
+    preview:{lastPlanet:0,targets:createMoonTargets(THIRD_SYSTEM_WORLDS,beginMoonLanding)},enter(){enterSystem(this);}}
 ];
 const galaxy=new GalaxyMenu(stages,stage=>{
   if(stage.key===storageKey)return galaxyProgress({solved,completed},WORLDS);
@@ -321,16 +332,17 @@ function returnToGalaxy(){
   });
 }
 byId("voltar-galaxia").addEventListener("click",returnToGalaxy);
-const lessonStates={pending:"Pendente",incomplete:"Incompleto",complete:"Completo"};
+const lessonStates={pending:"Pendente",incomplete:"Incompleto",complete:"Completo",preparing:"Em preparação"};
 function planetState(i){
   if(training)return training.status(DESTINATIONS[i].id);
+  if(preview)return "preparing";
   return complete(i)?"complete":finished(i)?"incomplete":"pending";
 }
 function updatePlanetStatus(i){
   const workshop=i===WORKSHOP_INDEX;
   const status=byId("lesson-status"),reset=byId("reset-challenge");
   status.hidden=workshop;
-  reset.hidden=workshop||!adminAccess;
+  reset.hidden=workshop||!adminAccess||!!preview;
   reset.disabled=reset.hidden||!resetOptions(i).length;
   if(workshop)return;
   const state=planetState(i);
@@ -340,17 +352,19 @@ function updatePlanetStatus(i){
 function home(i,options={}){
   const {instant=false,focus=true,record=true}=options;
   active=i;scene.current=i;
-  if(record&&training){if(i!==WORKSHOP_INDEX)training.lastPlanet=i;}
+  if(record&&(preview||training)){if(i!==WORKSHOP_INDEX)(preview||training).lastPlanet=i;}
   else if(record)rememberLanding(i);
   switchView("home");scene.setView("home",i,instant);nav("Sistema solar","mapa-icon");
   const world=DESTINATIONS[i],workshop=i===WORKSHOP_INDEX,final=i===total-1;
   const planet=byId("orbitar");
-  planet.setAttribute("aria-describedby",workshop?"ajuda-oficina":training&&!nexus?"ajuda-treino":"ajuda-planeta");
-  planet.setAttribute("aria-label",workshop?"Entrar na oficina":training&&!nexus?"Treinar em "+world.nome:"Abrir aula: "+world.nome);
+  const upcoming=preview&&!workshop;
+  planet.setAttribute("aria-describedby",workshop?"ajuda-oficina":upcoming?"ajuda-giro":training&&!nexus?"ajuda-treino":"ajuda-planeta");
+  planet.setAttribute("aria-label",workshop?"Entrar na oficina":upcoming?world.nome+" · Em preparação":training&&!nexus?"Treinar em "+world.nome:"Abrir aula: "+world.nome);
   byId("title-prefix").textContent=world.prefixo;byId("title-name").textContent=world.nome;
   byId("home").classList.toggle("long",world.nome.length>8);
   const status=byId("etapa");
-  status.textContent=!training&&final&&allComplete()?"Expedição concluída":"";
+  status.textContent=upcoming?"Etapa 3 · "+(world.final?"Planeta 5":world.moons.length===1?"1 lua":"2 luas"):
+    !preview&&!training&&final&&allComplete()?"Expedição concluída":"";
   status.hidden=!status.textContent;
   updatePlanetStatus(i);
   if(focus)byId("world-title").focus({preventScroll:true});
@@ -359,6 +373,7 @@ const resetDialog=byId("reset-confirm");
 const resetScope=byId("reset-scope");
 let resetChoices=[];
 function resetOptions(i){
+  if(preview)return [];
   if(training)return training.resetOptions(i);
   const world=WORLDS[i];
   const main={planetId:world.id,label:"Planeta · "+world.nome,attemptId:nexus.journey.planets[world.id]?.attempt?.id};
@@ -472,6 +487,13 @@ const moonChallenges=[
   {id:"lua-economia",world:4,index:0,buttonId:"moon-savings",label:"Lua da Economia"}
 ];
 function updateMoonLabel(){
+  if(preview){
+    for(const {button,label} of preview.targets){
+      button.title=label+" · Em preparação";
+      button.setAttribute("aria-label",button.title);
+    }
+    return;
+  }
   if(training){
     for(const {id,button,label} of training.targets){
       const result=training.results.get(id);
@@ -557,6 +579,11 @@ async function openMoonLesson(item=moonChallenges[0]){
   }finally{nexusBusy=false;}
 }
 function beginMoonLanding(item){
+  if(preview){
+    if(view==="home"&&item.world===active&&preview.targets.includes(item))
+      byId("lesson-status-text").textContent="Lua "+(item.index+1)+" em preparação";
+    return;
+  }
   if((!nexus&&!training)||nexusBusy||view!=="home"||active!==item.world||!scene.canPlayMoon(item.world)||quiz||scene.tween||scene.lessonLanding||scene.lessonTakeoff)return;
   if(scene.lessonDocked){leaveLandedPlanet(()=>beginMoonLanding(item));return;}
   lunarBusy(true);nexusBusy=true;
@@ -573,6 +600,7 @@ function beginMoonLanding(item){
 }
 for(const item of moonChallenges)byId(item.buttonId).addEventListener("click",()=>beginMoonLanding(item));
 function openLesson(prepared=false){
+  if(preview&&active!==WORKSHOP_INDEX)return;
   if(training&&active!==WORKSHOP_INDEX){
     if(view!=="home"||nexusBusy)return;
     openTraining(training.worlds[active],()=>{
@@ -602,6 +630,10 @@ async function prepareNexusLesson(){
 function beginLessonLanding(){
   if(nexusBusy)return;
   if(view!=="home"||quiz||scene.lessonLanding||scene.lessonTakeoff)return;
+  if(preview&&active!==WORKSHOP_INDEX){
+    byId("lesson-status-text").textContent=DESTINATIONS[active].final?"Desafio em preparação":"Atividade em preparação";
+    return;
+  }
   if(active===WORKSHOP_INDEX||(!training&&finished(active))||scene.lessonDocked){openLesson();return;}
   if(!training){
     try{mergeSavedProgress(readState());}catch{progressIssue();}

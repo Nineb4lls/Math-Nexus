@@ -194,7 +194,7 @@ test('lunar flights clear the parent and moon in portrait and landscape',()=>{
 
 test('Each system has distinct lunar materials and one classic moon, separate from planet textures',()=>{
   const ctx=setup();
-  const stages=vm.runInContext(`[WORLDS,SECOND_SYSTEM_WORLDS].map(worlds=>{
+  const stages=vm.runInContext(`[WORLDS,SECOND_SYSTEM_WORLDS,THIRD_SYSTEM_WORLDS].map(worlds=>{
     selectSolarSystem(worlds);
     return ORBITS.flatMap(o=>o.moons.map(m=>moonSurface(m)));
   })`,ctx);

@@ -99,8 +99,16 @@ function selectSolarSystem(worlds){
   ORBIT_LAYOUT=new OrbitalLayout(DESTINATIONS);
   ORBITS=ORBIT_LAYOUT.orbits;
   SOL=ORBIT_LAYOUT.star;
-  ORBIT_LAYOUT.stage=worlds===SECOND_SYSTEM_WORLDS?2:1;
+  ORBIT_LAYOUT.stage=worlds===THIRD_SYSTEM_WORLDS?3:worlds===SECOND_SYSTEM_WORLDS?2:1;
   SOL.blue=ORBIT_LAYOUT.stage===2;
+  if(SOL.blue){
+    SOL.name="Aurora";
+    SOL.palette=[.12,.39,1, .09,.81,.18, 1,.08,0];
+  }else if(ORBIT_LAYOUT.stage===3){
+    SOL.name="Íris";
+    SOL.violet=true;
+    SOL.palette=[.70,.24,1, .22,.50,.12, .43,.38,.08];
+  }
   return true;
 }
 const orbitalPoint=(i,t,berth=false)=>ORBIT_LAYOUT.pointAt(i,t,berth);
@@ -237,8 +245,8 @@ class SolarChart {
     const portrait=w/h<.9;
     this.layout=layout;
     this.w=w;this.h=h;this.centerY=h*(portrait?.56:.54);
-    // Fit the second system along the long edge of a phone, leaving its moons readable.
-    const vertical=portrait&&layout.stage===2;
+    // Keep the more densely populated moon orbits readable on phones.
+    const vertical=portrait&&layout.stage>=2;
     this.mapRoll=vertical?Math.PI/2:0;
     this.incline=vertical?limit(.92*w/h,.43,.82):portrait?.86:limit(h/w*.81+.02,.33,.65);
     // Reserve space for the vertical counters even when the orbital disk rotates.

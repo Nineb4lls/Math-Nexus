@@ -421,8 +421,7 @@ class OrbitRenderer {
   begin(w,h,focal,chartFill){
     this.w=w;this.h=h;this.focal=focal;this.chartFill=chartFill;this.solid=[];this.transparent=[];
   }
-  star(center,r,orientation,alpha=1,blue=false){
-    const palette=blue?[.12,.39,1, .09,.81,.18, 1,.08,0]:null;
+  star(center,r,orientation,alpha=1,palette=null){
     this.solid.push({kind:MATERIAL.star,palette,center,size:r,mesh:this.atmosphere,orientation,i:this.textures.length,alpha,tint:[1,.7,.2],ringAxis:[0,1,0],thrust:1,light:SUN});
   }
   planet(i,center,r,screenR,orientation,ringRotation,alpha,light,world=WORLDS[i],whiteGlow=0){

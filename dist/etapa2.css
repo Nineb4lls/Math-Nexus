@@ -1,13 +1,16 @@
 #universo[data-system="2"] #sun-name{color:#b7f3ff;text-shadow:0 0 10px #2087df,0 1px 3px #000}
+#universo[data-system="3"] #sun-name{color:#f3daff;text-shadow:0 0 10px #bb70ff,0 1px 3px #000}
+.lesson-status[data-state="preparing"]{background:#291d46b8;border-color:#c099ff65;color:#dec1ff}
+#universo[data-system="3"] .where.future{color:#dfcaff}
 @media(max-width:600px){
-  #universo[data-system="2"] #sun-name{display:none}
+  #universo:is([data-system="2"],[data-system="3"]) #sun-name{display:none}
 }
 @media(min-aspect-ratio:9/10){
-  #universo[data-system="2"] .home.long{max-width:35vw}
-  #universo[data-system="2"] #title-name{text-wrap:balance}
+  #universo:is([data-system="2"],[data-system="3"]) .home.long{max-width:35vw}
+  #universo:is([data-system="2"],[data-system="3"]) #title-name{text-wrap:balance}
 }
 @media(min-aspect-ratio:9/10) and (max-width:850px){
-  #universo[data-system="2"] .home.long h1{font-size:min(4.8vw,9.2vh)}
+  #universo:is([data-system="2"],[data-system="3"]) .home.long h1{font-size:min(4.8vw,9.2vh)}
 }
 #activity-diagram[data-kind="training"] text{font-size:20px;font-weight:700;text-anchor:middle}
 @media(max-width:680px){

@@ -1,18 +1,18 @@
 "use strict";
 
-// Each stage uses the same per-planet question counts as the existing solar system.
-// An empty world list reserves a destination until that system has missions of its own.
+// Only completed planets and their final unlock the next system.
+// A preview has destinations but no progress, even for an administrator.
 function galaxyStageStates(stages, getProgress, admin=false) {
   let unlocked = true;
   return stages.map(stage => {
-    const progress = getProgress(stage);
+    const progress = stage.preview ? [] : getProgress(stage);
     const total = stage.worlds.length;
-    const completed = stage.training
+    const completed = stage.preview ? 0 : stage.training
       ? stage.worlds.filter(world => stage.training.connected && stage.training.status(world.id) === "complete").length
       : stage.worlds.filter((world, i) => progress[i] >= world.perguntas.length).length;
     const done = unlocked && total > 0 && completed === total;
     const state = {unlocked:admin||unlocked, done, total, completed, started: progress.some(n => n > 0)};
-    unlocked = done && !stage.training;
+    unlocked = done;
     return state;
   });
 }
@@ -75,9 +75,12 @@ class GalaxyMenu {
     if (!state.unlocked && state.total) {
       title = "Etapa " + (index + 1) + " bloqueada";
       detail = "Conclua a Etapa " + index + " para liberar.";
-    } else if (this.stages[index].training && !this.stages[index].training.connected) {
-      title = "Etapa " + (index + 1) + " · Treino";
-      detail = "3 planetas · 6 luas · 1 desafio final";
+    } else if (this.stages[index].preview || (this.stages[index].training && !this.stages[index].training.connected)) {
+      const {worlds,preview} = this.stages[index];
+      const planets = worlds.filter(w => !w.final).length;
+      const moons = worlds.reduce((count,w) => count + w.moons.length,0);
+      title = "Etapa " + (index + 1) + (preview ? " · Atividades em preparação" : " · Treino");
+      detail = planets + " planetas · " + moons + " luas · 1 desafio final";
     } else if (!state.total) {
       title = "Etapa " + (index + 1);
       detail = "As missões deste sistema estão em preparação.";
@@ -86,7 +89,7 @@ class GalaxyMenu {
     document.getElementById("leitura-detalhe").textContent = detail;
     const meter = document.getElementById("leitura-progresso");
     meter.replaceChildren();
-    meter.hidden = !state.unlocked || !state.total || Boolean(this.stages[index].training && !this.stages[index].training.connected);
+    meter.hidden = !state.unlocked || !state.total || Boolean(this.stages[index].preview) || Boolean(this.stages[index].training && !this.stages[index].training.connected);
     if (!meter.hidden) {
       for (let i = 0; i < state.total; i++) {
         const tick = document.createElement("i");

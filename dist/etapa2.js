@@ -96,6 +96,19 @@ function practiceQuestion(kind,random=Math.random){
     n+unit,[n-2,n+2,w+h,n+1,n-1].map(k=>k+unit),`Retângulo com ${h} linhas e ${w} colunas de quadrados iguais.`,art);
 }
 
+// Both lessons and map previews use the same targets on the moving moons.
+function createMoonTargets(worlds,visitMoon){
+  return worlds.flatMap((w,world)=>w.moons.map((satellite,index)=>{
+    const button=document.createElement("button");
+    button.type="button";button.className="moon-extra";button.hidden=true;
+    const label="Lua "+(index+1)+(satellite.label?" · "+satellite.label:" do "+w.nome);
+    const item={world,index,satellite,button,label,id:satellite.id};
+    button.addEventListener("click",()=>visitMoon(item));
+    byId("universo").append(button);
+    return item;
+  }));
+}
+
 // The map reads the signed-in student's progress, including interrupted activities.
 class StagePractice {
   static finalTopics=[
@@ -109,15 +122,7 @@ class StagePractice {
   ];
   constructor(worlds,visitMoon,progress){
     this.worlds=worlds;this.lastPlanet=0;this.results=new Map();
-    this.targets=worlds.flatMap((w,world)=>w.moons.map((satellite,index)=>{
-      const button=document.createElement("button");
-      button.type="button";button.className="moon-extra";button.hidden=true;
-      const label="Lua "+(index+1)+" · "+satellite.label;
-      const item={world,index,satellite,button,label,id:satellite.id};
-      button.addEventListener("click",()=>visitMoon(item));
-      byId("universo").append(button);
-      return item;
-    }));
+    this.targets=createMoonTargets(worlds,visitMoon);
     this.connected=progress!==undefined;
     if(this.connected)this.restore(progress);
   }
