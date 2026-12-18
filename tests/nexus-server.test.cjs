@@ -2000,22 +2000,80 @@ test('all six moons pay by correct answers, even below 70%, with one perfect bon
   assert.ok(replay.questions.every(q=>!moon.questions.some(prev=>prev.id===q.id)));
 });
 
-test('the six-question final draws two items per planet and doubles only a first perfect result',async()=>{
-  for(const [first,points,credits] of [[6,400,200],[5,167,83],[4,0,0]]){
-    const {open,finish,record}=await secondSystem();
+test('the second final draws four distinct skills per mission, passes at 20/28 and doubles only the first perfect attempt',async()=>{
+  const parts=[['e2-reta',1],['e2-reta',2],['e2-reta',3],['e2-formas',1],['e2-formas',2],['e2-medidas',1],['e2-medidas',2]];
+  for(const [first,points,credits] of [[28,400,200],[27,193,96],[20,143,71],[19,0,0]]){
+    const {open,finish,record,reply,login}=await secondSystem();
     const a=await open('e2-final');
-    assert.deepEqual(a.questions.map(q=>q.difficulty),['easy','easy','medium','medium','hard','hard']);
-    for(const id of ['e2-reta','e2-formas','e2-medidas']){
-      const qs=record().stageTwo[a.id].questions.filter(q=>q.id.startsWith(id+'-'));
-      assert.equal(qs.length,2);
-      assert.notEqual(qs[0].mission,qs[1].mission);
+    assert.equal(a.questions.length,28);
+    assert.equal(new Set(a.questions.map(q=>q.id)).size,28);
+    assert.deepEqual(['easy','medium','hard'].map(d=>a.questions.filter(q=>q.difficulty===d).length),[14,7,7]);
+    assert.doesNotMatch(JSON.stringify(a),/answerId|correctChoiceId|explanation|grading/);
+    const slots=new Set();
+    for(const [i,q] of record().stageTwo[a.id].questions.entries()){
+      const part=Math.floor(i/4),[source,mission]=parts[part];
+      assert.ok(q.id.startsWith(source+'-'));
+      assert.equal(q.mission,mission);
+      slots.add(source+'/'+q.skill);
+      assert.equal(a.questions[i].position,i+1);
+      assert.equal(a.questions[i].part,part+1);
+      assert.deepEqual(a.questions[i].art,q.art);
     }
-    const result=await finish(a,first);
+    assert.equal(slots.size,28);
+    for(let i=0;i<7;i++)assert.equal((await reply(a,i)).statusCode,200);
+    await login();
+    const resumed=await open(a.id);
+    assert.equal(resumed.responses.length,7);
+    assert.deepEqual(resumed.questions,a.questions);
+    const result=await finish(resumed,first);
+    assert.equal(result.required,20);
     assert.deepEqual([result.points,result.credits],[points,credits]);
     assert.deepEqual([record().rankingPoints,record().credits],[80+points,33+credits]);
+    const review=await open(a.id);
+    assert.deepEqual(review.result,result);
     if(!result.passed){
-      const second=await finish(await open(a.id,a.roundId),6);
+      const next=await open(a.id,a.roundId);
+      const excluded=new Set(a.questions.map(q=>q.id));
+      assert.equal(next.questions.length,28);
+      assert.ok(next.questions.every(q=>!excluded.has(q.id)));
+      const second=await finish(next,28);
       assert.deepEqual([second.points,second.credits],[200,100]);
     }
+  }
+});
+
+test('old six-item finals stay intact for resume and review, then use the new format on an eligible retry',async()=>{
+  for(const score of [4,5]){
+    const {open,record,finish,s,login}=await secondSystem();
+    const questions=['e2-reta','e2-formas','e2-medidas'].flatMap(id=>{
+      const bank=s.data.get('banks/'+id);
+      return [bank.questions[0],bank.questions[100]];
+    });
+    record().stageTwo={'e2-final':{roundId:'legacy',number:1,title:'Desafio final',questions,startedAt:1,
+      responses:[{questionId:questions[0].id,choiceId:'yes',correct:true,activeMs:20}]}};
+    record().stageTwoSeen=questions.map(q=>q.id);
+    const resumed=await open('e2-final');
+    assert.equal(resumed.roundId,'legacy');assert.equal(resumed.questions.length,6);
+    const result=await finish(resumed,score);
+    assert.equal(result.required,5);
+    await login();
+    assert.deepEqual((await open('e2-final')).result,result);
+    if(score===4)assert.equal((await open('e2-final','legacy')).questions.length,28);
+    else assert.deepEqual([result.points,result.credits],[167,83]);
+  }
+});
+
+test('a missing, mixed or incomplete mission cannot start a partial final or change the wallet',async()=>{
+  for(const mutate of [
+    b=>{b.questions[0].mission=2;},
+    b=>{for(const q of b.questions)if(q.mission===3)q.mission=2;},
+    b=>{b.questions[1].skill='other';},
+    b=>{b.published=false;}
+  ]){
+    const {s,request,record}=await secondSystem();
+    mutate(s.data.get('banks/e2-reta'));
+    const saved=structuredClone(record());
+    assert.equal((await request('/training',{planetId:'e2-final'})).statusCode,503);
+    assert.deepEqual(record(),saved);
   }
 });

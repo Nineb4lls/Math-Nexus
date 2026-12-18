@@ -755,6 +755,8 @@ function renderQuestion(w){
   if(w.id==="final"){
     const part=nexus.journey.planets.final.attempt.questions[quiz.step].part;
     byId("activity-title").textContent=finalLessons[part-1].title;
+  }else if(w.id==="e2-final"&&art.topic){
+    byId("activity-title").textContent=art.topic;
   }
   const choices=byId("answers");choices.replaceChildren();
   byId("feedback").textContent="";byId("feedback").dataset.kind="";

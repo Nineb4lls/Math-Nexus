@@ -31,7 +31,9 @@ function allocation(pools,pick){
     }
     return memo.get(key);
   }
-  let easy=16,medium=8,hard=8;
+  // Balance the whole final: four questions per lesson, half easy and a quarter each
+  // medium and hard. The stages have different numbers of lessons.
+  let easy=pools.length*2,medium=pools.length,hard=pools.length;
   const total=count(0,easy,medium,hard);
   if(!total)return null;
   let index=pick(total);

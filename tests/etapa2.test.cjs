@@ -207,7 +207,7 @@ test('All six connected moons use seven questions and retain their own title and
   assert.equal(training.usesBank('e2-unknown'),false);
 });
 
-test('the connected map restores individual results, the six-question final and admin reset IDs',()=>{
+test('the connected map restores individual results, legacy final scores and admin reset IDs',()=>{
   const {training,second}=practiceScene();
   const [planet,moon]=[second[0],second[0].moons[0]];
   training.connected=true;
@@ -223,10 +223,31 @@ test('the connected map restores individual results, the six-question final and 
   assert.equal(training.status(second[1].id),'incomplete');
   assert.equal(training.status(second[2].id),'pending');
   assert.equal(training.status('e2-final'),'complete');
-  assert.equal(training.bankRoundSize('e2-final'),6);
+  assert.equal(training.bankRoundSize('e2-final'),28);
+  assert.equal(training.results.get('e2-final').total,6);
   const {galaxyStageStates}=system();
   const [state]=galaxyStageStates([{training,worlds:second}],()=>[15,4,0,6]);
   assert.equal(state.completed,1);
   training.restore();
   assert.equal(training.results.size,0);
+});
+
+test('the second final uses ordered topic blocks and restores legacy six-question visits',()=>{
+  const {second,training}=practiceScene(),site=second.at(-1);
+  const q=i=>({id:'q'+i,position:i+1,part:Math.floor(i/4)+1,difficulty:['easy','easy','medium','hard'][i%4],
+    prompt:'Qual é o número?',choices:[{id:'a',text:'10'},{id:'b',text:'20'}],art:{alt:'Reta'}});
+  const questions=Array.from({length:28},(_,i)=>q(i));
+  const open=items=>training.createBankRound(site,{stage:2,id:site.id,roundId:'active',questions:items});
+  const round=open(questions);
+  assert.equal(new Set(round.content.items.map(it=>it.topic)).size,7);
+  assert.equal(round.content.items[0].topic,'Ordem e localização dos números');
+  assert.equal(round.content.items[27].topic,'Área e perímetro');
+  assert.equal(round.extra,false);
+  assert.throws(()=>open(questions.slice(1)));
+  assert.throws(()=>open(questions.slice(0,6)));
+  assert.throws(()=>open(questions.map((q,i)=>i===4?{...q,part:1}:q)));
+  assert.throws(()=>open(questions.map((q,i)=>i===0?{...q,difficulty:'hard'}:q)));
+  const legacy=open(questions.slice(0,6).map(({part,...item})=>item));
+  assert.equal(legacy.perguntas.length,6);
+  assert.equal(legacy.content.items[0].topic,undefined);
 });

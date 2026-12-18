@@ -591,8 +591,8 @@ for(const site of [
   {id:'e2-final',nome:'Desafio final',final:true}
 ])
 test((site.nome||site.label)+' resumes, displays server rewards and never falls back on an error',async()=>{
-  const size=site.label?7:site.final?6:15;
-  const [points,credits]=site.label?[60,30]:site.final?[167,83]:[93,46];
+  const size=site.label?7:site.final?28:15;
+  const [points,credits]=site.label?[60,30]:site.final?[193,96]:[93,46];
   const app=trainingLesson('student',site.label?site:null),{ctx,nodes}=app;
   nodes.quiz.emit('cancel');
   nodes.universo.classList.toggle=(name,on)=>on?nodes.universo.classes.add(name):nodes.universo.classes.delete(name);
@@ -601,6 +601,7 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   const requests=[];
   const questions=Array.from({length:size},(_,i)=>({
     id:(site.label?'e2-medidas':site.id)+'-q'+i,story:'A sonda avançou.',prompt:'Qual é a marca?',
+    ...(site.final?{position:i+1,part:Math.floor(i/4)+1,difficulty:['easy','easy','medium','hard'][i%4]}:{}),
     choices:['12','15','18','21'].map((text,i)=>({id:'c'+i,text})),
     art:{type:'tempo',w:420,h:130,alt:'Uma reta.',items:[['t',200,64,'?',20,'#17294D']]}
   }));
@@ -642,7 +643,11 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   nodes.quiz.emit('cancel');
   await ctx.openTraining(site,()=>exits++);
   assert.equal(nodes['quiz-progress'].textContent,'Questão 2 de '+size);
-  for(let i=1;i<size;i++){await submit(2);app.next();}
+  for(let i=1;i<size;i++){
+    if(site.final&&i===4)assert.equal(nodes['activity-title'].textContent,'Cálculos na reta numérica');
+    if(site.final&&i===27)assert.equal(nodes['activity-title'].textContent,'Área e perímetro');
+    await submit(2);app.next();
+  }
   assert.equal(nodes['lesson-result-points'].textContent,'+'+points);
   assert.equal(nodes['lesson-result-credits'].textContent,'+'+credits);
   assert.equal(ctx.MathNexusConnection.journey.credits,29+credits);

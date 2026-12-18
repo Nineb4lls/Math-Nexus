@@ -396,23 +396,25 @@ function stageTwoGroups(banks,source){
   requireValue(bank.questions.every(q=>q.id.startsWith(source+'-')&&q.choices.length===4&&q.art?.type==='tempo'&&Array.isArray(q.art.items)),503,'Questões indisponíveis.');
   return groups;
 }
-// Keep the six-question final. Each planet contributes two different missions.
-// Rotate the levels so the final includes two easy, two medium and two hard items.
+// Each published mission supplies four items, just as each video does in stage one.
+// Select one candidate per original slot so variants of a skill never appear together.
+const STAGE_TWO_MISSIONS={'e2-reta':3,'e2-formas':2,'e2-medidas':2};
 function stageTwoFinal(banks,seen,pick){
-  const levels=[[],[],[]],shift=pick(3);
-  for(const [index,source] of STAGE_TWO_BANKS.entries()){
+  const lessons=STAGE_TWO_BANKS.flatMap(source=>{
     const groups=stageTwoGroups(banks,source);
-    let mission;
-    for(let step=0;step<2;step++){
-      const level=(index+shift+step)%3;
-      const pool=groups.slice(level*5,level*5+5).flat().filter(q=>q.mission!==mission);
-      requireValue(pool.length,503,'Conteúdo do desafio final indisponível.');
-      const q=trainingChoice(pool,seen,pick);
-      levels[level].push(q);
-      mission=q.mission;
+    const missions=Array.from({length:STAGE_TWO_MISSIONS[source]},()=>[]);
+    for(const group of groups){
+      const {mission,skill}=group[0];
+      requireValue(Number.isInteger(mission)&&missions[mission-1]&&skill&&
+        group.every(q=>q.mission===mission&&q.skill===skill),503,'Conteúdo do desafio final indisponível.');
+      missions[mission-1].push(trainingChoice(group,seen,pick));
     }
-  }
-  return levels.flat();
+    return missions;
+  });
+  const questions=finalQuestions(lessons,pick);
+  requireValue(questions&&questions.length===28&&new Set(questions.map(q=>q.id)).size===28,
+    503,'Não foi possível montar o desafio final da Etapa 2.');
+  return questions;
 }
 function stageTwoRound(banks,id,history=[],pick=randomInt){
   const source=stageTwoSource(id),moon=STAGE_TWO_MOONS.get(id);

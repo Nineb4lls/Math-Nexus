@@ -98,6 +98,15 @@ function practiceQuestion(kind,random=Math.random){
 
 // The map reads the signed-in student's progress, including interrupted activities.
 class StagePractice {
+  static finalTopics=[
+    "Ordem e localização dos números",
+    "Cálculos na reta numérica",
+    "Sequências numéricas",
+    "Sólidos e planificações",
+    "Figuras planas",
+    "Medidas de comprimento",
+    "Área e perímetro"
+  ];
   constructor(worlds,visitMoon,progress){
     this.worlds=worlds;this.lastPlanet=0;this.results=new Map();
     this.targets=worlds.flatMap((w,world)=>w.moons.map((satellite,index)=>{
@@ -123,7 +132,7 @@ class StagePractice {
       .map(site=>({planetId:site.id,label:site.label,attemptId:this.results.get(site.id).roundId}));
   }
   bankRoundSize(id){
-    if(id==="e2-final")return 6;
+    if(id==="e2-final")return StagePractice.finalTopics.length*4;
     if(id==="e2-reta"||id==="e2-formas"||id==="e2-medidas")return 15;
     return this.targets.some(target=>target.id===id)?7:0;
   }
@@ -155,9 +164,19 @@ class StagePractice {
   }
   createBankRound(site,lesson){
     const size=this.bankRoundSize(site.id),nome=site.nome||site.label;
-    if(!size||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||lesson.questions?.length!==size)
+    const final=site.id==="e2-final",questions=lesson?.questions;
+    // Previously assigned six-item finals remain available for resume and review.
+    const legacy=final&&questions?.length===6&&questions.every(q=>q.part==null);
+    if(!size||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||!Array.isArray(questions)||(!legacy&&questions.length!==size))
       throw new Error("Desafio indisponível. Reabra a atividade.");
-    const questions=lesson.questions;
+    if(final&&!legacy){
+      const levels={easy:14,medium:7,hard:7};
+      for(const [i,q] of questions.entries()){
+        if(q.position!==i+1||q.part!==1+Math.floor(i/4)||!(levels[q.difficulty]>0))
+          throw new Error("Questões do desafio final indisponíveis.");
+        levels[q.difficulty]--;
+      }
+    }
     const responses=(lesson.responses||[]).map((r,i)=>({
       choiceIndex:questions[i].choices.findIndex(c=>c.id===r.choiceId),correct:r.correct
     }));
@@ -168,6 +187,7 @@ class StagePractice {
         q.choices.find(c=>c.id===q.correctChoiceId)?.text??null,"",""]),
       content:{title:nome,items:questions.map(q=>({
         kind:"numeracy",lesson:q.art,story:q.story,prompt:q.prompt,alt:q.art.alt,
+        topic:final?StagePractice.finalTopics[q.part-1]:undefined,
         questionId:q.id,choiceIds:q.choices.map(c=>c.id)
       }))}
     };
