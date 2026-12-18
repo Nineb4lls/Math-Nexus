@@ -39,7 +39,15 @@ test('Etapa 3 has four regular planets, five moons and one final, apart from the
     assert.equal(state.worlds[state.dock].id,'oficina');
     assert.ok(state.orbits.every((orb,i)=>orb.moons.length===(worlds[i]?.moons?.length||0)));
     assert.equal(state.sun.name??'Sol',worlds===third?'Íris':worlds===second?'Aurora':'Sol');
-    assert.equal(!!state.sun.violet,worlds===third);
+    assert.equal(!!state.sun.red,worlds===third);
+    if(worlds===third){
+      // The shared star texture is golden. Check its red tint at the rim and center.
+      const p=state.sun.palette;
+      for(const [r,g,b] of [[250,111,26],[253,182,63],[255,225,129]]){
+        const [red,green,blue]=[0,1,2].map(i=>Math.min(255,p[i]*r+p[i+3]*g+p[i+6]*b));
+        assert.ok(red>1.8*Math.max(green,blue));
+      }
+    }
     assert.equal(!!state.sun.blue,worlds===second);
   }
 });

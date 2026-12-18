@@ -559,7 +559,7 @@ class StarJourney {
         if(!pt){pen=false;continue;}
         if(pen)c.lineTo(pt.x,pt.y);else c.moveTo(pt.x,pt.y);pen=true;
       }
-      c.globalAlpha=alpha;c.strokeStyle=i===this.current?(SOL.violet?"rgba(201,151,255,.70)":SOL.blue?"rgba(107,225,255,.66)":"rgba(224,186,105,.51)"):"rgba(153,181,201,.35)";c.stroke();
+      c.globalAlpha=alpha;c.strokeStyle=i===this.current?(SOL.red?"rgba(255,106,97,.70)":SOL.blue?"rgba(107,225,255,.66)":"rgba(224,186,105,.51)"):"rgba(153,181,201,.35)";c.stroke();
     }
     if(cam.map>.55){
       const strength=ease((cam.map-.55)/.45);
@@ -607,10 +607,10 @@ class StarJourney {
     if(cam.map<.035&&(p.x+r<0||p.x-r>this.w||p.y+r<0||p.y-r>this.h))return;
     if(p.x+reach<0||p.x-reach>this.w||p.y+reach<0||p.y-reach>this.h)return;
     const c=this.sky,glow=c.createRadialGradient(p.x,p.y,0,p.x,p.y,reach);
-    if(SOL.violet){
-      glow.addColorStop(0,"#fff3ff");glow.addColorStop(.28,"#f2bcffdf");
-      glow.addColorStop(.34,"#db8bff9a");glow.addColorStop(.46,"#b361ff50");
-      glow.addColorStop(.66,"#8d55f91d");glow.addColorStop(1,"#864af500");
+    if(SOL.red){
+      glow.addColorStop(0,"#ffe6d6");glow.addColorStop(.28,"#ff6756e6");
+      glow.addColorStop(.34,"#ff302ead");glow.addColorStop(.46,"#fe192552");
+      glow.addColorStop(.66,"#e511241f");glow.addColorStop(1,"#cf081a00");
     }else if(SOL.blue){
       glow.addColorStop(0,"#e1ffff");glow.addColorStop(.28,"#8beaffda");
       glow.addColorStop(.34,"#45ccff92");glow.addColorStop(.46,"#398cff43");

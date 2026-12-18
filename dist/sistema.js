@@ -106,8 +106,8 @@ function selectSolarSystem(worlds){
     SOL.palette=[.12,.39,1, .09,.81,.18, 1,.08,0];
   }else if(ORBIT_LAYOUT.stage===3){
     SOL.name="Íris";
-    SOL.violet=true;
-    SOL.palette=[.70,.24,1, .22,.50,.12, .43,.38,.08];
+    SOL.red=true;
+    SOL.palette=[.73,.01,.047, .34,.06,.02, .20,.84,.62];
   }
   return true;
 }

@@ -1,5 +1,5 @@
 #universo[data-system="2"] #sun-name{color:#b7f3ff;text-shadow:0 0 10px #2087df,0 1px 3px #000}
-#universo[data-system="3"] #sun-name{color:#f3daff;text-shadow:0 0 10px #bb70ff,0 1px 3px #000}
+#universo[data-system="3"] #sun-name{color:#ffd6cd;text-shadow:0 0 10px #ff392f,0 1px 3px #000}
 .lesson-status[data-state="preparing"]{background:#291d46b8;border-color:#c099ff65;color:#dec1ff}
 #universo[data-system="3"] .where.future{color:#dfcaff}
 @media(max-width:600px){
