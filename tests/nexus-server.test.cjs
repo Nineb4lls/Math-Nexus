@@ -1763,7 +1763,7 @@ test('Etapa 2 draws only the '+planetId+' bank and grades in the session without
   const record={planets,credits:90,rankingPoints:250};
   s.data.set('students/alice',structuredClone(record));
   assert.equal((await s.request(url,{planetId:'soma'},a)).statusCode,400);
-  assert.equal((await s.request(url,{planetId:'e2-saltos'},a)).statusCode,400);
+  assert.equal((await s.request(url,{planetId:'e2-final'},a)).statusCode,400);
   assert.equal((await s.request(url,body,a)).statusCode,503);
   s.data.set('banks/'+planetId,{...approved,stage:1});
   assert.equal((await s.request(url,body,a)).statusCode,503);
@@ -1794,4 +1794,97 @@ test('Etapa 2 draws only the '+planetId+' bank and grades in the session without
   assert.ok((await s.request(url,body,a)).body.questions.every(q=>q.correctChoiceId==='yes'));
   assert.deepEqual(s.data.get('students/alice'),record);assert.equal(s.data.has('students/bob'),false);
   assert.deepEqual(s.data.get('banks/soma'),bank());
+});
+
+// Mission numbers mirror the published chapters. The test banks contain no book content.
+function trainingBank(planetId,missions){
+  const fixture=bank();
+  return {...fixture,stage:2,planetId,questions:Array.from({length:300},(_,i)=>{
+    const q=fixture.questions[Math.floor(i/2)];
+    return {...q,id:planetId+'-q'+i,mission:missions[q.position-1],skill:'skill-'+q.position,
+      art:{type:'tempo',items:[['t',32,24,'?',18,'#14213f']]},
+      choices:['yes','no','other','fourth'].map((id,n)=>({id,text:String(n+1)}))};
+  })};
+}
+for(const [parent,missions,moons] of [
+  ['e2-reta',  [1,1,1,2,3, 1,2,2,3,3, 1,2,2,3,3],[['e2-saltos',2],['e2-sequencia',3]]],
+  ['e2-formas',[1,1,1,2,2, 1,1,2,2,2, 1,1,2,2,2],[['e2-solidos',1],['e2-planas',2]]],
+  ['e2-medidas',[1,1,1,1,2, 1,1,1,2,2, 1,1,2,2,2],[['e2-comprimento',1],['e2-malha',2]]]
+])
+test(parent+' moons share the parent bank, respect missions and exclude previous session draws',async()=>{
+  const s=setup(),approved=trainingBank(parent,missions),byId=new Map(approved.questions.map(q=>[q.id,q]));
+  const user=await s.login('alice'),headers={cookie:user.cookie,'x-math-csrf':user.csrf};
+  const open=planetId=>s.request('/training',{planetId},headers);
+  const first=moons[0][0];
+  assert.equal((await open(first)).statusCode,403);
+  const planets=Object.fromEntries(['soma','subtracao','multiplicacao','divisao','nucleo','final'].map(id=>[id,{completed:true}]));
+  const record={planets,credits:85,rankingPoints:470};
+  s.data.set('students/alice',structuredClone(record));
+  s.data.set('banks/'+first,approved);
+  assert.equal((await open(first)).statusCode,503);
+  s.data.set('banks/'+parent,{...approved,planetId:'unrelated'});
+  assert.equal((await open(first)).statusCode,503);
+  s.data.set('banks/'+parent,{...approved,questions:approved.questions.map(q=>({...q,mission:0}))});
+  assert.equal((await open(first)).statusCode,503);
+  s.data.set('banks/'+parent,approved);
+  const main=await open(parent);
+  assert.equal(main.statusCode,200);
+  const seen=new Set(main.body.questions.map(q=>q.id));
+  let stale;
+  for(let visit=0;visit<3;visit++)for(const [id,mission] of moons){
+    const {statusCode,body:round}=await open(id);
+    assert.equal(statusCode,200);
+    assert.equal(round.id,id);
+    assert.equal(round.questions.length,7);
+    assert.doesNotMatch(JSON.stringify(round),/answerId|correctChoiceId|explanation|grading|seen/);
+    for(const [i,q] of round.questions.entries()){
+      const original=byId.get(q.id);
+      assert.equal(original.mission,mission);
+      assert.equal(q.difficulty,i<3?'medium':'hard');
+      assert.equal(q.position,i+1);
+      assert.equal(seen.has(q.id),false);
+      seen.add(q.id);
+    }
+    for(const group of [round.questions.slice(0,3),round.questions.slice(3)]){
+      assert.ok(new Set(group.map(q=>byId.get(q.id).skill)).size>=2);
+    }
+    const answer={planetId:id,roundId:round.roundId,questionId:round.questions[0].id,choiceId:'yes'};
+    const send=payload=>s.request('/training-answer',payload,headers);
+    if(stale)assert.equal((await send(stale)).statusCode,409);
+    assert.equal((await send({...answer,planetId:parent})).statusCode,409);
+    assert.equal((await send({...answer,questionId:main.body.questions[0].id})).statusCode,400);
+    assert.deepEqual((await send(answer)).body,{correct:true});
+    assert.deepEqual((await send({...answer,choiceId:'no'})).body,{correct:false});
+    stale=answer;
+  }
+  const again=await open(parent);
+  assert.equal(again.body.questions.length,15);
+  assert.ok(again.body.questions.every(q=>!seen.has(q.id)));
+  s.users.alice.role='teacher';
+  assert.ok((await open(first)).body.questions.every(q=>q.correctChoiceId==='yes'));
+  assert.deepEqual(s.data.get('students/alice'),record);
+  assert.deepEqual(s.data.get('banks/'+parent),approved);
+});
+
+test('A moon exhausts each level before reusing older questions, including after a planet visit',()=>{
+  const {stageTwoRound}=require('../server/learning.cjs');
+  const approved=trainingBank('e2-reta',[1,1,1,2,3, 1,2,2,3,3, 1,2,2,3,3]);
+  const first=stageTwoRound(approved,'student',null,()=>0);
+  // A session begun before the update only has the most recent list of items.
+  let previous={items:first.grading.items};
+  const seen=new Set(previous.items.map(q=>q.id));
+  const eligible=approved.questions.filter(q=>q.mission===2&&q.difficulty!=='easy');
+  for(let visit=0;visit<17;visit++){
+    const {lesson,grading}=stageTwoRound(approved,'student',previous,()=>0,'e2-saltos');
+    assert.equal(new Set(lesson.questions.map(q=>q.id)).size,7);
+    for(const q of lesson.questions){
+      assert.ok(!previous.items.some(last=>last.id===q.id));
+      if(seen.has(q.id)){
+        assert.ok(eligible.filter(x=>x.difficulty===q.difficulty).every(x=>seen.has(x.id)));
+      }
+      seen.add(q.id);
+    }
+    previous=grading;
+  }
+  assert.ok(eligible.every(q=>seen.has(q.id)));
 });

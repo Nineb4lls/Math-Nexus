@@ -515,7 +515,7 @@ test('reduced motion shows the OVNI immediately, redraws on resize and offers th
   assert.equal(app.events.at(-1),'resume');assert.deepEqual(app.travel,[[1,2]]);
 });
 
-function trainingLesson(role){
+function trainingLesson(role,moon){
   const state={solved:[4,0],responses:[answers(4,3),[]],completed:[false,false],attempts:[1,0]};
   const nexus={session:{student:{role}},state,journey:{planets:{}}};
   const app=setup(new Map(),{nexus});
@@ -523,7 +523,8 @@ function trainingLesson(role){
   for(const file of ['atividades.js','atividades-ilustracoes.js','etapa2.js']){
     vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),app.ctx);
   }
-  vm.runInContext('training=new StagePractice([],()=>{});',app.ctx);
+  app.ctx.trainingWorlds=moon?[{moons:[moon]}]:[];
+  vm.runInContext('training=new StagePractice(trainingWorlds,()=>{});',app.ctx);
   app.ctx.openTraining({id:'e2-local',nome:'Treino local',activities:['comprimento','perimetro','area']},()=>app.exited=true);
   return app;
 }
@@ -582,16 +583,22 @@ test('Stage two allows retries and reviews first answers without changing offici
   assert.equal(app.storage.size,0);
 });
 
-for(const site of [{id:'e2-reta',nome:'Ao infinito e além'},{id:'e2-formas',nome:'Meu projeto de papel'},{id:'e2-medidas',nome:'Ao redor e dentro das figuras'}])
-test(site.nome+' presents all 15 bank questions, keeps retries local and does not fall back on an error',async()=>{
-  const app=trainingLesson('student'),{ctx,nodes}=app;
+for(const site of [
+  {id:'e2-reta',nome:'Ao infinito e além'},
+  {id:'e2-formas',nome:'Meu projeto de papel'},
+  {id:'e2-medidas',nome:'Ao redor e dentro das figuras'},
+  {id:'e2-malha',label:'Área e perímetro'}
+])
+test((site.nome||site.label)+' presents a full bank round, keeps retries local and does not fall back on an error',async()=>{
+  const size=site.label?7:15;
+  const app=trainingLesson('student',site.label?site:null),{ctx,nodes}=app;
   nodes.quiz.emit('cancel');
   nodes.universo.classList.toggle=(name,on)=>on?nodes.universo.classes.add(name):nodes.universo.classes.delete(name);
   ctx.document.createElementNS=()=>new Element();
   vm.runInContext(fs.readFileSync(path.join(root,'mapas.js'),'utf8'),ctx);
   const requests=[];
-  const questions=Array.from({length:15},(_,i)=>({
-    id:site.id+'-q'+i,story:'A sonda avançou.',prompt:'Qual é a marca?',
+  const questions=Array.from({length:size},(_,i)=>({
+    id:(site.label?'e2-medidas':site.id)+'-q'+i,story:'A sonda avançou.',prompt:'Qual é a marca?',
     choices:['12','15','18','21'].map((text,i)=>({id:'c'+i,text})),
     art:{type:'tempo',w:420,h:130,alt:'Uma reta.',items:[['t',200,64,'?',20,'#17294D']]}
   }));
@@ -608,8 +615,8 @@ test(site.nome+' presents all 15 bank questions, keeps retries local and does no
   assert.equal(exits,1);assert.equal(nodes.quiz.open,false);assert.equal(app.state().quiz,null);
   unavailable=false;
   await ctx.openTraining(site,()=>exits++);
-  assert.equal(nodes['quiz-progress'].textContent,'Questão 1 de 15');
-  assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · '+site.nome);
+  assert.equal(nodes['quiz-progress'].textContent,'Questão 1 de '+size);
+  assert.equal(nodes['activity-breadcrumb'].textContent,'· Etapa 2 · '+(site.nome||site.label));
   assert.equal(nodes['activity-story'].textContent,questions[0].story);
   assert.equal(nodes.question.textContent,questions[0].prompt);
   assert.equal(nodes['activity-diagram'].children[0].attrs['aria-label'],'Uma reta.');
@@ -622,8 +629,8 @@ test(site.nome+' presents all 15 bank questions, keeps retries local and does no
   assert.equal(requests.at(-1)[1].questionId,questions[0].id);
   assert.equal(requests.at(-1)[1].choiceId,'c0');
   assert.equal(nodes.next.textContent,'Tentar de novo');app.next();
-  for(let i=0;i<15;i++){await submit(2);app.next();}
-  assert.equal(nodes['lesson-result-count'].textContent,'14 de 15 acertos');
+  for(let i=0;i<size;i++){await submit(2);app.next();}
+  assert.equal(nodes['lesson-result-count'].textContent,(size-1)+' de '+size+' acertos');
   app.review();assert.ok(nodes.answers.children[0].classes.has('wrong'));
   assert.deepEqual(app.state().solved,[4,0]);assert.equal(app.storage.size,0);
 });

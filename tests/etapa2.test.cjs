@@ -178,3 +178,31 @@ test('Stage two uses the same map and home states, separately for each planet an
   training.results.delete(planet.id);check('Pendente');
   assert.equal(training.status(moon.id),'complete');
 });
+
+test('All six connected moons use seven questions and retain their own title and result',()=>{
+  const {second,training}=practiceScene();
+  for(const world of second){
+    assert.equal(training.usesBank(world.id),!world.final);
+    for(const moon of world.moons){
+      assert.equal(training.usesBank(moon.id),true);
+      const questions=Array.from({length:7},(_,index)=>({
+        id:world.id+'-q'+index,prompt:'Qual é a resposta?',art:{alt:'Desenho'},
+        choices:[1,2,3,4].map(n=>({id:'c'+n,text:String(n)}))
+      }));
+      const lesson={stage:2,id:moon.id,roundId:'visit',questions};
+      assert.throws(()=>training.createBankRound(moon,{...lesson,id:world.id}));
+      assert.throws(()=>training.createBankRound(moon,{...lesson,questions:questions.slice(1)}));
+      assert.throws(()=>training.createBankRound(world,{...lesson,id:world.id}));
+      const round=training.createBankRound(moon,lesson);
+      assert.equal(round.id,moon.id);
+      assert.equal(round.nome,moon.label);
+      assert.equal(round.content.title,moon.label);
+      assert.equal(round.perguntas.length,7);
+      questions.forEach((q,i)=>training.record(round,i,{choiceIndex:0,correct:true}));
+      assert.equal(training.results.get(moon.id).total,7);
+      assert.equal(training.status(world.id),'pending');
+    }
+  }
+  assert.equal(training.results.size,6);
+  assert.equal(training.usesBank('e2-unknown'),false);
+});

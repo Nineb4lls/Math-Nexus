@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {STAGE_TWO_BANKS,stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
+const {stageTwoSource,stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -130,17 +130,19 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       const journey=record=>publicJourney(record,student.role,studentAnswerKey);
       const path='students/'+session.uid;
       if(route==='/api/math/training'){
-        requireValue(STAGE_TWO_BANKS.includes(body.planetId),400,'Treino inválido.');
+        const source=stageTwoSource(body.planetId);
+        requireValue(source,400,'Treino inválido.');
         if(student.role!=='admin'){
           const progress=await services.get(path);
           requireValue(PLANETS.every(id=>progress?.planets?.[id]?.completed===true),403,'Conclua a primeira etapa.');
         }
-        const bank=await services.get('banks/'+body.planetId);
-        requireValue(bank?.planetId===body.planetId,503,'Banco de treino indisponível.');
-        const {lesson,grading}=stageTwoRound(bank,student.role,session.training);
+        const bank=await services.get('banks/'+source);
+        let lesson;
         await services.transaction(sessionPath,current=>{
           requireValue(current?.uid===session.uid&&current.expiresAt>now(),401,'Entre novamente pelo Nexus.');
-          return {...current,training:grading};
+          const next=stageTwoRound(bank,student.role,current.training,undefined,body.planetId);
+          lesson=next.lesson;
+          return {...current,training:next.grading};
         });
         send(200,lesson);return;
       }

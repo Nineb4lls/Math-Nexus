@@ -1,6 +1,6 @@
 "use strict";
 
-// Local activities for moons, chapters without a published bank, and offline play.
+// Local activities for the final challenge and offline play.
 // Connected bank rounds share this ungraded UI and stay separate from stage one.
 function practiceShuffle(list,random){
   const out=list.slice();
@@ -121,18 +121,23 @@ class StagePractice {
       .filter(site=>this.results.has(site.id))
       .map(site=>({planetId:site.id,label:site.label}));
   }
+  bankRoundSize(id){
+    if(id==="e2-reta"||id==="e2-formas"||id==="e2-medidas")return 15;
+    return this.targets.some(target=>target.id===id)?7:0;
+  }
   usesBank(id){
-    return id==="e2-reta"||id==="e2-formas"||id==="e2-medidas";
+    return this.bankRoundSize(id)>0;
   }
   createBankRound(site,lesson){
-    if(!this.usesBank(site.id)||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||lesson.questions?.length!==15)
+    const size=this.bankRoundSize(site.id),nome=site.nome||site.label;
+    if(!size||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||lesson.questions?.length!==size)
       throw new Error("Treino indisponível. Reabra o planeta.");
     const questions=lesson.questions;
     return {
-      id:site.id,nome:site.nome,stage:2,roundId:lesson.roundId,responses:[],
+      id:site.id,nome,stage:2,roundId:lesson.roundId,responses:[],
       perguntas:questions.map(q=>[q.prompt,q.choices.map(c=>c.text),
         q.choices.find(c=>c.id===q.correctChoiceId)?.text??null,"",""]),
-      content:{title:site.nome,items:questions.map(q=>({
+      content:{title:nome,items:questions.map(q=>({
         kind:"numeracy",lesson:q.art,story:q.story,prompt:q.prompt,alt:q.art.alt,
         questionId:q.id,choiceIds:q.choices.map(c=>c.id)
       }))}
