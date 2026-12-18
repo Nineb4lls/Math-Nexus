@@ -182,7 +182,7 @@ test('Stage two uses the same map and home states, separately for each planet an
 test('All six connected moons use seven questions and retain their own title and result',()=>{
   const {second,training}=practiceScene();
   for(const world of second){
-    assert.equal(training.usesBank(world.id),!world.final);
+    assert.equal(training.usesBank(world.id),true);
     for(const moon of world.moons){
       assert.equal(training.usesBank(moon.id),true);
       const questions=Array.from({length:7},(_,index)=>({
@@ -205,4 +205,28 @@ test('All six connected moons use seven questions and retain their own title and
   }
   assert.equal(training.results.size,6);
   assert.equal(training.usesBank('e2-unknown'),false);
+});
+
+test('the connected map restores individual results, the six-question final and admin reset IDs',()=>{
+  const {training,second}=practiceScene();
+  const [planet,moon]=[second[0],second[0].moons[0]];
+  training.connected=true;
+  training.restore({
+    [planet.id]:{roundId:'a',answered:15,total:15,number:1,result:{passed:false,correct:10,total:15}},
+    [moon.id]:{roundId:'b',answered:7,total:7,number:1,result:{passed:true,correct:4,total:7}},
+    [second[1].id]:{roundId:'c',answered:4,total:15,number:1},
+    'e2-final':{roundId:'d',answered:6,total:6,number:1,result:{passed:true,correct:6,total:6}}
+  });
+  assert.deepEqual(Array.from(training.resetOptions(0),x=>x.attemptId),['a','b']);
+  assert.equal(training.status(planet.id),'incomplete');
+  assert.equal(training.status(moon.id),'complete');
+  assert.equal(training.status(second[1].id),'incomplete');
+  assert.equal(training.status(second[2].id),'pending');
+  assert.equal(training.status('e2-final'),'complete');
+  assert.equal(training.bankRoundSize('e2-final'),6);
+  const {galaxyStageStates}=system();
+  const [state]=galaxyStageStates([{training,worlds:second}],()=>[15,4,0,6]);
+  assert.equal(state.completed,1);
+  training.restore();
+  assert.equal(training.results.size,0);
 });

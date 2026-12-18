@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {stageTwoSource,stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
+const {STAGE_TWO_BANKS,stageTwoSource,stageTwoState,startStageTwo,submitStageTwo,stageTwoLesson,stageTwoProgress,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -130,24 +130,30 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       const journey=record=>publicJourney(record,student.role,studentAnswerKey);
       const path='students/'+session.uid;
       if(route==='/api/math/training'){
-        const source=stageTwoSource(body.planetId);
-        requireValue(source,400,'Treino inválido.');
-        if(student.role!=='admin'){
-          const progress=await services.get(path);
-          requireValue(PLANETS.every(id=>progress?.planets?.[id]?.completed===true),403,'Conclua a primeira etapa.');
+        const id=body.planetId,source=stageTwoSource(id);
+        requireValue(source,400,'Desafio inválido.');
+        const record=await services.get(path);
+        if(stageTwoState(record,body,student.role)){
+          send(200,stageTwoLesson(record,id,student.role));return;
         }
-        const bank=await services.get('banks/'+source);
-        let lesson;
-        await services.transaction(sessionPath,current=>{
-          requireValue(current?.uid===session.uid&&current.expiresAt>now(),401,'Entre novamente pelo Nexus.');
-          const next=stageTwoRound(bank,student.role,current.training,undefined,body.planetId);
-          lesson=next.lesson;
-          return {...current,training:next.grading};
+        const sources=id==='e2-final'?STAGE_TWO_BANKS:[source];
+        const banks=Object.fromEntries(await Promise.all(sources.map(async key=>[key,await services.get('banks/'+key)])));
+        // Recheck inside the transaction in case two tabs opened the same activity.
+        const updated=await services.transaction(path,current=>{
+          const next=startStageTwo(current,body,student.role,banks,now());
+          next.student={uid:student.uid,classId:student.classId,role:student.role};
+          return next;
         });
-        send(200,lesson);return;
+        send(200,stageTwoLesson(updated,id,student.role));return;
       }
       if(route==='/api/math/training-answer'){
-        send(200,gradeStageTwo(session.training,body));return;
+        const updated=await services.transaction(path,current=>{
+          const next=submitStageTwo(current,body,student.role,now());
+          return next.stageTwo[body.planetId].result?syncRewards(next):next;
+        });
+        const attempt=updated.stageTwo[body.planetId],response=attempt.responses.find(r=>r.questionId===body.questionId);
+        send(200,{correct:response.correct,result:attempt.result??null,stageTwo:stageTwoProgress(updated),
+          credits:updated.credits??0});return;
       }
       const resumeVideos=record=>clearRepeatedVideos(record,now())?syncRewards(record):record;
       if(route==='/api/math/ovni-visit'){
@@ -167,9 +173,16 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       }
       if(route==='/api/math/reset-challenge'){
         requireValue(student.role==='admin',403,'Apenas administradores podem resetar o próprio desafio.');
-        const spec=moonSpec(body.planetId);
-        requireValue((spec||PLANETS.includes(body.planetId))&&key(body.attemptId),400,'Desafio inválido.');
+        const spec=moonSpec(body.planetId),stageTwo=stageTwoSource(body.planetId);
+        requireValue((stageTwo||spec||PLANETS.includes(body.planetId))&&key(body.attemptId),400,'Desafio inválido.');
         const updated=await services.transaction(path,current=>{
+          if(stageTwo){
+            const attempt=current?.stageTwo?.[body.planetId];
+            if(!attempt)return current;
+            requireValue(attempt.roundId===body.attemptId,409,'A tentativa mudou. Reabra o desafio.');
+            delete current.stageTwo[body.planetId];
+            return syncRewards(current);
+          }
           if(spec){
             const a=current?.[spec.field];
             if(!a)return current;
@@ -228,7 +241,7 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         let record=await services.get(path);
         if(clearRepeatedVideos(record,now()))record=await services.transaction(path,resumeVideos);
         // The live ranking reads cached credits, including refunds for past paint purchases.
-        if(record?.planets?.final?.completed||hasColorPurchases(record)){
+        if(record?.planets?.final?.completed||record?.stageTwo||hasColorPurchases(record)){
           const expected=syncRewards(record);
           if(record.rankingPoints!==expected.rankingPoints||record.credits!==expected.credits)
             record=await services.transaction(path,current=>current?syncRewards(current):current);

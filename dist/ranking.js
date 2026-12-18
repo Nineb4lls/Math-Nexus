@@ -50,8 +50,16 @@ function mountRanking(client) {
   const stats = document.querySelector('#student-stats');
   let ownStanding;
   function renderStats() {
-    const planets = Object.entries(client.journey?.planets || {});
+    const entries = {...client.journey?.planets};
     const labels = {soma:'Números', subtracao:'Mapas e figuras', multiplicacao:'Adição e subtração', divisao:'Medidas de tempo', nucleo:'Calcular para economizar', final:'Desafio final'};
+    const stageTwo=client.journey?.stageTwo;
+    const extraWorlds=stageTwo?SECOND_SYSTEM_WORLDS:[];
+    for(const world of extraWorlds){
+      const attempt=stageTwo[world.id];
+      labels[world.id]='Etapa 2 · '+world.nome;
+      entries[world.id]={completed:attempt?.result?.passed===true,attempt};
+    }
+    const planets=Object.entries(entries);
     const position = ownStanding?.position;
     const values = {
       points:ownStanding ? format.format(ownStanding.points) : '—',
@@ -62,20 +70,23 @@ function mountRanking(client) {
     };
     stats.dataset.medal = medals[position - 1] ? String(position) : '';
     for(const field of stats.querySelectorAll('[data-stat]')) field.textContent=values[field.dataset.stat];
-    const rows=Object.keys(labels).filter(id=>client.journey?.planets?.[id]).map(id=>[id,client.journey.planets[id]]).map(([id,p])=>{
+    const rows=Object.keys(labels).filter(id=>entries[id]).map(id=>[id,entries[id]]).map(([id,p])=>{
       const row=document.createElement('li'), title=document.createElement('span'), progress=document.createElement('span');
       title.textContent=labels[id] || p.attempt?.title || id;
       row.classList.toggle('completed', Boolean(p.completed));
       progress.textContent=p.completed?'Concluído':p.attempt?.result?'Tentar novamente':p.attempt?'Em andamento':'A iniciar';
       const a=p.attempt;
       if(a?.result)progress.textContent+=' · '+a.result.correct+'/'+(a.result.total??a.questions.length)+' acertos';
+      else if(a?.total)progress.textContent+=' · '+a.answered+'/'+a.total;
       else if(a?.questions?.length)progress.textContent+=' · '+a.responses.length+'/'+a.questions.length;
       row.append(title,progress);
       return row;
     });
     stats.querySelector('[data-stats-planets]').replaceChildren(...rows);
-    const moons=['moon','moonMedium','moonHard','moonSavings'].filter(key=>client.journey?.[key]?.result).length;
-    stats.querySelector('[data-journey] h3').textContent='Minha jornada · '+moons+' de 4 luas concluídas';
+    const extras=extraWorlds.flatMap(w=>w.moons);
+    const moons=['moon','moonMedium','moonHard','moonSavings'].filter(key=>client.journey?.[key]?.result).length+
+      extras.filter(m=>stageTwo[m.id]?.result).length;
+    stats.querySelector('[data-journey] h3').textContent='Minha jornada · '+moons+' de '+(4+extras.length)+' luas concluídas';
   }
   {
     const profile = panel.querySelector('.rank-profile');

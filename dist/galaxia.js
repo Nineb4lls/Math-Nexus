@@ -7,10 +7,12 @@ function galaxyStageStates(stages, getProgress, admin=false) {
   return stages.map(stage => {
     const progress = getProgress(stage);
     const total = stage.worlds.length;
-    const completed = stage.training ? 0 : stage.worlds.filter((world, i) => progress[i] >= world.perguntas.length).length;
+    const completed = stage.training
+      ? stage.worlds.filter(world => stage.training.connected && stage.training.status(world.id) === "complete").length
+      : stage.worlds.filter((world, i) => progress[i] >= world.perguntas.length).length;
     const done = unlocked && total > 0 && completed === total;
     const state = {unlocked:admin||unlocked, done, total, completed, started: progress.some(n => n > 0)};
-    unlocked = done;
+    unlocked = done && !stage.training;
     return state;
   });
 }
@@ -70,21 +72,21 @@ class GalaxyMenu {
     this.buttons.forEach((b, i) => { b.dataset.selecionado = String(i === index); });
     let title = "Progresso da Etapa " + (index + 1);
     let detail = state.completed + " de " + state.total + " planetas concluídos";
-    if (!state.unlocked) {
+    if (!state.unlocked && state.total) {
       title = "Etapa " + (index + 1) + " bloqueada";
       detail = "Conclua a Etapa " + index + " para liberar.";
-    } else if (this.stages[index].training) {
+    } else if (this.stages[index].training && !this.stages[index].training.connected) {
       title = "Etapa " + (index + 1) + " · Treino";
       detail = "3 planetas · 6 luas · 1 desafio final";
     } else if (!state.total) {
-      title = "Etapa " + (index + 1) + " liberada";
+      title = "Etapa " + (index + 1);
       detail = "As missões deste sistema estão em preparação.";
     }
     document.getElementById("leitura-titulo").textContent = title;
     document.getElementById("leitura-detalhe").textContent = detail;
     const meter = document.getElementById("leitura-progresso");
     meter.replaceChildren();
-    meter.hidden = !state.unlocked || !state.total || !!this.stages[index].training;
+    meter.hidden = !state.unlocked || !state.total || Boolean(this.stages[index].training && !this.stages[index].training.connected);
     if (!meter.hidden) {
       for (let i = 0; i < state.total; i++) {
         const tick = document.createElement("i");

@@ -587,10 +587,12 @@ for(const site of [
   {id:'e2-reta',nome:'Ao infinito e além'},
   {id:'e2-formas',nome:'Meu projeto de papel'},
   {id:'e2-medidas',nome:'Ao redor e dentro das figuras'},
-  {id:'e2-malha',label:'Área e perímetro'}
+  {id:'e2-malha',label:'Área e perímetro'},
+  {id:'e2-final',nome:'Desafio final',final:true}
 ])
-test((site.nome||site.label)+' presents a full bank round, keeps retries local and does not fall back on an error',async()=>{
-  const size=site.label?7:15;
+test((site.nome||site.label)+' resumes, displays server rewards and never falls back on an error',async()=>{
+  const size=site.label?7:site.final?6:15;
+  const [points,credits]=site.label?[60,30]:site.final?[167,83]:[93,46];
   const app=trainingLesson('student',site.label?site:null),{ctx,nodes}=app;
   nodes.quiz.emit('cancel');
   nodes.universo.classList.toggle=(name,on)=>on?nodes.universo.classes.add(name):nodes.universo.classes.delete(name);
@@ -602,14 +604,22 @@ test((site.nome||site.label)+' presents a full bank round, keeps retries local a
     choices:['12','15','18','21'].map((text,i)=>({id:'c'+i,text})),
     art:{type:'tempo',w:420,h:130,alt:'Uma reta.',items:[['t',200,64,'?',20,'#17294D']]}
   }));
-  let unavailable=true,exits=0;
+  let unavailable=true,exits=0,result=null;
+  const responses=[];
+  const progress=()=>({credits:29+(result?.credits||0),stageTwo:{[site.id]:{
+    roundId:'visit',number:1,total:size,answered:responses.length,result
+  }}});
   ctx.MathNexusConnection.request=async(path,body)=>{
     requests.push([path,body]);
     if(unavailable)throw new Error('Banco indisponível.');
     assert.equal(body.planetId,site.id);
-    if(path==='/training')return {id:site.id,stage:2,roundId:'visit',questions};
+    if(path==='/training')return {id:site.id,stage:2,roundId:'visit',number:1,questions,responses,result,...progress()};
     assert.equal(path,'/training-answer');
-    return {correct:body.choiceId==='c2'};
+    assert.equal(body.questionId,questions[responses.length].id);
+    const correct=body.choiceId==='c2';
+    responses.push({choiceId:body.choiceId,correct});
+    if(responses.length===size)result={correct:size-1,total:size,passed:true,points,credits};
+    return {correct,result,...progress()};
   };
   await ctx.openTraining(site,()=>exits++);
   assert.equal(exits,1);assert.equal(nodes.quiz.open,false);assert.equal(app.state().quiz,null);
@@ -628,9 +638,55 @@ test((site.nome||site.label)+' presents a full bank round, keeps retries local a
   unavailable=false;await submit(0);
   assert.equal(requests.at(-1)[1].questionId,questions[0].id);
   assert.equal(requests.at(-1)[1].choiceId,'c0');
-  assert.equal(nodes.next.textContent,'Tentar de novo');app.next();
-  for(let i=0;i<size;i++){await submit(2);app.next();}
+  assert.equal(nodes.next.textContent,'Próximo desafio');
+  nodes.quiz.emit('cancel');
+  await ctx.openTraining(site,()=>exits++);
+  assert.equal(nodes['quiz-progress'].textContent,'Questão 2 de '+size);
+  for(let i=1;i<size;i++){await submit(2);app.next();}
+  assert.equal(nodes['lesson-result-points'].textContent,'+'+points);
+  assert.equal(nodes['lesson-result-credits'].textContent,'+'+credits);
+  assert.equal(ctx.MathNexusConnection.journey.credits,29+credits);
+  assert.equal(nodes.feedback.textContent,'');
+  assert.equal(nodes.next.textContent,'Concluir');
+  app.next();
+  await ctx.openTraining(site,()=>exits++);
+  assert.equal(app.state().quiz.screen,'result');
+  assert.equal(requests.filter(([p])=>p==='/training-answer').length,size+1);
   assert.equal(nodes['lesson-result-count'].textContent,(size-1)+' de '+size+' acertos');
   app.review();assert.ok(nodes.answers.children[0].classes.has('wrong'));
   assert.deepEqual(app.state().solved,[4,0]);assert.equal(app.storage.size,0);
+});
+
+test('a failed connected planet shows zero earnings and can retry only from the saved failed result',async()=>{
+  const app=trainingLesson('student'),{ctx,nodes}=app;
+  nodes.quiz.emit('cancel');
+  nodes.universo.classList.toggle=()=>{};
+  ctx.document.createElementNS=()=>new Element();
+  vm.runInContext(fs.readFileSync(path.join(root,'mapas.js'),'utf8'),ctx);
+  const site={id:'e2-reta',nome:'Ao infinito e além'};
+  const questions=Array.from({length:15},(_,i)=>({
+    id:'e2-reta-q'+i,story:'A nave avançou.',prompt:'Em que número parou?',
+    choices:['2','3','4','5'].map(text=>({id:'c'+text,text})),
+    art:{type:'tempo',w:420,h:130,alt:'Reta.',items:[['t',200,64,'?',20,'#17294D']]}
+  }));
+  ctx.MathNexusConnection.request=async(path,body)=>{
+    assert.equal(path,'/training');
+    if(body.retry){
+      assert.equal(body.previousRoundId,'first');
+      return {id:site.id,stage:2,roundId:'second',number:2,questions,responses:[]};
+    }
+    return {id:site.id,stage:2,roundId:'first',number:1,questions,
+      responses:questions.map((_,i)=>({choiceId:'c2',correct:i<10})),
+      result:{correct:10,total:15,required:11,passed:false,points:0,credits:0}};
+  };
+  await ctx.openTraining(site,()=>{});
+  assert.equal(nodes['lesson-result-points'].textContent,'0');
+  assert.equal(nodes['lesson-result-credits'].textContent,'0');
+  assert.equal(nodes.next.textContent,'Tentar aula novamente');
+  assert.match(nodes.feedback.textContent,/11 de 15/);
+  app.next();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(app.state().quiz.round.roundId,'second');
+  assert.equal(nodes['quiz-progress'].textContent,'Questão 1 de 15');
+  assert.equal(nodes.next.disabled,false);
 });

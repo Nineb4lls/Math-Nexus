@@ -1747,7 +1747,7 @@ test('a student with no credits can save any colors without purchasing anything'
 });
 
 for(const [planetId,title] of [['e2-reta','Ao infinito e além'],['e2-formas','Meu projeto de papel'],['e2-medidas','Ao redor e dentro das figuras']])
-test('Etapa 2 draws only the '+planetId+' bank and grades in the session without changing stage one',async()=>{
+test('Etapa 2 draws only the '+planetId+' bank and saves the first answer separately from stage one',async()=>{
   const s=setup(),body={planetId},url='/training';
   const other=planetId==='e2-reta'?'e2-formas':'e2-reta';
   const fixture=bank();
@@ -1763,7 +1763,7 @@ test('Etapa 2 draws only the '+planetId+' bank and grades in the session without
   const record={planets,credits:90,rankingPoints:250};
   s.data.set('students/alice',structuredClone(record));
   assert.equal((await s.request(url,{planetId:'soma'},a)).statusCode,400);
-  assert.equal((await s.request(url,{planetId:'e2-final'},a)).statusCode,400);
+  assert.equal((await s.request(url,{planetId:'e2-unknown'},a)).statusCode,400);
   assert.equal((await s.request(url,body,a)).statusCode,503);
   s.data.set('banks/'+planetId,{...approved,stage:1});
   assert.equal((await s.request(url,body,a)).statusCode,503);
@@ -1779,20 +1779,28 @@ test('Etapa 2 draws only the '+planetId+' bank and grades in the session without
     assert.ok(q.id.startsWith(planetId+'-'));assert.equal(q.story,'Na trilha.');assert.ok(q.art.items.length);
   }
   const send=(h,choiceId='yes',extra={})=>s.request('/training-answer',{...body,roundId:round.roundId,questionId:round.questions[0].id,choiceId,...extra},h);
-  assert.equal((await send(b)).statusCode,409);
+  assert.equal((await send(b)).statusCode,403);
   assert.equal((await send(a,'invalid')).statusCode,400);
-  assert.equal((await send(a,'yes',{questionId:'soma-p1-v1'})).statusCode,400);
+  assert.equal((await send(a,'yes',{questionId:'soma-p1-v1'})).statusCode,409);
+  assert.equal((await send(a,'yes',{questionId:round.questions[1].id})).statusCode,409);
   assert.equal((await send(a,'yes',{planetId:other})).statusCode,409);
-  assert.deepEqual((await send(a,'no')).body,{correct:false});
-  assert.deepEqual((await send(a)).body,{correct:true});
-  const next=(await s.request(url,body,a)).body;
-  assert.ok(next.questions.every((q,i)=>q.id!==round.questions[i].id));
+  assert.equal((await send(a,'no')).body.correct,false);
+  assert.equal((await send(a,'no')).body.correct,false);
   assert.equal((await send(a)).statusCode,409);
+  const next=(await s.request(url,body,await headers('alice'))).body;
+  assert.deepEqual(next.questions,round.questions);
+  assert.equal(next.roundId,round.roundId);
+  assert.deepEqual(next.responses,[{choiceId:'no',correct:false}]);
+  assert.equal((await s.request(url,{...body,retry:true,previousRoundId:round.roundId},a)).statusCode,409);
   s.users.bob.role='admin';
+  assert.equal((await send(b)).statusCode,409);
   assert.ok((await s.request(url,body,b)).body.questions.every(q=>q.correctChoiceId==='yes'));
   s.users.alice.role='teacher';
   assert.ok((await s.request(url,body,a)).body.questions.every(q=>q.correctChoiceId==='yes'));
-  assert.deepEqual(s.data.get('students/alice'),record);assert.equal(s.data.has('students/bob'),false);
+  const saved=s.data.get('students/alice');
+  assert.deepEqual(saved.planets,record.planets);
+  assert.equal(saved.rankingPoints,record.rankingPoints);assert.equal(saved.credits,record.credits);
+  assert.notEqual(saved.stageTwo[planetId].roundId,s.data.get('students/bob').stageTwo[planetId].roundId);
   assert.deepEqual(s.data.get('banks/soma'),bank());
 });
 
@@ -1811,7 +1819,7 @@ for(const [parent,missions,moons] of [
   ['e2-formas',[1,1,1,2,2, 1,1,2,2,2, 1,1,2,2,2],[['e2-solidos',1],['e2-planas',2]]],
   ['e2-medidas',[1,1,1,1,2, 1,1,1,2,2, 1,1,2,2,2],[['e2-comprimento',1],['e2-malha',2]]]
 ])
-test(parent+' moons share the parent bank, respect missions and exclude previous session draws',async()=>{
+test(parent+' moons share the parent bank, respect missions and preserve each assigned draw',async()=>{
   const s=setup(),approved=trainingBank(parent,missions),byId=new Map(approved.questions.map(q=>[q.id,q]));
   const user=await s.login('alice'),headers={cookie:user.cookie,'x-math-csrf':user.csrf};
   const open=planetId=>s.request('/training',{planetId},headers);
@@ -1830,8 +1838,7 @@ test(parent+' moons share the parent bank, respect missions and exclude previous
   const main=await open(parent);
   assert.equal(main.statusCode,200);
   const seen=new Set(main.body.questions.map(q=>q.id));
-  let stale;
-  for(let visit=0;visit<3;visit++)for(const [id,mission] of moons){
+  for(const [id,mission] of moons){
     const {statusCode,body:round}=await open(id);
     assert.equal(statusCode,200);
     assert.equal(round.id,id);
@@ -1850,41 +1857,165 @@ test(parent+' moons share the parent bank, respect missions and exclude previous
     }
     const answer={planetId:id,roundId:round.roundId,questionId:round.questions[0].id,choiceId:'yes'};
     const send=payload=>s.request('/training-answer',payload,headers);
-    if(stale)assert.equal((await send(stale)).statusCode,409);
     assert.equal((await send({...answer,planetId:parent})).statusCode,409);
-    assert.equal((await send({...answer,questionId:main.body.questions[0].id})).statusCode,400);
-    assert.deepEqual((await send(answer)).body,{correct:true});
-    assert.deepEqual((await send({...answer,choiceId:'no'})).body,{correct:false});
-    stale=answer;
+    assert.equal((await send({...answer,questionId:main.body.questions[0].id})).statusCode,409);
+    assert.equal((await send(answer)).body.correct,true);
+    assert.equal((await send({...answer,choiceId:'no'})).statusCode,409);
+    const resumed=(await open(id)).body;
+    assert.equal(resumed.roundId,round.roundId);
+    assert.equal(resumed.responses.length,1);
+    assert.deepEqual(resumed.questions,round.questions);
   }
   const again=await open(parent);
   assert.equal(again.body.questions.length,15);
-  assert.ok(again.body.questions.every(q=>!seen.has(q.id)));
+  assert.deepEqual(again.body.questions,main.body.questions);
   s.users.alice.role='teacher';
   assert.ok((await open(first)).body.questions.every(q=>q.correctChoiceId==='yes'));
-  assert.deepEqual(s.data.get('students/alice'),record);
+  assert.deepEqual(s.data.get('students/alice').planets,record.planets);
   assert.deepEqual(s.data.get('banks/'+parent),approved);
 });
 
 test('A moon exhausts each level before reusing older questions, including after a planet visit',()=>{
   const {stageTwoRound}=require('../server/learning.cjs');
   const approved=trainingBank('e2-reta',[1,1,1,2,3, 1,2,2,3,3, 1,2,2,3,3]);
-  const first=stageTwoRound(approved,'student',null,()=>0);
-  // A session begun before the update only has the most recent list of items.
-  let previous={items:first.grading.items};
-  const seen=new Set(previous.items.map(q=>q.id));
+  const banks={'e2-reta':approved};
+  let previous=stageTwoRound(banks,'e2-reta',[],()=>0);
+  const seen=new Set(previous.questions.map(q=>q.id));
   const eligible=approved.questions.filter(q=>q.mission===2&&q.difficulty!=='easy');
   for(let visit=0;visit<17;visit++){
-    const {lesson,grading}=stageTwoRound(approved,'student',previous,()=>0,'e2-saltos');
+    const lesson=stageTwoRound(banks,'e2-saltos',previous.seen,()=>0);
     assert.equal(new Set(lesson.questions.map(q=>q.id)).size,7);
     for(const q of lesson.questions){
-      assert.ok(!previous.items.some(last=>last.id===q.id));
+      assert.ok(!previous.questions.some(last=>last.id===q.id));
       if(seen.has(q.id)){
         assert.ok(eligible.filter(x=>x.difficulty===q.difficulty).every(x=>seen.has(x.id)));
       }
       seen.add(q.id);
     }
-    previous=grading;
+    previous=lesson;
   }
   assert.ok(eligible.every(q=>seen.has(q.id)));
+});
+
+async function secondSystem(){
+  const s=setup();
+  for(const [id,missions] of [
+    ['e2-reta',[1,1,1,2,3, 1,2,2,3,3, 1,2,2,3,3]],
+    ['e2-formas',[1,1,1,2,2, 1,1,2,2,2, 1,1,2,2,2]],
+    ['e2-medidas',[1,1,1,1,2, 1,1,1,2,2, 1,1,2,2,2]]
+  ])s.data.set('banks/'+id,trainingBank(id,missions));
+  const planets=Object.fromEntries(['soma','subtracao','multiplicacao','divisao','nucleo','final'].map(id=>[id,{completed:true}]));
+  // Retain a first-system reward and an existing purchase throughout these tests.
+  planets.soma.attempts={paid:{number:1,result:{passed:true,correct:12,total:15}}};
+  s.data.set('students/alice',{planets,workshop:{purchases:{'wings:paid':7}},rankingPoints:80,credits:33});
+  let headers;
+  async function login(){
+    const u=await s.login('alice');
+    headers={cookie:u.cookie,'x-math-csrf':u.csrf};
+  }
+  await login();
+  const request=(url,body)=>s.request(url,body,headers);
+  const open=async(id,previousRoundId)=>{
+    const r=await request('/training',{planetId:id,...(previousRoundId?{retry:true,previousRoundId}:{})});
+    assert.equal(r.statusCode,200,JSON.stringify(r.body.error));
+    return r.body;
+  };
+  const reply=(r,i,right=true)=>request('/training-answer',{planetId:r.id,roundId:r.roundId,questionId:r.questions[i].id,
+    choiceId:right?'yes':'no',activeMs:91,correct:true,points:9999,credits:9999});
+  const finish=async(r,n)=>{
+    let last;
+    for(let i=r.responses.length;i<r.questions.length;i++){
+      last=await reply(r,i,i<n);
+      assert.equal(last.statusCode,200);
+      if(i+1<r.questions.length)assert.equal(last.body.result,null);
+    }
+    return last.body.result;
+  };
+  return {s,login,request,open,reply,finish,record:()=>s.data.get('students/alice')};
+}
+
+test('paid planets resume across sessions, score once and keep the first-system wallet and purchases',async()=>{
+  const {open,login,request,reply,finish,record}=await secondSystem();
+  const [a,b]=await Promise.all([open('e2-reta'),open('e2-reta')]);
+  assert.equal(a.roundId,b.roundId);
+  await reply(a,0);await login();
+  const resumed=await open(a.id);
+  assert.equal(resumed.responses.length,1);
+  assert.deepEqual(resumed.questions,a.questions);
+  const result=await finish(resumed,15);
+  assert.deepEqual([result.points,result.credits,result.activeMs],[150,60,1365]);
+  const last=await Promise.all([reply(a,14),reply(b,14)]);
+  assert.ok(last.every(r=>r.body.result.points===150&&r.body.credits===93));
+  assert.equal((await reply(a,14,false)).statusCode,409);
+  assert.equal((await request('/training',{planetId:a.id,retry:true,previousRoundId:a.roundId})).statusCode,409);
+  assert.equal((await open(a.id)).result.points,150);
+  const journey=(await request('/journey')).body;
+  assert.equal(journey.stageTwo[a.id].result.points,150);
+  assert.equal(journey.credits,93);
+  assert.doesNotMatch(JSON.stringify(journey.stageTwo),/questions|answerId|explanation|choices|correctChoiceId/);
+  assert.deepEqual([record().rankingPoints,record().credits],[230,93]);
+  const passed=await finish(await open('e2-formas'),11);
+  assert.deepEqual([passed.points,passed.credits],[73,36]);
+  assert.deepEqual([record().rankingPoints,record().credits],[303,129]);
+});
+
+test('70% minimum, a retry after failure and a late duplicate cannot grant a first-try bonus',async()=>{
+  const {open,request,reply,finish,record}=await secondSystem();
+  const first=await open('e2-medidas');
+  const failed=await finish(first,10);
+  assert.deepEqual([failed.passed,failed.points,failed.credits],[false,0,0]);
+  assert.deepEqual([record().rankingPoints,record().credits],[80,33]);
+  const second=await open(first.id,first.roundId);
+  assert.equal(second.number,2);
+  assert.equal((await open(first.id,first.roundId)).roundId,second.roundId);
+  assert.ok(second.questions.every((q,i)=>q.id!==first.questions[i].id));
+  assert.equal((await reply(first,0)).statusCode,409);
+  const result=await finish(second,15);
+  assert.deepEqual([result.points,result.credits],[100,60]);
+  assert.equal((await request('/reset-challenge',{planetId:first.id,attemptId:second.roundId})).statusCode,403);
+  assert.deepEqual([record().rankingPoints,record().credits],[180,93]);
+});
+
+test('all six moons pay by correct answers, even below 70%, with one perfect bonus and no retry',async()=>{
+  const {open,request,finish,record,login,s}=await secondSystem();
+  const ids=['e2-saltos','e2-sequencia','e2-solidos','e2-planas','e2-comprimento','e2-malha'];
+  const scores=[0,1,3,5,6,7];
+  for(const [index,id] of ids.entries()){
+    const a=await open(id),correct=scores[index],result=await finish(a,correct);
+    assert.deepEqual([result.points,result.credits],correct===7?[105,52]:[correct*10,correct*5]);
+    await login();
+    assert.equal((await open(id)).roundId,a.roundId);
+    assert.equal((await request('/training',{planetId:id,retry:true,previousRoundId:a.roundId})).statusCode,409);
+  }
+  assert.deepEqual([record().rankingPoints,record().credits],[335,160]);
+  s.users.alice.role='admin';
+  const moon=await open('e2-malha');
+  const reset=await request('/reset-challenge',{planetId:moon.id,attemptId:moon.roundId});
+  assert.equal(reset.statusCode,200);
+  assert.ok(!reset.body.stageTwo[moon.id]);
+  assert.equal(reset.body.stageTwo['e2-planas'].result.correct,5);
+  assert.deepEqual([record().rankingPoints,record().credits],[230,108]);
+  const replay=await open(moon.id);
+  assert.notEqual(replay.roundId,moon.roundId);
+  assert.ok(replay.questions.every(q=>!moon.questions.some(prev=>prev.id===q.id)));
+});
+
+test('the six-question final draws two items per planet and doubles only a first perfect result',async()=>{
+  for(const [first,points,credits] of [[6,400,200],[5,167,83],[4,0,0]]){
+    const {open,finish,record}=await secondSystem();
+    const a=await open('e2-final');
+    assert.deepEqual(a.questions.map(q=>q.difficulty),['easy','easy','medium','medium','hard','hard']);
+    for(const id of ['e2-reta','e2-formas','e2-medidas']){
+      const qs=record().stageTwo[a.id].questions.filter(q=>q.id.startsWith(id+'-'));
+      assert.equal(qs.length,2);
+      assert.notEqual(qs[0].mission,qs[1].mission);
+    }
+    const result=await finish(a,first);
+    assert.deepEqual([result.points,result.credits],[points,credits]);
+    assert.deepEqual([record().rankingPoints,record().credits],[80+points,33+credits]);
+    if(!result.passed){
+      const second=await finish(await open(a.id,a.roundId),6);
+      assert.deepEqual([second.points,second.credits],[200,100]);
+    }
+  }
 });

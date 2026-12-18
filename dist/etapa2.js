@@ -1,7 +1,6 @@
 "use strict";
 
-// Local activities for the final challenge and offline play.
-// Connected bank rounds share this ungraded UI and stay separate from stage one.
+// Local exercises are for offline play. Only server-graded rounds earn rewards.
 function practiceShuffle(list,random){
   const out=list.slice();
   for(let i=out.length-1;i>0;i--){
@@ -97,9 +96,9 @@ function practiceQuestion(kind,random=Math.random){
     n+unit,[n-2,n+2,w+h,n+1,n-1].map(k=>k+unit),`Retângulo com ${h} linhas e ${w} colunas de quadrados iguais.`,art);
 }
 
-// Per-visit successes give feedback on the chart without granting official progress.
+// The map reads the signed-in student's progress, including interrupted activities.
 class StagePractice {
-  constructor(worlds,visitMoon){
+  constructor(worlds,visitMoon,progress){
     this.worlds=worlds;this.lastPlanet=0;this.results=new Map();
     this.targets=worlds.flatMap((w,world)=>w.moons.map((satellite,index)=>{
       const button=document.createElement("button");
@@ -110,6 +109,8 @@ class StagePractice {
       byId("universo").append(button);
       return item;
     }));
+    this.connected=progress!==undefined;
+    if(this.connected)this.restore(progress);
   }
   // Optional moons have independent results, just like those of the first system.
   status(id){
@@ -119,22 +120,50 @@ class StagePractice {
     const world=this.worlds[index];
     return [{id:world.id,label:"Planeta · "+world.nome},...this.targets.filter(t=>t.world===index)]
       .filter(site=>this.results.has(site.id))
-      .map(site=>({planetId:site.id,label:site.label}));
+      .map(site=>({planetId:site.id,label:site.label,attemptId:this.results.get(site.id).roundId}));
   }
   bankRoundSize(id){
+    if(id==="e2-final")return 6;
     if(id==="e2-reta"||id==="e2-formas"||id==="e2-medidas")return 15;
     return this.targets.some(target=>target.id===id)?7:0;
   }
   usesBank(id){
     return this.bankRoundSize(id)>0;
   }
+  restore(progress={}){
+    this.results.clear();
+    for(const [id,attempt] of Object.entries(progress)){
+      if(!this.usesBank(id))continue;
+      const state=attempt.result?.passed?"complete":attempt.answered?"incomplete":"pending";
+      this.results.set(id,{...attempt,...attempt.result,state});
+    }
+  }
+  sync(client,reply){
+    if(reply.stageTwo){
+      client.journey.stageTwo=reply.stageTwo;
+      this.restore(reply.stageTwo);
+    }
+    if(Number.isSafeInteger(reply.credits))client.journey.credits=reply.credits;
+  }
+  async openBank(client,site,previousRoundId){
+    const request={planetId:site.id};
+    if(previousRoundId)Object.assign(request,{retry:true,previousRoundId});
+    const lesson=await client.request("/training",request);
+    const round=this.createBankRound(site,lesson);
+    this.sync(client,lesson);
+    return round;
+  }
   createBankRound(site,lesson){
     const size=this.bankRoundSize(site.id),nome=site.nome||site.label;
     if(!size||lesson?.stage!==2||lesson.id!==site.id||!lesson.roundId||lesson.questions?.length!==size)
-      throw new Error("Treino indisponível. Reabra o planeta.");
+      throw new Error("Desafio indisponível. Reabra a atividade.");
     const questions=lesson.questions;
+    const responses=(lesson.responses||[]).map((r,i)=>({
+      choiceIndex:questions[i].choices.findIndex(c=>c.id===r.choiceId),correct:r.correct
+    }));
     return {
-      id:site.id,nome,stage:2,roundId:lesson.roundId,responses:[],
+      id:site.id,nome,site,stage:2,roundId:lesson.roundId,number:lesson.number,extra:size===7,
+      responses,result:lesson.result,
       perguntas:questions.map(q=>[q.prompt,q.choices.map(c=>c.text),
         q.choices.find(c=>c.id===q.correctChoiceId)?.text??null,"",""]),
       content:{title:nome,items:questions.map(q=>({
@@ -145,11 +174,16 @@ class StagePractice {
   }
   async submitBank(client,round,step,choiceIndex){
     const item=round.content.items[step];
-    const {correct}=await client.request("/training-answer",{
-      planetId:round.id,roundId:round.roundId,questionId:item.questionId,choiceId:item.choiceIds[choiceIndex]
+    client.track?.(client.clockKey,false);
+    const reply=await client.request("/training-answer",{
+      planetId:round.id,roundId:round.roundId,questionId:item.questionId,choiceId:item.choiceIds[choiceIndex],
+      activeMs:Math.round(client.elapsed||0)
     });
-    if(typeof correct!=="boolean")throw new Error("Confirme a resposta novamente.");
-    return this.record(round,step,{choiceIndex,correct});
+    if(typeof reply.correct!=="boolean"||(step===round.perguntas.length-1&&!reply.result))
+      throw new Error("Confirme a resposta novamente.");
+    this.sync(client,reply);
+    round.result=reply.result;
+    return round.responses[step]={choiceIndex,correct:reply.correct};
   }
   createRound(site){
     const items=practiceRound(site,this.worlds),nome=site.nome||site.label;
@@ -166,7 +200,7 @@ class StagePractice {
     return this.record(round,step,{choiceIndex,correct:choices[choiceIndex]===answer});
   }
   record(round,step,response){
-    // Retrying is allowed. Review and the perfect flag use first answers only.
+    // Local exercises can be retried. They do not touch the account balance.
     round.responses[step]??=response;
     const total=round.perguntas.length;
     if(response.correct&&step===total-1){

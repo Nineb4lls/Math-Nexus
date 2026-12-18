@@ -204,7 +204,7 @@ function enterSystem(stage){
   scene.isPerfect=i=>{
     if(!training)return perfect(i);
     const result=training.results.get(DESTINATIONS[i].id);
-    return result?.state==="complete"&&result.correct===result.total;
+    return result?.state==="complete"&&result.correct===result.total&&(!result.number||result.number===1);
   };
   for(const target of scene.moonTargets||[])target.button.hidden=true;
   scene.canPlayMoon=i=>!!training||adminAccess||complete(i);
@@ -240,12 +240,13 @@ function enterSystem(stage){
 const stages=[
   {key:storageKey,worlds:WORLDS,enter(){enterSystem(this);}},
   {key:"math-nexus.espacial.etapa2.v1",worlds:SECOND_SYSTEM_WORLDS,
-    training:new StagePractice(SECOND_SYSTEM_WORLDS,beginMoonLanding),enter(){enterSystem(this);}},
+    training:new StagePractice(SECOND_SYSTEM_WORLDS,beginMoonLanding,nexus?(nexus.journey.stageTwo||{}):undefined),enter(){enterSystem(this);}},
   {key:"math-nexus.espacial.etapa3.v1",worlds:[]}
 ];
 const galaxy=new GalaxyMenu(stages,stage=>{
   if(stage.key===storageKey)return galaxyProgress({solved,completed},WORLDS);
-  if(stage.training||!stage.worlds.length)return [];
+  if(stage.training)return stage.worlds.map(w=>stage.training.results.get(w.id)?.answered||0);
+  if(!stage.worlds.length)return [];
   try{return readProgress(stage.key,stage.worlds);}catch{progressIssue();return fresh(stage.worlds);}
 },adminAccess);
 document.fonts.ready.then(()=>{labelSizes=null;});
@@ -344,8 +345,8 @@ function home(i,options={}){
   switchView("home");scene.setView("home",i,instant);nav("Sistema solar","mapa-icon");
   const world=DESTINATIONS[i],workshop=i===WORKSHOP_INDEX,final=i===total-1;
   const planet=byId("orbitar");
-  planet.setAttribute("aria-describedby",workshop?"ajuda-oficina":training?"ajuda-treino":"ajuda-planeta");
-  planet.setAttribute("aria-label",workshop?"Entrar na oficina":training?"Treinar em "+world.nome:"Abrir aula: "+world.nome);
+  planet.setAttribute("aria-describedby",workshop?"ajuda-oficina":training&&!nexus?"ajuda-treino":"ajuda-planeta");
+  planet.setAttribute("aria-label",workshop?"Entrar na oficina":training&&!nexus?"Treinar em "+world.nome:"Abrir aula: "+world.nome);
   byId("title-prefix").textContent=world.prefixo;byId("title-name").textContent=world.nome;
   byId("home").classList.toggle("long",world.nome.length>8);
   const status=byId("etapa");
@@ -367,7 +368,7 @@ function resetOptions(i){
 }
 function resetPrompt(){
   const choice=resetChoices[resetScope.selectedIndex];
-  byId("reset-description").textContent=training?
+  byId("reset-description").textContent=training&&!choice.attemptId?
     "Apagar o progresso de “"+choice.label+"” desta visita? Os outros desafios serão mantidos.":
     "Apagar suas respostas e recompensas de “"+choice.label+"”? Os outros desafios serão mantidos.";
 }
@@ -387,10 +388,11 @@ byId("reset-accept").addEventListener("click",async()=>{
   const target={planetId:choice.planetId,attemptId:choice.attemptId};
   resetScope.disabled=true;nexusBusy=true;byId("reset-accept").disabled=true;
   try{
-    if(training){
+    if(training&&!target.attemptId){
       training.results.delete(target.planetId);
     }else{
       nexus.journey=await nexus.request("/reset-challenge",target);
+      training?.restore(nexus.journey.stageTwo);
       if(nexus.pending?.planetId===target.planetId)nexus.pending=null;
       mergeSavedProgress(nexus.refresh());
     }
@@ -472,7 +474,9 @@ const moonChallenges=[
 function updateMoonLabel(){
   if(training){
     for(const {id,button,label} of training.targets){
-      button.title=label+" · "+lessonStates[training.status(id)];
+      const result=training.results.get(id);
+      button.title=label+" · "+(training.connected?(result?.result?"Rever desafio extra · "+result.correct+" de 7 acertos":
+        result?.answered?"Continuar desafio extra · "+result.answered+" de 7 respondidas":"7 questões · Uma tentativa"):lessonStates[training.status(id)]);
       button.setAttribute("aria-label",button.title);
     }
     return;
@@ -524,9 +528,8 @@ async function openTraining(site,finish){
     nexusBusy=true;lunarBusy(true);
     byId("storage-notice").hidden=true;
     try{
-      const lesson=await nexus.request("/training",{planetId:site.id});
+      round=await stage.openBank(nexus,site);
       if(view!=="home"||training!==stage||active!==target)return;
-      round=stage.createBankRound(site,lesson);
     }catch(error){
       if(view==="home"&&training===stage&&active===target){
         byId("storage-notice").textContent=error.message;byId("storage-notice").hidden=false;
@@ -534,8 +537,9 @@ async function openTraining(site,finish){
     }finally{nexusBusy=false;lunarBusy(false);}
     if(!round){finish();return;}
   }else round=training.createRound(site);
-  quiz={world:active,round,finish,step:0,review:false};
-  showQuiz();question();
+  quiz={world:active,round,finish,step:round.responses.length,review:false};
+  showQuiz();
+  if(round.result)showLessonResult();else question();
 }
 async function openMoonLesson(item=moonChallenges[0]){
   try{
@@ -782,6 +786,7 @@ function renderQuestion(w){
   if(quiz.round){
     if(quiz.review)showAnswer(quiz.round.responses[quiz.step]);
     else byId("question").focus({preventScroll:true});
+    if(quiz.round.roundId)updateNexusClock();
     return;
   }
   if(quiz.moon&&moonResponse(quiz.step))showAnswer(moonResponse(quiz.step));
@@ -803,7 +808,7 @@ function showAnswer(response){
   feedback.dataset.kind=response?(response.correct?"right":"wrong"):"";
   feedback.textContent=response?.correct?"Isso mesmo! "+q[4]:"Resposta incorreta.";
   byId("confirm-answer").disabled=true;byId("confirm-answer").hidden=true;
-  const retry=quiz.round&&!quiz.review&&!quiz.correct;
+  const retry=quiz.round&&!quiz.round.roundId&&!quiz.review&&!quiz.correct;
   const practice=!quiz.round&&!quiz.review&&nexus?.journey?.planets[w.id]?.attempt?.practice;
   byId("next").textContent=retry?"Tentar de novo":practice?"Praticar esta habilidade":
     quiz.step+1<w.perguntas.length?"Próximo desafio":"Ver resultado";
@@ -814,9 +819,11 @@ function showLessonResult(){
   byId("final-videos").hidden=true;
   byId("answer-key").hidden=true;
   const w=quiz.round||quiz.moon||WORLDS[quiz.world];
+  const offline=quiz.round&&!w.roundId,extra=quiz.moon||quiz.round?.extra;
   let result;
   if(quiz.round){
-    result={...training.results.get(w.id),finished:true,passed:true,points:0,credits:0};
+    result=offline?{...training.results.get(w.id),finished:true,passed:true,points:0,credits:0}
+      :{...w.result,finished:!!w.result};
   }else if(quiz.moon){
     const moonResult=nexus.moonAttempt(w.id).result;
     result={...moonResult,finished:!!moonResult,passed:true};
@@ -829,15 +836,15 @@ function showLessonResult(){
   byId("lesson-result").dataset.state=result.passed?"complete":"incomplete";
   byId("activity-title").textContent=activityText(ACTIVITY_CONTENT[w.id]?.title||w.nome);
   byId("activity-breadcrumb").textContent="· Etapa "+(w.stage??1)+" · "+w.nome;
-  byId("quiz-progress").textContent=quiz.moon?"Resultado do desafio extra":"Resultado da aula";
+  byId("quiz-progress").textContent=extra?"Resultado do desafio extra":"Resultado da aula";
   const track=byId("activity-track");
   track.setAttribute("aria-valuemax",String(result.total));track.setAttribute("aria-valuenow",String(result.total));
   track.setAttribute("aria-valuetext",result.correct+" acertos em "+result.total+" questões");track.firstElementChild.style.width="100%";
-  byId("lesson-result-title").textContent=quiz.round?"Treino concluído!":
-    quiz.moon?(result.correct===7?"Desafio perfeito! Bônus de 50%":"Desafio extra concluído!"):
+  byId("lesson-result-title").textContent=offline?"Treino concluído!":
+    extra?(result.correct===7?"Desafio perfeito! Bônus de 50%":"Desafio extra concluído!"):
     result.passed?"Aula completa!":"Aula incompleta";
   const earned=quiz.round||w.serverManaged?result:lessonRewards(result,quiz.attempt+1,0,w.id);
-  if(w.id==="final"){
+  if(w.id==="final"||(!offline&&w.id==="e2-final")){
     byId("lesson-result-title").textContent=earned.points===400?"Desafio perfeito! Recompensa em dobro":
       result.passed?"Desafio final concluído!":"Desafio final incompleto";
   }
@@ -847,12 +854,12 @@ function showLessonResult(){
   byId("lesson-result-count").textContent=quiz.round&&result.total===1?(result.correct?"1 acerto":"0 acertos"):
     result.correct+" de "+result.total+" acertos";
   byId("lesson-result-credits").textContent=gain(earned.credits);
-  byId("feedback").textContent=quiz.round?"Treino sem pontos. O resultado considera a primeira resposta de cada questão.":
+  byId("feedback").textContent=offline?"Treino sem pontos. O resultado considera a primeira resposta de cada questão.":
     result.passed?"":"Acerte pelo menos "+result.required+" de "+result.total+" para passar.";
   byId("feedback").dataset.kind="";
   byId("confirm-answer").hidden=true;byId("confirm-answer").disabled=true;
   byId("review-lesson").hidden=false;
-  byId("next").textContent=quiz.round||quiz.moon?"Concluir":result.passed?(quiz.world<total-1?"Viajar para "+WORLDS[quiz.world+1].nome:"Concluir etapa"):"Tentar aula novamente";
+  byId("next").textContent=quiz.round||quiz.moon?(result.passed?"Concluir":"Tentar aula novamente"):result.passed?(quiz.world<total-1?"Viajar para "+WORLDS[quiz.world+1].nome:"Concluir etapa"):"Tentar aula novamente";
   byId("next").hidden=false;
   document.querySelector(".activity-scroll").scrollTop=0;
   byId("lesson-result-title").focus({preventScroll:true});
@@ -869,7 +876,7 @@ async function answer(n,b){
       catch(error){
         byId("feedback").textContent=error.message;byId("confirm-answer").disabled=false;
         return;
-      }finally{nexusBusy=false;}
+      }finally{nexusBusy=false;if(!response)updateNexusClock();}
     }else response=training.submit(quiz.round,quiz.step,choiceIndex);
     showAnswer(response);
     answerResult.show(response.correct?"right":"wrong");
@@ -912,7 +919,7 @@ function scheduleRequiredVideo(){
 }
 function closeQuiz(advance=false,revealOvni=false){
   if(!quiz||nexusBusy)return;
-  if(!quiz.round)nexus?.track(nexus.clockKey,false);
+  if(!quiz.round||quiz.round.roundId)nexus?.track?.(nexus.clockKey,false);
   answerResult.reset();
   const q=quiz;quiz=null;activityPresentation?.hide();byId("quiz").close();
   byId("nav").after(soundButton);
@@ -951,8 +958,22 @@ byId("next").addEventListener("click",async()=>{
   if(!quiz?.answered)return;
   if(videoCheckpoint()){presentVideo(videoCheckpoint());return;}
   if(quiz.round||quiz.moon){
-    if(quiz.screen==="result"){closeQuiz();return;}
-    if(quiz.round&&!quiz.review&&!quiz.correct){question();return;}
+    if(quiz.screen==="result"){
+      if(quiz.round?.result?.passed===false){
+        const next=byId("next");
+        nexusBusy=true;next.disabled=true;
+        try{
+          quiz.round=await training.openBank(nexus,quiz.round.site,quiz.round.roundId);
+          quiz.step=quiz.round.responses.length;
+          quiz.review=false;
+          if(quiz.round.result)showLessonResult();else question();
+        }catch(error){byId("feedback").textContent=error.message;}
+        finally{nexusBusy=false;next.disabled=false;updateNexusClock();}
+        return;
+      }
+      closeQuiz();return;
+    }
+    if(quiz.round&&!quiz.round.roundId&&!quiz.review&&!quiz.correct){question();return;}
     if(++quiz.step>=(quiz.round||quiz.moon).perguntas.length)showLessonResult();else question();
     return;
   }
@@ -1018,7 +1039,14 @@ window.addEventListener("storage",e=>{
   else if(view==="home"&&!quiz&&!oficina.phase)home(active,{instant:true,focus:false,record:false});
 });
 function updateNexusClock(){
-  if(!nexus||quiz?.round)return;
+  if(!nexus)return;
+  if(quiz?.round){
+    const item=quiz.round.content.items[quiz.step];
+    const playing=quiz.round.roundId&&item&&quiz.screen==="questions"&&!quiz.answered&&!quiz.review&&!nexusBusy;
+    nexus.track(playing?quiz.round.roundId+":"+item.questionId:nexus.clockKey,
+      Boolean(playing&&!document.hidden&&document.hasFocus()));
+    return;
+  }
   const playing=!planetVideo.dialog.open&&quiz&&quiz.screen==="questions"&&!quiz.answered&&!quiz.review&&!nexus.pending;
   const attempt=playing?(quiz.moon?nexus.moonAttempt(quiz.moon.id):nexus.journey.planets[WORLDS[quiz.world].id].attempt):null;
   const key=attempt?attempt.id+":"+(quiz.practice||attempt.questions[quiz.step]).id:nexus.clockKey;

@@ -1,6 +1,6 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
-const {lessonRewards}=require('../dist/progresso.js');
+const {lessonRewards,requiredLessonAnswers}=require('../dist/progresso.js');
 const {SHIP_BONUS,SHIP_PRICES,shipOutfit,shipOrder,withoutPendingOvni,readDecals,restoreOvniKit}=require('../dist/modelos.js');
 const {finalQuestions}=require('./final.cjs');
 const FINAL_PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo'];
@@ -79,6 +79,10 @@ function refreshNumbers(attempt,bank,pick,lunar=false){
       attempt.practicePool[i]=draw(groups[i],i);
   }
   attempt.bankVersion=bank.version;
+}
+function moonRewards(correct){
+  const bonus=correct===7?1.5:1;
+  return {points:correct*10*bonus,credits:Math.floor(correct*5*bonus)};
 }
 function startMoon(record,spec,bank,retry,now,pick,role){
   requireValue(!retry,409,'O desafio lunar tem uma única tentativa.');
@@ -224,7 +228,7 @@ function finishSubjectAttempt(planet,a,now){
   if(a.pendingPractice)return;
   if(a.result||a.videoDue||a.responses?.length!==a.questions.length)return;
   const correct=a.responses.filter(r=>r.correct).length,total=a.questions.length;
-  const passed=correct>=Math.ceil(total*.7);
+  const passed=correct>=requiredLessonAnswers(total);
   a.result={correct,total,passed,percent:correct*100/total,activeMs:[...a.responses,...(a.practiceResponses||[])].reduce((sum,r)=>sum+r.activeMs,0)};
   a.finishedAt=now;planet.completed=passed;
 }
@@ -322,9 +326,8 @@ function submitAnswer(record,body,now=Date.now(),role=null){
   if(lunar){
     if(responses.length===7){
       const correct=responses.filter(r=>r.correct).length;
-      const bonus=correct===7?1.5:1;
-      attempt.result={correct,total:7,percent:correct*100/7,points:correct*10*bonus,
-        credits:Math.floor(correct*5*bonus),activeMs:responses.reduce((sum,r)=>sum+r.activeMs,0)};
+      attempt.result={correct,total:7,percent:correct*100/7,...moonRewards(correct),
+        activeMs:responses.reduce((sum,r)=>sum+r.activeMs,0)};
       attempt.finishedAt=now;
     }
     return record;
@@ -346,8 +349,7 @@ function submitAnswer(record,body,now=Date.now(),role=null){
   finishSubjectAttempt(planet,attempt,now);
   return record;
 }
-// Stage two is still ungraded. Keep a short-lived key in the launch session,
-// never in the first system's attempt history or in a student's lesson payload.
+// Stage two uses its own attempts and shares the same reward rules and wallet.
 const STAGE_TWO_BANKS=Object.freeze(['e2-reta','e2-formas','e2-medidas']);
 // A moon is a separate activity, but its questions belong to a mission in its planet's bank.
 const STAGE_TWO_MOONS=new Map([
@@ -359,7 +361,7 @@ const STAGE_TWO_MOONS=new Map([
   ['e2-malha',{parent:'e2-medidas',mission:2,title:'Área e perímetro'}]
 ]);
 function stageTwoSource(id){
-  return STAGE_TWO_BANKS.includes(id)?id:STAGE_TWO_MOONS.get(id)?.parent;
+  return id==='e2-final'||STAGE_TWO_BANKS.includes(id)?id:STAGE_TWO_MOONS.get(id)?.parent;
 }
 function trainingChoice(pool,seen,pick,counts){
   const fresh=pool.filter(q=>!seen.has(q.id));
@@ -387,33 +389,116 @@ function stageTwoMoonQuestions(groups,mission,seen,pick){
   }
   return [...draw(5,3),...draw(10,4)];
 }
-function stageTwoRound(bank,role,previous,pick=randomInt,id=bank?.planetId){
-  const source=stageTwoSource(id),moon=STAGE_TWO_MOONS.get(id);
-  requireValue(source&&bank?.planetId===source&&bank.stage===2&&bank.questions?.length===300,503,'Banco de treino indisponível.');
+function stageTwoGroups(banks,source){
+  const bank=banks[source];
+  requireValue(bank?.planetId===source&&bank.stage===2&&bank.questions?.length===300,503,'Banco de questões indisponível.');
   const groups=validateBank(bank);
-  // Keep an ordered, bounded history of IDs in this session, including pre-upgrade rounds.
-  const history=previous?.seen??previous?.items?.map(q=>q.id)??[];
+  requireValue(bank.questions.every(q=>q.id.startsWith(source+'-')&&q.choices.length===4&&q.art?.type==='tempo'&&Array.isArray(q.art.items)),503,'Questões indisponíveis.');
+  return groups;
+}
+// Keep the six-question final. Each planet contributes two different missions.
+// Rotate the levels so the final includes two easy, two medium and two hard items.
+function stageTwoFinal(banks,seen,pick){
+  const levels=[[],[],[]],shift=pick(3);
+  for(const [index,source] of STAGE_TWO_BANKS.entries()){
+    const groups=stageTwoGroups(banks,source);
+    let mission;
+    for(let step=0;step<2;step++){
+      const level=(index+shift+step)%3;
+      const pool=groups.slice(level*5,level*5+5).flat().filter(q=>q.mission!==mission);
+      requireValue(pool.length,503,'Conteúdo do desafio final indisponível.');
+      const q=trainingChoice(pool,seen,pick);
+      levels[level].push(q);
+      mission=q.mission;
+    }
+  }
+  return levels.flat();
+}
+function stageTwoRound(banks,id,history=[],pick=randomInt){
+  const source=stageTwoSource(id),moon=STAGE_TWO_MOONS.get(id);
+  requireValue(source,400,'Desafio inválido.');
   const seen=new Map(history.map((key,i)=>[key,i]));
-  const questions=moon?stageTwoMoonQuestions(groups,moon.mission,seen,pick)
-    :groups.map(group=>trainingChoice(group,seen,pick));
+  let questions,title;
+  if(id==='e2-final'){
+    title='Desafio final';
+    questions=stageTwoFinal(banks,seen,pick);
+  }else{
+    const groups=stageTwoGroups(banks,source);
+    title=moon?.title??banks[source].title;
+    questions=moon?stageTwoMoonQuestions(groups,moon.mission,seen,pick)
+      :groups.map(group=>trainingChoice(group,seen,pick));
+  }
   for(const q of questions){
-    requireValue(q.id.startsWith(source+'-')&&q.choices.length===4&&q.art?.type==='tempo'&&Array.isArray(q.art.items),503,'Questão de treino indisponível.');
     seen.delete(q.id);
     seen.set(q.id,seen.size);
   }
-  const roundId=randomUUID();
-  return {
-    lesson:{id,stage:2,roundId,title:moon?.title??bank.title,
-      questions:questions.map((q,i)=>({...publicQuestion(q,canGuideLesson(role)),position:i+1}))},
-    grading:{id,roundId,seen:[...seen.keys()].slice(-300*STAGE_TWO_BANKS.length),
-      items:questions.map(q=>({id:q.id,choices:q.choices.map(c=>c.id),answerId:q.answerId}))}
-  };
+  return {title,questions,seen:[...seen.keys()].slice(-300*STAGE_TWO_BANKS.length)};
 }
-function gradeStageTwo(round,{planetId,roundId,questionId,choiceId}){
-  requireValue(stageTwoSource(round?.id)&&planetId===round.id&&roundId===round.roundId,409,'O treino mudou. Reabra o planeta.');
-  const item=round.items.find(q=>q.id===questionId);
-  requireValue(item&&item.choices.includes(choiceId),400,'Questão ou alternativa inválida.');
-  return {correct:choiceId===item.answerId};
+function requireStageTwo(record,id,role){
+  requireValue(stageTwoSource(id),400,'Desafio inválido.');
+  requireValue(role==='admin'||PLANETS.every(key=>record?.planets?.[key]?.completed===true),403,'Conclua a primeira etapa.');
+}
+function stageTwoState(record,{planetId:id,retry=false,previousRoundId},role){
+  requireStageTwo(record,id,role);
+  const current=record?.stageTwo?.[id];
+  requireValue(typeof retry==='boolean',400,'Tentativa inválida.');
+  if(!retry)return current;
+  requireValue(!STAGE_TWO_MOONS.has(id),409,'O desafio lunar tem uma única tentativa.');
+  requireValue(key(previousRoundId),400,'Tentativa anterior inválida.');
+  if(current?.previousId===previousRoundId)return current;
+  requireValue(current?.roundId===previousRoundId&&current.result?.passed===false,409,'Esta tentativa não pode ser reiniciada.');
+  return null;
+}
+function startStageTwo(record,body,role,banks,now,pick=randomInt){
+  if(stageTwoState(record,body,role))return record;
+  record??={};
+  record.stageTwo??={};
+  const id=body.planetId,previous=record.stageTwo[id];
+  const {title,questions,seen}=stageTwoRound(banks,id,record.stageTwoSeen,pick);
+  record.stageTwoSeen=seen;
+  // Only a failed planet attempt can be replaced. Keep the assigned questions
+  // stable for resuming, grading and review, even if a bank is updated.
+  record.stageTwo[id]={roundId:randomUUID(),number:(previous?.number||0)+1,previousId:previous?.roundId??null,
+    title,questions,startedAt:now,responses:[]};
+  return record;
+}
+function submitStageTwo(record,{planetId:id,roundId,questionId,choiceId,activeMs=0},role,now){
+  requireStageTwo(record,id,role);
+  const attempt=record?.stageTwo?.[id];
+  requireValue(attempt&&attempt.roundId===roundId,409,'A tentativa mudou. Reabra o desafio.');
+  requireValue(key(questionId)&&key(choiceId)&&Number.isSafeInteger(activeMs)&&activeMs>=0&&activeMs<=86400000,400,'Resposta inválida.');
+  const responses=attempt.responses??=[];
+  const saved=responses.find(r=>r.questionId===questionId);
+  if(saved){
+    requireValue(saved.choiceId===choiceId,409,'A resposta já foi registrada.');
+    return record;
+  }
+  const q=attempt.questions[responses.length];
+  requireValue(!attempt.result&&q?.id===questionId,409,'Responda à questão atual.');
+  requireValue(q.choices.some(c=>c.id===choiceId),400,'Alternativa inválida.');
+  responses.push({questionId,choiceId,correct:q.answerId===choiceId,answeredAt:now,activeMs});
+  const total=attempt.questions.length;
+  if(responses.length===total){
+    const correct=responses.filter(r=>r.correct).length,moon=STAGE_TWO_MOONS.has(id);
+    const required=moon?0:requiredLessonAnswers(total),passed=correct>=required;
+    const reward=moon?moonRewards(correct):lessonRewards({correct,total,passed},attempt.number,0,id==='e2-final'?'final':id);
+    attempt.result={correct,total,required,passed,percent:100*correct/total,...reward,
+      activeMs:responses.reduce((sum,r)=>sum+r.activeMs,0)};
+    attempt.finishedAt=now;
+  }
+  return record;
+}
+function stageTwoProgress(record){
+  return Object.fromEntries(Object.entries(record?.stageTwo||{}).filter(([id])=>stageTwoSource(id)).map(([id,a])=>[
+    id,{roundId:a.roundId,number:a.number,answered:a.responses?.length||0,total:a.questions.length,result:a.result??null}
+  ]));
+}
+function stageTwoLesson(record,id,role){
+  const a=record.stageTwo[id];
+  return {id,stage:2,title:a.title,roundId:a.roundId,number:a.number,stageTwo:stageTwoProgress(record),
+    questions:a.questions.map((q,i)=>({...publicQuestion(q,canGuideLesson(role)),position:i+1})),
+    responses:(a.responses||[]).map(({choiceId,correct})=>({choiceId,correct})),result:a.result??null,
+    credits:journeyRewards(record).credits};
 }
 function publicQuestion(q,showKey){
   return {id:q.id,...(q.part?{part:q.part}:{}),version:q.version,position:q.position,difficulty:q.difficulty,...(q.art?{art:q.art}:{}),story:q.story||'',prompt:q.prompt,choices:q.choices.map(c=>({id:c.id,text:c.text})),
@@ -444,6 +529,12 @@ function journeyRewards(record){
     byAttempt.set(approved,reward);
     points+=reward.points;
     credits+=reward.credits;
+  }
+  // Each site can have at most one paid outcome. Reopening and review never add another.
+  for(const [id,a] of Object.entries(record?.stageTwo||{})){
+    if(!stageTwoSource(id)||!a.result?.passed)continue;
+    points+=a.result.points;
+    credits+=a.result.credits;
   }
   // Other purchases retain the actual amount paid, even after price changes.
   const spent=Object.entries(record?.workshop?.purchases||{}).reduce(
@@ -511,7 +602,7 @@ function publicJourney(record,role=null,studentAnswerKey=false){
   const publicMoon=(m,title)=>m?{id:m.id,number:1,title,questions:m.questions.map(question),
     responses:(m.responses||[]).map(({questionId,choiceId,correct})=>({questionId,choiceId,correct})),
     result:m.result||null}:null;
-  const extras={};
+  const extras=record?.stageTwo?{stageTwo:stageTwoProgress(record)}:{};
   if(role==='student'&&record?.ovniVisits){
     extras.ovniVisits={preview:record.ovniVisits.preview===true,reveal:record.ovniVisits.reveal===true};
   }
@@ -532,4 +623,4 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     }:null}];
   }))};
 }
-module.exports={STAGE_TWO_BANKS,stageTwoSource,stageTwoRound,gradeStageTwo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};
+module.exports={STAGE_TWO_BANKS,stageTwoSource,stageTwoRound,stageTwoState,startStageTwo,submitStageTwo,stageTwoLesson,stageTwoProgress,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};

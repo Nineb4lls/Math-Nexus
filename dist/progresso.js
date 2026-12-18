@@ -16,7 +16,7 @@ function lessonRewards({correct,total=15,passed},attemptNumber=1,practiceErrors=
   const credits=Math.floor(correct*50/total)+(perfect?10:0);
   return {points,credits};
 }
-if(typeof module!=='undefined')module.exports={lessonRewards};
+if(typeof module!=='undefined')module.exports={lessonRewards,requiredLessonAnswers};
 
 function lessonResult(world,responses=[]){
   if(world.serverManaged)return {...world.serverResult};
