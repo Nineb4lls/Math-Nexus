@@ -2078,7 +2078,7 @@ test('a missing, mixed or incomplete mission cannot start a partial final or cha
   }
 });
 
-test('Etapa 3 requires completion of both systems, exposes only e3-p1, and isolates its bank and rewards',async()=>{
+test('Etapa 3 requires completion of both systems, and isolates the first bank and rewards',async()=>{
   const s=setup(),planetId='e3-p1',user=await s.login('alice');
   const auth={cookie:user.cookie,'x-math-csrf':user.csrf};
   const open=(id=planetId,extra={})=>s.request('/training',{planetId:id,...extra},auth);
@@ -2094,7 +2094,7 @@ test('Etapa 3 requires completion of both systems, exposes only e3-p1, and isola
     record().stageTwo[key]={questions:[],roundId:key,number:1,result:{passed:true,points:100,credits:50}};
   }
   const before=structuredClone(record().stageTwo);
-  for(const id of ['e3-p1-l1','e3-p2','e3-p2-l1','e3-p3','e3-p3-l1','e3-p3-l2','e3-p4','e3-p4-l1','e3-final']){
+  for(const id of ['e3-p5','e3-p1-l2','e3-p3-l3','e3-final-l1','e3-unknown']){
     assert.equal((await open(id)).statusCode,400);
     assert.equal((await s.request('/training-answer',{planetId:id},auth)).statusCode,400);
   }
@@ -2171,4 +2171,117 @@ test('Etapa 3 keeps retries, history and bonus separate from the second stage',a
   assert.equal(passed.passed,true);assert.equal(passed.points,100);
   assert.equal(s.data.get('students/bob').stageTwo,undefined);
   assert.equal(s.data.get('students/bob').stageThreeSeen.length,30);
+});
+
+async function thirdSystem(){
+  const session=await secondSystem(),{s,record}=session;
+  record().stageTwo=Object.fromEntries(['e2-reta','e2-formas','e2-medidas','e2-final'].map(id=>
+    [id,{number:1,roundId:id,questions:[],result:{passed:true,points:100,credits:50}}]));
+  const distribution=[
+    [1,1,1,1,1, 1,1,1,2,2, 2,2,2,2,2],
+    [1,1,1,1,2, 2,1,1,2,2, 1,2,2,1,2],
+    [1,1,1,2,2, 1,1,1,2,2, 1,1,2,2,2],
+    [1,1,1,2,2, 1,1,1,2,2, 1,1,2,2,2]
+  ];
+  for(const [index,missions] of distribution.entries()){
+    const id='e3-p'+(index+1);
+    s.data.set('banks/'+id,{...trainingBank(id,missions),stage:3,title:id});
+  }
+  return session;
+}
+
+test('All new activities enforce stage access, serve their own planet and retain previous progress',async()=>{
+  const {open,finish,request,record,login}=await thirdSystem();
+  const previous=record().stageTwo,final=previous['e2-final'];
+  delete previous['e2-final'];
+  for(const id of ['e3-p2','e3-p3','e3-p4','e3-p1-l1','e3-p2-l1','e3-p3-l1','e3-p3-l2','e3-p4-l1','e3-final']){
+    assert.equal((await request('/training',{planetId:id})).statusCode,403);
+    assert.equal((await request('/training-answer',{planetId:id})).statusCode,403);
+  }
+  previous['e2-final']=final;
+  const before=structuredClone(previous);
+  for(const id of ['e3-p1','e3-p2','e3-p3','e3-p4']){
+    const a=await open(id);
+    assert.equal(a.questions.length,15);
+    assert.ok(a.questions.every(q=>q.id.startsWith(id+'-')));
+    assert.equal(a.stage,3);
+    assert.doesNotMatch(JSON.stringify(a),/answerId|correctChoiceId|explanation/);
+    const result=await finish(a,11);
+    assert.deepEqual([result.required,result.passed,result.points,result.credits],[11,true,73,36]);
+    await login();
+    assert.equal((await open(id)).roundId,a.roundId);
+  }
+  assert.equal(record().stageThreeSeen.length,60);
+  assert.deepEqual(record().stageTwo,before);
+  assert.equal(Object.keys((await request('/journey')).body.stageThree).length,4);
+});
+
+test('Five optional moons select three medium and four hard questions, with one independent reward per moon',async()=>{
+  const {open,reply,finish,request,record,login}=await thirdSystem();
+  const planets={};
+  for(const [p,l,mission] of [[1,1,2],[2,1,2],[3,1,1],[3,2,2],[4,1,2]]){
+    const parent='e3-p'+p,id=parent+'-l'+l;
+    planets[parent]??=await open(parent);
+    const a=await open(id),prior=new Set(planets[parent].questions.map(q=>q.id));
+    assert.deepEqual(a.questions.map(q=>q.difficulty),['medium','medium','medium','hard','hard','hard','hard']);
+    assert.equal(new Set(a.questions.map(q=>q.id)).size,7);
+    assert.ok(record().stageThree[id].questions.every(q=>q.id.startsWith(parent+'-')&&q.mission===mission&&!prior.has(q.id)));
+    assert.equal((await reply(a,0)).statusCode,200);
+    await login();
+    const resumed=await open(id);
+    assert.equal(resumed.responses.length,1);
+    assert.deepEqual(resumed.questions,a.questions);
+    const result=await finish(resumed,l===2?2:7);
+    assert.deepEqual([result.passed,result.points,result.credits],l===2?[true,20,10]:[true,105,52]);
+    assert.equal((await request('/training',{planetId:id,retry:true,previousRoundId:a.roundId})).statusCode,409);
+    assert.equal((await open(parent)).responses.length,0);
+  }
+  assert.deepEqual([record().rankingPoints,record().credits],[920,451]);
+});
+
+test('The third final covers eight missions, passes at 23/32 and doubles the first perfect score only once',async()=>{
+  for(const [score,points,credits] of [[22,0,0],[23,144,71],[32,400,200]]){
+    const {open,reply,finish,request,login,record}=await thirdSystem();
+    const a=await open('e3-final');
+    assert.equal(a.questions.length,32);
+    assert.doesNotMatch(JSON.stringify(a),/answerId|correctChoiceId|explanation/);
+    assert.deepEqual(['easy','medium','hard'].map(d=>a.questions.filter(q=>q.difficulty===d).length),[16,8,8]);
+    const skills=new Set();
+    for(const [i,q] of record().stageThree[a.id].questions.entries()){
+      const source='e3-p'+(1+Math.floor(i/8));
+      assert.ok(q.id.startsWith(source+'-'));
+      assert.equal(q.mission,1+Math.floor(i/4)%2);
+      assert.equal(a.questions[i].part,1+Math.floor(i/4));
+      skills.add(source+'/'+q.skill);
+    }
+    assert.equal(skills.size,32);
+    await reply(a,0);await login();
+    const resumed=await open(a.id);
+    assert.deepEqual(resumed.questions,a.questions);
+    assert.equal(resumed.responses.length,1);
+    const result=await finish(resumed,score);
+    assert.deepEqual([result.required,result.passed,result.points,result.credits],[23,score>=23,points,credits]);
+    await reply(a,31,score===32);
+    assert.deepEqual([record().rankingPoints,record().credits],[480+points,233+credits]);
+    if(score===22){
+      const retry=await open(a.id,a.roundId);
+      assert.equal(retry.number,2);
+      assert.ok(retry.questions.every(q=>!a.questions.some(old=>old.id===q.id)));
+      const perfect=await finish(retry,32);
+      assert.deepEqual([perfect.points,perfect.credits],[200,100]);
+    }else{
+      assert.equal((await request('/training',{planetId:a.id,retry:true,previousRoundId:a.roundId})).statusCode,409);
+    }
+  }
+});
+
+test('The third final rejects missing or mismatched banks without replacing an assigned attempt',async()=>{
+  const {open,s,request,record}=await thirdSystem();
+  const planet=await open('e3-p1'),bank=s.data.get('banks/e3-p4');
+  for(const bad of [null,{...bank,stage:2},{...bank,published:false},{...bank,planetId:'e3-p2'}]){
+    s.data.set('banks/e3-p4',bad);
+    assert.equal((await request('/training',{planetId:'e3-final'})).statusCode,503);
+    assert.equal(record().stageThree['e3-final'],undefined);
+    assert.equal((await open('e3-p1')).roundId,planet.roundId);
+  }
 });

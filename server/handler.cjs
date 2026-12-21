@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {STAGE_TWO_BANKS,trainingStage,trainingSource,trainingState,startTraining,submitTraining,trainingLesson,trainingProgress,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
+const {trainingStage,trainingSources,trainingState,startTraining,submitTraining,trainingLesson,trainingProgress,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -130,13 +130,11 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
       const journey=record=>publicJourney(record,student.role,studentAnswerKey);
       const path='students/'+session.uid;
       if(route==='/api/math/training'){
-        const id=body.planetId,source=trainingSource(id);
-        requireValue(source,400,'Desafio inválido.');
+        const id=body.planetId,sources=trainingSources(id);
         const record=await services.get(path);
         if(trainingState(record,body,student.role)){
           send(200,trainingLesson(record,id,student.role));return;
         }
-        const sources=id==='e2-final'?STAGE_TWO_BANKS:[source];
         const banks=Object.fromEntries(await Promise.all(sources.map(async key=>[key,await services.get('banks/'+key)])));
         // Recheck inside the transaction in case two tabs opened the same activity.
         const updated=await services.transaction(path,current=>{

@@ -587,18 +587,23 @@ for(const site of [
   {id:'e2-reta',nome:'Ao infinito e além'},
   {id:'e2-formas',nome:'Meu projeto de papel'},
   {id:'e2-medidas',nome:'Ao redor e dentro das figuras'},
-  {id:'e3-p1',nome:'Adicionando muitas vezes',stage:3,bankSize:15,moons:[]},
+  {id:'e3-p1',nome:'Adicionando muitas vezes',stage:3,moons:[]},
+  {id:'e3-p2',nome:'Distribuir ou agrupar, vamos tentar?',stage:3,moons:[]},
+  {id:'e3-p3',nome:'Comidas, bebidas e medidas',stage:3,moons:[]},
+  {id:'e3-p4',nome:'Jogando dados',stage:3,moons:[]},
+  {id:'e3-p3-l2',label:'Medidas de capacidade',stage:3},
+  {id:'e3-final',nome:'Desafio final',stage:3,final:true,moons:[]},
   {id:'e2-malha',label:'Área e perímetro'},
   {id:'e2-final',nome:'Desafio final',final:true}
 ])
 test((site.nome||site.label)+' resumes, displays server rewards and never falls back on an error',async()=>{
-  const size=site.label?7:site.final?28:15;
-  const [points,credits]=site.label?[60,30]:site.final?[193,96]:[93,46];
+  const size=site.label?7:site.final?(site.stage===3?32:28):15;
+  const [points,credits]=site.label?[60,30]:site.final?(size===32?[194,96]:[193,96]):[93,46];
   const app=trainingLesson('student',site.label?site:null),{ctx,nodes}=app;
   nodes.quiz.emit('cancel');
   const stage=site.stage||2,field=stage===3?'stageThree':'stageTwo';
   if(stage===3){
-    ctx.trainingWorlds=[site];
+    ctx.trainingWorlds=site.label?[{id:'e3-p3',moons:[site]}]:[site];
     vm.runInContext('training=new StagePractice(trainingWorlds,()=>{},{},3);',ctx);
   }
   nodes.universo.classList.toggle=(name,on)=>on?nodes.universo.classes.add(name):nodes.universo.classes.delete(name);
@@ -606,7 +611,7 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   vm.runInContext(fs.readFileSync(path.join(root,'mapas.js'),'utf8'),ctx);
   const requests=[];
   const questions=Array.from({length:size},(_,i)=>({
-    id:(site.label?'e2-medidas':site.id)+'-q'+i,story:'A sonda avançou.',prompt:'Qual é a marca?',
+    id:(site.label?(stage===3?'e3-p3':'e2-medidas'):site.id)+'-q'+i,story:'A sonda avançou.',prompt:'Qual é a marca?',
     ...(site.final?{position:i+1,part:Math.floor(i/4)+1,difficulty:['easy','easy','medium','hard'][i%4]}:{}),
     choices:['12','15','18','21'].map((text,i)=>({id:'c'+i,text})),
     art:{type:'tempo',w:420,h:130,alt:'Uma reta.',items:[['t',200,64,'?',20,'#17294D']]}
@@ -650,8 +655,8 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   await ctx.openTraining(site,()=>exits++);
   assert.equal(nodes['quiz-progress'].textContent,'Questão 2 de '+size);
   for(let i=1;i<size;i++){
-    if(site.final&&i===4)assert.equal(nodes['activity-title'].textContent,'Cálculos na reta numérica');
-    if(site.final&&i===27)assert.equal(nodes['activity-title'].textContent,'Área e perímetro');
+    if(site.final&&i===4)assert.equal(nodes['activity-title'].textContent,stage===3?'Problemas de multiplicação':'Cálculos na reta numérica');
+    if(site.final&&i===size-1)assert.equal(nodes['activity-title'].textContent,stage===3?'Tabelas e gráficos':'Área e perímetro');
     await submit(2);app.next();
   }
   assert.equal(nodes['lesson-result-points'].textContent,'+'+points);

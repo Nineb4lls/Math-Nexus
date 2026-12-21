@@ -52,20 +52,19 @@ function mountRanking(client) {
   function renderStats() {
     const entries = {...client.journey?.planets};
     const labels = {soma:'Números', subtracao:'Mapas e figuras', multiplicacao:'Adição e subtração', divisao:'Medidas de tempo', nucleo:'Calcular para economizar', final:'Desafio final'};
-    const stageTwo=client.journey?.stageTwo;
-    const extraWorlds=stageTwo?SECOND_SYSTEM_WORLDS:[];
-    for(const world of extraWorlds){
-      const attempt=stageTwo[world.id];
-      labels[world.id]='Etapa 2 · '+world.nome;
-      entries[world.id]={completed:attempt?.result?.passed===true,attempt};
-    }
-    const stageThree=client.journey?.stageThree;
-    if(stageThree){
-      for(const world of THIRD_SYSTEM_WORLDS){
-        if(!world.bankSize)continue;
-        const attempt=stageThree[world.id];
-        labels[world.id]='Etapa 3 · '+world.nome;
+    let moons=['moon','moonMedium','moonHard','moonSavings'].filter(key=>client.journey?.[key]?.result).length;
+    let totalMoons=4;
+    for(const [stage,progress,worlds] of [
+      [2,client.journey?.stageTwo,SECOND_SYSTEM_WORLDS],
+      [3,client.journey?.stageThree,THIRD_SYSTEM_WORLDS]
+    ]){
+      if(!progress)continue;
+      for(const world of worlds){
+        const attempt=progress[world.id];
+        labels[world.id]='Etapa '+stage+' · '+world.nome;
         entries[world.id]={completed:attempt?.result?.passed===true,attempt};
+        totalMoons+=world.moons.length;
+        moons+=world.moons.filter(m=>progress[m.id]?.result).length;
       }
     }
     const planets=Object.entries(entries);
@@ -92,10 +91,7 @@ function mountRanking(client) {
       return row;
     });
     stats.querySelector('[data-stats-planets]').replaceChildren(...rows);
-    const extras=extraWorlds.flatMap(w=>w.moons);
-    const moons=['moon','moonMedium','moonHard','moonSavings'].filter(key=>client.journey?.[key]?.result).length+
-      extras.filter(m=>stageTwo[m.id]?.result).length;
-    stats.querySelector('[data-journey] h3').textContent='Minha jornada · '+moons+' de '+(4+extras.length)+' luas concluídas';
+    stats.querySelector('[data-journey] h3').textContent='Minha jornada · '+moons+' de '+totalMoons+' luas concluídas';
   }
   {
     const profile = panel.querySelector('.rank-profile');

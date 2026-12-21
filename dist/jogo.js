@@ -229,7 +229,7 @@ function enterSystem(stage){
     if(preview||training?.stage===3){
       active=scene.current=to;
       showSystemMap(true);
-      announce(preview?"Etapa 3. Explore o sistema Íris. Acesse o Nexus para jogar.":"Etapa 3. Explore o sistema Íris. Primeiro planeta disponível.");
+      announce(preview?"Etapa 3. Explore o sistema Íris. Acesse o Nexus para jogar.":"Etapa 3. Explore o sistema Íris. Quatro planetas, cinco luas e um desafio final.");
       return;
     }
     home(to,{instant:skipped||scene.reduced.matches});
@@ -786,7 +786,7 @@ function renderQuestion(w){
   if(w.id==="final"){
     const part=nexus.journey.planets.final.attempt.questions[quiz.step].part;
     byId("activity-title").textContent=finalLessons[part-1].title;
-  }else if(w.id==="e2-final"&&art.topic){
+  }else if(w.final&&art.topic){
     byId("activity-title").textContent=art.topic;
   }
   const choices=byId("answers");choices.replaceChildren();
@@ -877,7 +877,7 @@ function showLessonResult(){
     extra?(result.correct===7?"Desafio perfeito! Bônus de 50%":"Desafio extra concluído!"):
     result.passed?"Aula completa!":"Aula incompleta";
   const earned=quiz.round||w.serverManaged?result:lessonRewards(result,quiz.attempt+1,0,w.id);
-  if(w.id==="final"||(!offline&&w.id==="e2-final")){
+  if(w.id==="final"||(!offline&&w.final)){
     byId("lesson-result-title").textContent=earned.points===400?"Desafio perfeito! Recompensa em dobro":
       result.passed?"Desafio final concluído!":"Desafio final incompleto";
   }

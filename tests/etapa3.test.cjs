@@ -52,7 +52,7 @@ test('Etapa 3 has four regular planets, five moons and one final, apart from the
   }
 });
 
-test('Connected completion of Etapa 2, including its final but not optional moons, opens the preview',()=>{
+test('Connected completion of Etapa 2, including its final but not optional moons, opens system three',()=>{
   const {first,second,third,galaxyStageStates}=system();
   const completed=new Set();
   const training={connected:true,status:id=>completed.has(id)?'complete':'pending'};
@@ -159,7 +159,7 @@ function previewApp(role){
   return {node,game,client,check(){assert.equal(game.quiz(),null);assert.equal(JSON.stringify(client),before);}};
 }
 
-for(const role of ['student','admin'])test('Only the first planet is playable for the '+role+' in system three',()=>{
+for(const role of ['student','admin'])test('All ten connected activities are available to the '+role+' in system three',()=>{
   const {game,node,check}=previewApp(role);
   const open=()=>game.galaxy.buttons[2].click();
   open();
@@ -170,45 +170,37 @@ for(const role of ['student','admin'])test('Only the first planet is playable fo
   assert.equal(node('leitura-progresso').hidden,false);
   const training=game.stages[2].training;
   assert.equal(training.stage,3);
-  assert.equal(training.bankRoundSize('e3-p1'),15);
+  assert.deepEqual(Array.from(training.worlds,w=>training.bankRoundSize(w.id)),[15,15,15,15,32]);
   assert.equal(training.bankRoundSize('e2-reta'),0);
-  assert.ok(training.targets.every(t=>!training.usesBank(t.id)));
+  assert.equal(training.bankRoundSize('e2-final'),0);
+  assert.ok(training.targets.every(t=>training.bankRoundSize(t.id)===7));
   const planets=node('destinos').children;
   assert.equal(planets.length,6);
   const scene=game.scene();
   assert.equal(scene.moonTargets.length,5);
-  let visits=0;
+  const titles=['Adicionando muitas vezes','Distribuir ou agrupar, vamos tentar?','Comidas, bebidas e medidas','Jogando dados','Desafio final'];
   for(const [i,button] of planets.entries()){
     assert.equal(button.dataset.locked,'false');
     button.click();
     assert.equal(node('universo').dataset.view,'home');
-    assert.equal(node('reset-challenge').hidden,i!==0||role!=='admin');
+    assert.equal(node('reset-challenge').hidden,i===5||role!=='admin');
     if(i===5){
       node('orbitar').click();
       assert.ok(game.workshop().entered);
       break;
     }
-    assert.equal(node('lesson-status-text').textContent,i===0?'Pendente':'Em preparação');
-    assert.equal(node('title-name').textContent,i===0?'Adicionando muitas vezes':i===4?'Desafio final':'Planeta '+(i+1));
+    assert.equal(node('lesson-status-text').textContent,'Pendente');
+    assert.equal(node('title-name').textContent,titles[i]);
     assert.equal(scene.isConquered(i),false);
     assert.equal(scene.isPerfect(i),false);
     for(const moon of scene.moonTargets.filter(target=>target.world===i)){
-      assert.match(moon.button.title,/Em preparação/);
-      moon.button.click();
-      assert.equal(node('announce').textContent,'Lua '+(moon.index+1)+' em preparação');
-      if(i===0)assert.equal(node('lesson-status-text').textContent,'Pendente');
+      assert.match(moon.button.title,/7 questões · Uma tentativa/);
+      assert.ok(moon.satellite.label);
       assert.equal(scene.moonResult(moon.satellite),null);
-      visits++;check();
     }
-    if(i===0){
-      assert.match(node('orbitar').attrs['aria-label'],/Abrir aula/);
-      game.map();continue;
-    }
-    node('orbitar').click();
-    assert.match(node('lesson-status-text').textContent,/em preparação/);
-    visits++;check();game.map();
+    assert.match(node('orbitar').attrs['aria-label'],/Abrir aula/);
+    check();game.map();
   }
-  assert.equal(visits,9);
   const leave=()=>game.showGalaxy(null,{park:false});
   leave();game.galaxy.buttons[1].click();
   assert.equal(node('sun-name').textContent,'Aurora');
@@ -222,33 +214,68 @@ for(const role of ['student','admin'])test('Only the first planet is playable fo
   check();
 });
 
-test('Landing on e3-p1 asks for its own connected bank and never falls back to a local exercise',async()=>{
+test('Each landing asks for the connected activity and never falls back to a local exercise',async()=>{
   const {game,node,client,check}=previewApp('student');
   const calls=[];
   client.request=async(path,body)=>{calls.push([path,body.planetId]);throw new Error('Banco indisponível.');};
   game.galaxy.buttons[2].click();
-  node('destinos').children[0].click();
-  game.scene().landForLesson=done=>done();
-  node('orbitar').click();
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(calls,[['/training','e3-p1']]);
-  assert.equal(node('storage-notice').textContent,'Banco indisponível.');
+  const scene=game.scene(),training=game.stages[2].training;
+  scene.landForLesson=done=>done();
+  scene.takeOffFromLesson=done=>done();
+  for(const [i,planet] of training.worlds.entries()){
+    node('destinos').children[i].click();
+    for(const site of [planet,...training.targets.filter(t=>t.world===i)]){
+      (site.button||node('orbitar')).click();
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.deepEqual(calls.splice(0),[['/training',site.id]]);
+      assert.equal(node('storage-notice').textContent,'Banco indisponível.');
+    }
+    game.map();
+  }
   check();
 });
 
-test('The third map restores only its published planet and admin reset ID',()=>{
+test('The third map restores planets and moons independently and excludes moons from completion',()=>{
   const {game,node,check}=previewApp('admin');
   const stage=game.stages[2].training;
   const attempt={roundId:'r3',number:1,answered:15,result:{passed:true,correct:15,total:15}};
-  stage.restore({'e3-p1':attempt,'e3-p1-l1':attempt,'e3-p2':attempt,'e2-reta':attempt});
-  assert.deepEqual(Array.from(stage.results.keys()),['e3-p1']);
-  assert.deepEqual(Array.from(stage.resetOptions(0),a=>a.attemptId),['r3']);
+  stage.restore({'e3-p1':attempt,'e3-p1-l1':{...attempt,roundId:'moon'},'e3-p2':attempt,'e2-reta':attempt});
+  assert.deepEqual(Array.from(stage.results.keys()),['e3-p1','e3-p1-l1','e3-p2']);
+  assert.deepEqual(Array.from(stage.resetOptions(0),a=>a.attemptId),['r3','moon']);
   game.galaxy.refresh(2);
-  assert.equal(game.galaxy.states[2].completed,1);
+  assert.equal(game.galaxy.states[2].completed,2);
   assert.equal(game.galaxy.states[2].done,false);
   game.galaxy.buttons[2].click();
   node('destinos').children[0].click();
   assert.equal(game.scene().isPerfect(0),true);
   assert.equal(node('lesson-status-text').textContent,'Completo');
   check();
+});
+
+test('Etapa 3 requires five completed destinations, regardless of optional moons',()=>{
+  const {game}=previewApp('student'),stage=game.stages[2].training;
+  const progress={};
+  for(const world of stage.worlds){
+    stage.restore(progress);game.galaxy.refresh(2);
+    assert.equal(game.galaxy.states[2].done,false);
+    progress[world.id]={roundId:world.id,answered:stage.bankRoundSize(world.id),result:{passed:true}};
+  }
+  stage.restore(progress);game.galaxy.refresh(2);
+  assert.equal(game.galaxy.states[2].done,true);
+});
+
+test('The third final uses eight named topics, 32 questions and no legacy short round',()=>{
+  const stage=previewApp('student').game.stages[2].training,site=stage.worlds.at(-1);
+  const questions=Array.from({length:32},(_,i)=>({id:'q'+i,position:i+1,part:Math.floor(i/4)+1,
+    difficulty:['easy','easy','medium','hard'][i%4],prompt:'Total?',choices:[{id:'a',text:'12'}],art:{alt:'Dados'}}));
+  const open=items=>stage.createBankRound(site,{stage:3,id:site.id,roundId:'r',questions:items});
+  const round=open(questions);
+  assert.equal(round.final,true);
+  assert.equal(round.extra,false);
+  assert.equal(new Set(round.content.items.map(q=>q.topic)).size,8);
+  assert.equal(round.content.items.at(-1).topic,'Tabelas e gráficos');
+  assert.throws(()=>open(questions.slice(0,6).map(({part,...q})=>q)));
+  assert.throws(()=>open(questions.slice(0,28)));
+  assert.throws(()=>open(questions.map((q,i)=>i===31?{...q,part:7}:q)));
+  assert.throws(()=>open(questions.map((q,i)=>i===31?{...q,difficulty:'easy'}:q)));
 });

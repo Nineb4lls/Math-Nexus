@@ -349,10 +349,12 @@ function submitAnswer(record,body,now=Date.now(),role=null){
   finishSubjectAttempt(planet,attempt,now);
   return record;
 }
-// Stage two uses its own attempts and shares the same reward rules and wallet.
-const STAGE_TWO_BANKS=Object.freeze(['e2-reta','e2-formas','e2-medidas']);
-// A moon is a separate activity, but its questions belong to a mission in its planet's bank.
-const STAGE_TWO_MOONS=new Map([
+// Bank order also determines the order of the missions in each final.
+function trainingSystem(number,field,missions,moons){
+  return {number,field,seen:field+'Seen',final:'e'+number+'-final',
+    banks:Object.freeze(Object.keys(missions)),missions,moons:new Map(moons)};
+}
+const SECOND_STAGE=trainingSystem(2,'stageTwo',{'e2-reta':3,'e2-formas':2,'e2-medidas':2},[
   ['e2-saltos',{parent:'e2-reta',mission:2,title:'Cálculos na reta'}],
   ['e2-sequencia',{parent:'e2-reta',mission:3,title:'Sequências numéricas'}],
   ['e2-solidos',{parent:'e2-formas',mission:1,title:'Sólidos e planificações'}],
@@ -360,16 +362,21 @@ const STAGE_TWO_MOONS=new Map([
   ['e2-comprimento',{parent:'e2-medidas',mission:1,title:'Medidas de comprimento'}],
   ['e2-malha',{parent:'e2-medidas',mission:2,title:'Área e perímetro'}]
 ]);
-// The two systems use the same grading rules, with separate attempts and draw histories.
-const SECOND_STAGE={number:2,field:'stageTwo',seen:'stageTwoSeen',banks:STAGE_TWO_BANKS};
-const THIRD_STAGE={number:3,field:'stageThree',seen:'stageThreeSeen',banks:['e3-p1']};
+const THIRD_STAGE=trainingSystem(3,'stageThree',{'e3-p1':2,'e3-p2':2,'e3-p3':2,'e3-p4':2},[
+  ['e3-p1-l1',{parent:'e3-p1',mission:2,title:'Problemas de multiplicação'}],
+  ['e3-p2-l1',{parent:'e3-p2',mission:2,title:'Partes e problemas de divisão'}],
+  ['e3-p3-l1',{parent:'e3-p3',mission:1,title:'Medidas de massa'}],
+  ['e3-p3-l2',{parent:'e3-p3',mission:2,title:'Medidas de capacidade'}],
+  ['e3-p4-l1',{parent:'e3-p4',mission:2,title:'Tabelas e gráficos'}]
+]);
 const TRAINING_STAGES=[SECOND_STAGE,THIRD_STAGE];
 function trainingStage(id){
-  if(id==='e2-final'||STAGE_TWO_MOONS.has(id))return SECOND_STAGE;
-  return TRAINING_STAGES.find(stage=>stage.banks.includes(id));
+  return TRAINING_STAGES.find(stage=>stage.banks.includes(id)||stage.moons.has(id)||stage.final===id);
 }
-function trainingSource(id){
-  if(trainingStage(id))return STAGE_TWO_MOONS.get(id)?.parent??id;
+function trainingSources(id){
+  const stage=trainingStage(id);
+  requireValue(stage,400,'Desafio inválido.');
+  return id===stage.final?stage.banks:[stage.moons.get(id)?.parent??id];
 }
 function trainingChoice(pool,seen,pick,counts){
   const fresh=pool.filter(q=>!seen.has(q.id));
@@ -383,7 +390,7 @@ function trainingChoice(pool,seen,pick,counts){
   if(fresh.length)return candidates[pick(candidates.length)];
   return candidates.reduce((a,b)=>seen.get(a.id)<seen.get(b.id)?a:b);
 }
-function stageTwoMoonQuestions(groups,mission,seen,pick){
+function trainingMoonQuestions(groups,mission,seen,pick){
   function draw(offset,count){
     const pool=groups.slice(offset,offset+5).flat().filter(q=>q.mission===mission);
     requireValue(pool.length>=count,503,'Questões insuficientes para esta lua.');
@@ -406,11 +413,10 @@ function trainingGroups(banks,source,stage){
 }
 // Each published mission supplies four items, just as each video does in stage one.
 // Select one candidate per original slot so variants of a skill never appear together.
-const STAGE_TWO_MISSIONS={'e2-reta':3,'e2-formas':2,'e2-medidas':2};
-function stageTwoFinal(banks,seen,pick){
-  const lessons=STAGE_TWO_BANKS.flatMap(source=>{
-    const groups=trainingGroups(banks,source,SECOND_STAGE);
-    const missions=Array.from({length:STAGE_TWO_MISSIONS[source]},()=>[]);
+function trainingFinal(stage,banks,seen,pick){
+  const lessons=stage.banks.flatMap(source=>{
+    const groups=trainingGroups(banks,source,stage);
+    const missions=Array.from({length:stage.missions[source]},()=>[]);
     for(const group of groups){
       const {mission,skill}=group[0];
       requireValue(Number.isInteger(mission)&&missions[mission-1]&&skill&&
@@ -419,23 +425,24 @@ function stageTwoFinal(banks,seen,pick){
     }
     return missions;
   });
-  const questions=finalQuestions(lessons,pick);
-  requireValue(questions&&questions.length===28&&new Set(questions.map(q=>q.id)).size===28,
-    503,'Não foi possível montar o desafio final da Etapa 2.');
+  const questions=finalQuestions(lessons,pick),total=lessons.length*4;
+  requireValue(questions?.length===total&&new Set(questions.map(q=>q.id)).size===total,
+    503,'Não foi possível montar o desafio final da Etapa '+stage.number+'.');
   return questions;
 }
 function trainingRound(banks,id,history=[],pick=randomInt){
-  const stage=trainingStage(id),source=trainingSource(id),moon=STAGE_TWO_MOONS.get(id);
-  requireValue(source,400,'Desafio inválido.');
+  const stage=trainingStage(id);
+  requireValue(stage,400,'Desafio inválido.');
   const seen=new Map(history.map((key,i)=>[key,i]));
   let questions,title;
-  if(id==='e2-final'){
+  if(id===stage.final){
     title='Desafio final';
-    questions=stageTwoFinal(banks,seen,pick);
+    questions=trainingFinal(stage,banks,seen,pick);
   }else{
+    const moon=stage.moons.get(id),source=moon?.parent??id;
     const groups=trainingGroups(banks,source,stage);
     title=moon?.title??banks[source].title;
-    questions=moon?stageTwoMoonQuestions(groups,moon.mission,seen,pick)
+    questions=moon?trainingMoonQuestions(groups,moon.mission,seen,pick)
       :groups.map(group=>trainingChoice(group,seen,pick));
   }
   for(const q of questions){
@@ -450,7 +457,7 @@ function requireTraining(record,id,role){
   if(role==='admin')return stage;
   requireValue(PLANETS.every(key=>record?.planets?.[key]?.completed===true),403,'Conclua a primeira etapa.');
   if(stage===THIRD_STAGE){
-    const required=[...STAGE_TWO_BANKS,'e2-final'];
+    const required=[...SECOND_STAGE.banks,SECOND_STAGE.final];
     requireValue(required.every(key=>record?.stageTwo?.[key]?.result?.passed===true),403,'Conclua a segunda etapa.');
   }
   return stage;
@@ -460,7 +467,7 @@ function trainingState(record,{planetId:id,retry=false,previousRoundId},role){
   const current=record?.[stage.field]?.[id];
   requireValue(typeof retry==='boolean',400,'Tentativa inválida.');
   if(!retry)return current;
-  requireValue(!STAGE_TWO_MOONS.has(id),409,'O desafio lunar tem uma única tentativa.');
+  requireValue(!stage.moons.has(id),409,'O desafio lunar tem uma única tentativa.');
   requireValue(key(previousRoundId),400,'Tentativa anterior inválida.');
   if(current?.previousId===previousRoundId)return current;
   requireValue(current?.roundId===previousRoundId&&current.result?.passed===false,409,'Esta tentativa não pode ser reiniciada.');
@@ -496,9 +503,9 @@ function submitTraining(record,{planetId:id,roundId,questionId,choiceId,activeMs
   responses.push({questionId,choiceId,correct:q.answerId===choiceId,answeredAt:now,activeMs});
   const total=attempt.questions.length;
   if(responses.length===total){
-    const correct=responses.filter(r=>r.correct).length,moon=STAGE_TWO_MOONS.has(id);
+    const correct=responses.filter(r=>r.correct).length,moon=stage.moons.has(id);
     const required=moon?0:requiredLessonAnswers(total),passed=correct>=required;
-    const reward=moon?moonRewards(correct):lessonRewards({correct,total,passed},attempt.number,0,id==='e2-final'?'final':id);
+    const reward=moon?moonRewards(correct):lessonRewards({correct,total,passed},attempt.number,0,id===stage.final?'final':id);
     attempt.result={correct,total,required,passed,percent:100*correct/total,...reward,
       activeMs:responses.reduce((sum,r)=>sum+r.activeMs,0)};
     attempt.finishedAt=now;
@@ -645,4 +652,4 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     }:null}];
   }))};
 }
-module.exports={STAGE_TWO_BANKS,trainingRound,trainingStage,trainingSource,trainingState,startTraining,submitTraining,trainingLesson,trainingProgress,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};
+module.exports={trainingRound,trainingStage,trainingSources,trainingState,startTraining,submitTraining,trainingLesson,trainingProgress,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};

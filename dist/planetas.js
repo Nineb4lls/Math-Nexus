@@ -108,33 +108,33 @@ const SECOND_SYSTEM_WORLDS=[
     surface:"nucleo",cor:[1,.75,.29],palette:[1,.29,0, .06,.81,0, 0,0,.77],rot:.32,eixo:-.18,radius:1.32,spin:.044,rings:true,lava:true,moons:[]
   }
 ].map(world=>({...world,textureIndex:WORLDS.findIndex(source=>source.id===world.surface)}));
-// Only sites with a published bank are playable in the third system.
+// The third system uses the connected question banks.
 const THIRD_SYSTEM_WORLDS=[
   {
-    id:"e3-p1",nome:"Adicionando muitas vezes",prefixo:"Planeta",destino:"ao planeta Adicionando muitas vezes",bankSize:15,
+    id:"e3-p1",nome:"Adicionando muitas vezes",prefixo:"Planeta",destino:"ao planeta Adicionando muitas vezes",
     surface:"soma",cor:[1,.49,.56],palette:[1.06,.16,.38, .06,.55,.20, 0,.03,.74],rot:.31,eixo:.18,radius:1.06,spin:.068,
-    moons:[{id:"e3-p1-l1",radius:.26,orbit:1.93,period:42,phase:-.74,tilt:.23}]
+    moons:[{id:"e3-p1-l1",label:"Problemas de multiplicação",radius:.26,orbit:1.93,period:42,phase:-.74,tilt:.23}]
   },
   {
-    id:"e3-p2",nome:"Planeta 2",prefixo:"",destino:"ao Planeta 2",
+    id:"e3-p2",nome:"Distribuir ou agrupar, vamos tentar?",prefixo:"Planeta",destino:"ao planeta Distribuir ou agrupar, vamos tentar?",
     surface:"multiplicacao",cor:[.35,1,.81],palette:[.18,.24,.15, .26,1.13,.32, .06,.02,1.12],rot:.51,eixo:-.25,radius:1.12,spin:.052,
-    moons:[{id:"e3-p2-l1",terrain:"dunas",radius:.27,orbit:2.04,period:47,phase:2.47,tilt:-.26}]
+    moons:[{id:"e3-p2-l1",label:"Partes e problemas de divisão",terrain:"dunas",radius:.27,orbit:2.04,period:47,phase:2.47,tilt:-.26}]
   },
   {
-    id:"e3-p3",nome:"Planeta 3",prefixo:"",destino:"ao Planeta 3",
+    id:"e3-p3",nome:"Comidas, bebidas e medidas",prefixo:"Planeta",destino:"ao planeta Comidas, bebidas e medidas",
     surface:"divisao",cor:[.68,.54,1],palette:[.32,.05,.64, .08,.71,.15, .52,.04,.68],rot:.43,eixo:.24,radius:1.18,spin:.058,
     moons:[
-      {id:"e3-p3-l1",terrain:"ouro",radius:.25,orbit:1.97,period:45,phase:-.81,tilt:.22},
-      {id:"e3-p3-l2",terrain:"prisma",radius:.22,orbit:2.65,period:63,phase:2.36,tilt:-.21}
+      {id:"e3-p3-l1",label:"Medidas de massa",terrain:"ouro",radius:.25,orbit:1.97,period:45,phase:-.81,tilt:.22},
+      {id:"e3-p3-l2",label:"Medidas de capacidade",terrain:"prisma",radius:.22,orbit:2.65,period:63,phase:2.36,tilt:-.21}
     ]
   },
   {
-    id:"e3-p4",nome:"Planeta 4",prefixo:"",destino:"ao Planeta 4",
+    id:"e3-p4",nome:"Jogando dados",prefixo:"Planeta",destino:"ao planeta Jogando dados",
     surface:"subtracao",cor:[.43,.67,1],palette:[.53,.04,.06, .05,.48,.06, 0,.18,1.05],rot:.62,eixo:-.16,radius:1.03,spin:.072,ice:true,
-    moons:[{id:"e3-p4-l1",terrain:"brasa",radius:.25,orbit:1.92,period:44,phase:-.69,tilt:.25}]
+    moons:[{id:"e3-p4-l1",label:"Tabelas e gráficos",terrain:"brasa",radius:.25,orbit:1.92,period:44,phase:-.69,tilt:.25}]
   },
   {
-    id:"e3-final",nome:"Desafio final",prefixo:"",destino:"ao desafio final da Etapa 3",final:true,
+    id:"e3-final",nome:"Desafio final",prefixo:"Planeta do",destino:"ao desafio final da Etapa 3",final:true,
     surface:"nucleo",cor:[1,.74,.40],palette:[1.18,.28,.02, .42,.91,.22, .24,.09,.61],rot:.36,eixo:-.31,radius:1.36,spin:.045,
     lava:true,rings:true,moons:[]
   }

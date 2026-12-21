@@ -111,7 +111,7 @@ function createMoonTargets(worlds,visitMoon){
 
 // The map reads the signed-in student's progress, including interrupted activities.
 class StagePractice {
-  static finalTopics=[
+  static finalTopics={2:[
     "Ordem e localização dos números",
     "Cálculos na reta numérica",
     "Sequências numéricas",
@@ -119,9 +119,19 @@ class StagePractice {
     "Figuras planas",
     "Medidas de comprimento",
     "Área e perímetro"
-  ];
+  ],3:[
+    "Tabuada da multiplicação",
+    "Problemas de multiplicação",
+    "Repartir, agrupar e interpretar sobras",
+    "Partes e problemas de divisão",
+    "Medidas de massa",
+    "Medidas de capacidade",
+    "Probabilidade",
+    "Tabelas e gráficos"
+  ]};
   constructor(worlds,visitMoon,progress,stage=2){
     this.stage=stage;this.progressKey=stage===3?"stageThree":"stageTwo";
+    this.topics=StagePractice.finalTopics[stage];
     this.worlds=worlds;this.lastPlanet=0;this.results=new Map();
     this.targets=createMoonTargets(worlds,visitMoon);
     this.connected=progress!==undefined;
@@ -139,9 +149,9 @@ class StagePractice {
       .map(site=>({planetId:site.id,label:site.label,attemptId:this.results.get(site.id).roundId}));
   }
   bankRoundSize(id){
-    if(this.stage===3)return this.worlds.find(world=>world.id===id)?.bankSize??0;
-    if(id==="e2-final")return StagePractice.finalTopics.length*4;
-    if(id==="e2-reta"||id==="e2-formas"||id==="e2-medidas")return 15;
+    if(id==="e"+this.stage+"-final")return this.topics.length*4;
+    if(this.stage===2&&["e2-reta","e2-formas","e2-medidas"].includes(id))return 15;
+    if(this.stage===3&&this.worlds.some(world=>world.id===id))return 15;
     return this.targets.some(target=>target.id===id)?7:0;
   }
   usesBank(id){
@@ -173,13 +183,13 @@ class StagePractice {
   }
   createBankRound(site,lesson){
     const size=this.bankRoundSize(site.id),nome=site.nome||site.label;
-    const final=site.id==="e2-final",questions=lesson?.questions;
+    const final=site.final===true,questions=lesson?.questions;
     // Previously assigned six-item finals remain available for resume and review.
-    const legacy=final&&questions?.length===6&&questions.every(q=>q.part==null);
+    const legacy=site.id==="e2-final"&&questions?.length===6&&questions.every(q=>q.part==null);
     if(!size||lesson?.stage!==this.stage||lesson.id!==site.id||!lesson.roundId||!Array.isArray(questions)||(!legacy&&questions.length!==size))
       throw new Error("Desafio indisponível. Reabra a atividade.");
     if(final&&!legacy){
-      const levels={easy:14,medium:7,hard:7};
+      const levels={easy:size/2,medium:size/4,hard:size/4};
       for(const [i,q] of questions.entries()){
         if(q.position!==i+1||q.part!==1+Math.floor(i/4)||!(levels[q.difficulty]>0))
           throw new Error("Questões do desafio final indisponíveis.");
@@ -190,13 +200,13 @@ class StagePractice {
       choiceIndex:questions[i].choices.findIndex(c=>c.id===r.choiceId),correct:r.correct
     }));
     return {
-      id:site.id,nome,site,stage:this.stage,roundId:lesson.roundId,number:lesson.number,extra:size===7,
+      id:site.id,nome,site,stage:this.stage,roundId:lesson.roundId,number:lesson.number,extra:size===7,final,
       responses,result:lesson.result,
       perguntas:questions.map(q=>[q.prompt,q.choices.map(c=>c.text),
         q.choices.find(c=>c.id===q.correctChoiceId)?.text??null,"",""]),
       content:{title:nome,items:questions.map(q=>({
         kind:"numeracy",lesson:q.art,story:q.story,prompt:q.prompt,alt:q.art.alt,
-        topic:final?StagePractice.finalTopics[q.part-1]:undefined,
+        topic:final?this.topics[q.part-1]:undefined,
         questionId:q.id,choiceIds:q.choices.map(c=>c.id)
       }))}
     };
