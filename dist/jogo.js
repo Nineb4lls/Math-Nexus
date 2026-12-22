@@ -674,7 +674,9 @@ function localVideoCompleted(){
   catch{return false;}
 }
 function videoCheckpoint(){
-  if(!quiz||quiz.round||quiz.moon||quiz.review||finished(quiz.world))return 0;
+  if(!quiz||quiz.moon||quiz.review)return 0;
+  if(quiz.round)return quiz.round.videoDue||0;
+  if(finished(quiz.world))return 0;
   const planetId=WORLDS[quiz.world].id;
   if(!Object.hasOwn(planetLessons,planetId))return 0;
   if(nexus)return nexus.journey.planets[planetId].attempt.videoDue||0;
@@ -709,13 +711,33 @@ function showSubjectVideos(current,due,planetId){
     question();
   },{due:requiredPart,watched:attempt.watched,onWatched:saveVideo,canSkip:canSkipLessonVideo()});
 }
+function hasTrainingVideos(round){
+  return Array.isArray(round?.watched)&&Object.hasOwn(secondLessons,round.id);
+}
+function showTrainingVideos(current,due){
+  const round=current.round,stage=training;
+  round.videoOffered=true;
+  const save=(part,skip=false)=>stage.saveVideo(nexus,round,due,part,skip);
+  planetVideo.show(round.id,Boolean(due),async(part,skip)=>{
+    if(skip)await save(part,true);
+    if(quiz!==current||(!due&&current.screen==="questions"))return;
+    if(round.result){showLessonResult();return;}
+    if(round.roundId)current.step=round.responses.length;
+    // An attempt begun before these lessons launched can have several topics due.
+    if(round.videoDue)setTimeout(()=>{if(quiz===current)question();},0);
+    else question();
+  },{due,watched:round.watched,onWatched:save,canSkip:canSkipLessonVideo()});
+}
 byId("final-videos").addEventListener("click",()=>{
-  if(quiz&&!quiz.round&&!nexusBusy&&quiz.screen==="questions"&&WORLDS[quiz.world].id==="final")presentVideo(videoCheckpoint());
+  if(!quiz||nexusBusy||quiz.review||quiz.screen!=="questions")return;
+  if(quiz.round?hasTrainingVideos(quiz.round):WORLDS[quiz.world].id==="final")presentVideo(videoCheckpoint());
 });
 function presentVideo(due){
-  const current=quiz,planetId=WORLDS[current.world].id;
+  const current=quiz;
+  nexus?.track?.(nexus.clockKey,false);
+  if(current.round)return showTrainingVideos(current,due);
+  const planetId=WORLDS[current.world].id;
   current.videoOffered=current.attempt;
-  nexus?.track(nexus.clockKey,false);
   const single=!planetLessons[planetId].parts;
   if(!current.moon&&nexus&&(single||Array.isArray(nexus.journey.planets[planetId].attempt.watched)))return showSubjectVideos(current,due,planetId);
   planetVideo.show(planetId,Boolean(due),async(part,skip)=>{
@@ -758,8 +780,15 @@ byId("answer-key").addEventListener("click",()=>{
   displayAnswerKey();
 });
 function question(){
-  if(quiz.round)return renderQuestion(quiz.round);
   const due=videoCheckpoint();
+  if(quiz.round){
+    const round=quiz.round;
+    if(!quiz.review&&hasTrainingVideos(round)){
+      const offer=!quiz.step&&!round.videoOffered&&secondLessons[round.id].parts.some((_,i)=>!round.watched.includes(i+1));
+      if(due||offer)return presentVideo(due);
+    }
+    return renderQuestion(round);
+  }
   if(due||shouldOfferVideo()){
     presentVideo(due);
     if(quiz.moon){
@@ -782,7 +811,7 @@ function renderQuestion(w){
   if(!q){showLessonResult();return;}
   if(!activityPresentation)activityPresentation=new ActivityPresentation();
   const art=activityPresentation.show(w,quiz.step,quiz.practice);
-  byId("final-videos").hidden=w.id!=="final"||quiz.review;
+  byId("final-videos").hidden=quiz.review||(w.id!=="final"&&!hasTrainingVideos(quiz.round));
   if(w.id==="final"){
     const part=nexus.journey.planets.final.attempt.questions[quiz.step].part;
     byId("activity-title").textContent=finalLessons[part-1].title;
@@ -913,6 +942,7 @@ async function answer(n,b){
     }else response=training.submit(quiz.round,quiz.step,choiceIndex);
     showAnswer(response);
     answerResult.show(response.correct?"right":"wrong");
+    if(quiz.round.videoDue)scheduleRequiredVideo();
     return;
   }
   const q=(quiz.moon||WORLDS[quiz.world]).perguntas[quiz.step];
@@ -1075,7 +1105,7 @@ function updateNexusClock(){
   if(!nexus)return;
   if(quiz?.round){
     const item=quiz.round.content.items[quiz.step];
-    const playing=quiz.round.roundId&&item&&quiz.screen==="questions"&&!quiz.answered&&!quiz.review&&!nexusBusy;
+    const playing=!planetVideo.dialog.open&&quiz.round.roundId&&item&&quiz.screen==="questions"&&!quiz.answered&&!quiz.review&&!nexusBusy;
     nexus.track(playing?quiz.round.roundId+":"+item.questionId:nexus.clockKey,
       Boolean(playing&&!document.hidden&&document.hasFocus()));
     return;

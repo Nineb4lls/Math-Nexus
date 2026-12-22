@@ -5,6 +5,25 @@ function element(){
     append(child){this.firstElementChild=child;},addEventListener(name,callback){this[name]=callback;},
     querySelector:element,showModal(){this.open=true;},close(){this.open=false;}};
 }
+test('the second system points every mission, moon and final block at its matching MP4',()=>{
+  const {secondLessons}=require('../dist/videoaula.js');
+  const expected=[
+    ['e2-reta',1,'reta-1'],['e2-reta',2,'reta-2','e2-saltos'],['e2-reta',3,'reta-3','e2-sequencia'],
+    ['e2-formas',1,'formas-1','e2-solidos'],['e2-formas',2,'formas-2','e2-planas'],
+    ['e2-medidas',1,'medidas-1','e2-comprimento'],['e2-medidas',2,'medidas-2','e2-malha']
+  ];
+  for(const [index,[id,mission,file,moon]] of expected.entries()){
+    const part=secondLessons[id].parts[mission-1];
+    assert.equal(part.src,'assets/videoaula-'+file+'.mp4');
+    assert.equal(secondLessons['e2-final'].parts[index],part);
+    if(moon)assert.deepEqual(secondLessons[moon].parts,[part]);
+    const data=fs.readFileSync(require.resolve('../dist/'+part.src));
+    const offset=data.indexOf('mvhd');
+    assert.ok(offset>0&&data.includes('avc1')&&data.includes('mp4a'));
+    const duration=1000*data.readUInt32BE(offset+20)/data.readUInt32BE(offset+16);
+    assert.ok(duration>part.minimumMs&&duration-part.minimumMs<2000);
+  }
+});
 for(const planet of ['multiplicacao','divisao','nucleo','final']){
   test(planet+' apenas a aula indicada desbloqueia o botão',async()=>{
     const ctx={document:{createElement:element,getElementById:element},nexus:null};

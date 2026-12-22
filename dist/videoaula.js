@@ -18,6 +18,31 @@ const planetLessons={
 const finalLessons=[{...planetLessons.soma,title:"Números"},planetLessons.subtracao,
   ...planetLessons.multiplicacao.parts,...planetLessons.divisao.parts,...planetLessons.nucleo.parts];
 planetLessons.final={title:"Desafio final",parts:finalLessons};
+
+// Mission order matches the chapter banks. Each moon offers just its own lesson.
+const secondChapters={
+  "e2-reta":{title:"Ao infinito e além",parts:[
+    {src:"assets/videoaula-reta-1.mp4",title:"Ordenar números na reta numérica",minimumMs:176500,kinds:["ordem"]},
+    {src:"assets/videoaula-reta-2.mp4",title:"Adição e subtração na reta numérica",minimumMs:145500,kinds:["saltos"],moon:"e2-saltos"},
+    {src:"assets/videoaula-reta-3.mp4",title:"Regra das sequências numéricas",minimumMs:141000,kinds:["sequencia"],moon:"e2-sequencia"}
+  ]},
+  "e2-formas":{title:"Meu projeto de papel",parts:[
+    {src:"assets/videoaula-formas-1.mp4",title:"Sólidos geométricos",minimumMs:161500,kinds:["solido","molde"],moon:"e2-solidos"},
+    {src:"assets/videoaula-formas-2.mp4",title:"Figuras planas e quadriláteros",minimumMs:147500,kinds:["plana"],moon:"e2-planas"}
+  ]},
+  "e2-medidas":{title:"Ao redor e dentro das figuras",parts:[
+    {src:"assets/videoaula-medidas-1.mp4",title:"Medidas de comprimento",minimumMs:199500,kinds:["comprimento"],moon:"e2-comprimento"},
+    {src:"assets/videoaula-medidas-2.mp4",title:"Área e perímetro na malha quadriculada",minimumMs:139000,kinds:["area","perimetro"],moon:"e2-malha"}
+  ]}
+};
+const secondParts=Object.values(secondChapters).flatMap(chapter=>chapter.parts);
+const secondLessons={...secondChapters,"e2-final":{title:"Desafio final",parts:secondParts}};
+for(const part of secondParts){
+  if(part.moon)secondLessons[part.moon]={title:part.title,parts:[part]};
+}
+Object.assign(planetLessons,secondLessons);
+if(typeof module!=="undefined")module.exports={secondLessons};
+
 class PlanetVideo {
   constructor(){
     this.dialog=document.getElementById("planet-video");
@@ -98,7 +123,7 @@ class PlanetVideo {
     this.reload.hidden=true;
     if(!this.loaded.has(i)){
       this.loaded.add(i);
-      player.setAttribute("aria-label",part.label);
+      player.setAttribute("aria-label",part.label||part.title);
       player.playbackRate=1;
       player.src=part.src;
     }else if(player.error)this.showError();
@@ -137,6 +162,10 @@ class PlanetVideo {
     this.action.disabled=required;
     if(this.bySubject&&lesson.parts){
       this.message=required?"Você errou duas questões desta matéria. Assista à aula para continuar.":"Escolha as aulas que quiser rever ou siga para as questões.";
+      if(lesson.parts.length===1){
+        this.group.hidden=true;
+        if(!required)this.message="Você pode assistir à aula ou seguir para as questões.";
+      }
       this.group.classList.add("final-list");
       if(!required)this.action.textContent="Continuar desafio";
     }else this.group.classList?.remove("final-list");

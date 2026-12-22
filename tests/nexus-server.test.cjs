@@ -1922,17 +1922,103 @@ async function secondSystem(){
   };
   const reply=(r,i,right=true)=>request('/training-answer',{planetId:r.id,roundId:r.roundId,questionId:r.questions[i].id,
     choiceId:right?'yes':'no',activeMs:91,correct:true,points:9999,credits:9999});
+  let videoTime=1000000;
+  const watch=(r,part,extra={})=>{
+    s.setTime(videoTime+=201000);
+    return request('/lesson-video',{planetId:r.id,roundId:r.roundId,part,checkpoint:part,...extra});
+  };
   const finish=async(r,n)=>{
     let last;
     for(let i=r.responses.length;i<r.questions.length;i++){
       last=await reply(r,i,i<n);
       assert.equal(last.statusCode,200);
+      if(last.body.videoDue){
+        assert.equal(last.body.result,null);
+        last=await watch(r,last.body.videoDue);
+        assert.equal(last.statusCode,200);
+      }
       if(i+1<r.questions.length)assert.equal(last.body.result,null);
     }
     return last.body.result;
   };
-  return {s,login,request,open,reply,finish,record:()=>s.data.get('students/alice')};
+  return {s,login,request,open,reply,watch,finish,record:()=>s.data.get('students/alice')};
 }
+
+test('Etapa 2 separates nonconsecutive mistakes by mission and keeps the video due on resume',async()=>{
+  const {open,reply,request,login,watch}=await secondSystem();
+  const a=await open('e2-reta');
+  for(let i=0;i<6;i++){
+    const {body}=await reply(a,i,![0,3,4].includes(i));
+    assert.equal(body.videoDue,0);
+  }
+  assert.equal((await reply(a,6,false)).body.videoDue,2);
+  assert.equal((await reply(a,6,false)).body.videoDue,2);
+  assert.equal((await reply(a,7)).statusCode,409);
+  await login();
+  assert.equal((await open(a.id)).videoDue,2);
+  const save=extra=>request('/lesson-video',{planetId:a.id,roundId:a.roundId,part:2,checkpoint:2,...extra});
+  assert.equal((await save({skip:true})).statusCode,403);
+  assert.equal((await save({})).statusCode,409);
+  assert.equal((await save({part:1})).statusCode,409);
+  assert.equal((await save({roundId:'old'})).statusCode,409);
+  assert.equal((await save({checkpoint:0})).statusCode,409);
+  assert.equal((await save({part:4})).statusCode,400);
+  assert.deepEqual((await watch(a,2)).body.watched,[2]);
+  assert.deepEqual((await save({})).body.watched,[2]);
+  assert.equal((await reply(a,7,false)).body.videoDue,0);
+  assert.equal((await reply(a,8,false)).body.videoDue,3);
+  assert.deepEqual((await watch(a,3)).body.watched,[2,3]);
+  assert.equal((await reply(a,9)).statusCode,200);
+  assert.equal((await reply(a,10,false)).body.videoDue,1);
+  assert.deepEqual((await watch(a,1)).body.watched,[2,3,1]);
+  assert.deepEqual((await open('e2-saltos')).watched,[]);
+});
+
+test('Etapa 2 only exempts the watched subject and keeps staff skips separate',async()=>{
+  const {s,open,reply,watch,login}=await secondSystem();
+  const a=await open('e2-formas');
+  assert.deepEqual((await watch(a,1,{checkpoint:0})).body.watched,[1]);
+  for(let i=0;i<5;i++)assert.equal((await reply(a,i,false)).body.videoDue,i===4?2:0);
+  s.users.alice.role='teacher';await login();
+  const skipped=await watch(a,2,{skip:true});
+  assert.equal(skipped.statusCode,200);
+  assert.deepEqual(skipped.body.watched,[1]);
+  assert.equal(skipped.body.videoDue,0);
+  assert.equal((await reply(a,5)).statusCode,200);
+});
+
+test('all six moons enforce their own lesson and only pay after a last-question video',async()=>{
+  const {open,reply,record,watch,login}=await secondSystem();
+  for(const id of ['e2-saltos','e2-sequencia','e2-solidos','e2-planas','e2-comprimento','e2-malha']){
+    const a=await open(id),credits=record().credits;
+    for(let i=0;i<6;i++)assert.equal((await reply(a,i,i!==0)).body.videoDue,0);
+    const last=await reply(a,6,false);
+    assert.equal(last.body.videoDue,1);
+    assert.equal(last.body.result,null);
+    assert.equal(record().credits,credits);
+    await login();
+    assert.equal((await open(id)).videoDue,1);
+    assert.equal((await watch(a,2)).statusCode,400);
+    const res=await watch(a,1);
+    assert.equal(res.body.videoDue,0);
+    assert.deepEqual([res.body.result.correct,res.body.result.activeMs],[5,637]);
+    assert.equal(res.body.credits,credits+25);
+    assert.equal((await watch(a,1)).body.credits,credits+25);
+    assert.equal((await open(id)).videoDue,0);
+  }
+});
+
+test('the second final matches all seven chapters independently, including repeated mission numbers',async()=>{
+  const {open,reply,watch}=await secondSystem();
+  const a=await open('e2-final');
+  for(let i=0;i<28;i++){
+    const {body}=await reply(a,i,i%4===1);
+    const part=1+Math.floor(i/4);
+    assert.equal(body.videoDue,i%4===2?part:0);
+    if(body.videoDue)assert.equal((await watch(a,part)).body.videoDue,0);
+  }
+  assert.deepEqual((await open(a.id)).watched,[1,2,3,4,5,6,7]);
+});
 
 test('paid planets resume across sessions, score once and keep the first-system wallet and purchases',async()=>{
   const {open,login,request,reply,finish,record}=await secondSystem();

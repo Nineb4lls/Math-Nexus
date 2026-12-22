@@ -11,7 +11,7 @@ class Element{
   addEventListener(n,fn,capture=false){(this.events[n]??=[]).push({fn,capture});}
   emit(n,props={}){let stop=false;const e={type:n,preventDefault(){},stopImmediatePropagation(){stop=true;},...props};for(const listener of [...this.events[n]||[]].sort((a,b)=>Number(b.capture)-Number(a.capture))){listener.fn(e);if(stop)break;}}
   setAttribute(k,v){this.attrs[k]=v;}querySelector(s){return this.children.find(e=>'.'+e.className===s);}
-  focus(){this.focused=true;}before(){}after(){}close(){this.open=false;}showModal(){this.open=true;}setPointerCapture(){}
+  pause(){}focus(){this.focused=true;}before(){}after(){}close(){this.open=false;}showModal(){this.open=true;}setPointerCapture(){}
 }
 function setup(storage=new Map(),options={}){
   const nodes=new Proxy({}, {get:(o,k)=>o[k]??(o[k]=new Element())}),shown=[],travel=[];
@@ -672,6 +672,62 @@ test((site.nome||site.label)+' resumes, displays server rewards and never falls 
   assert.equal(nodes['lesson-result-count'].textContent,(size-1)+' de '+size+' acertos');
   app.review();assert.ok(nodes.answers.children[0].classes.has('wrong'));
   assert.deepEqual(app.state().solved,[4,0]);assert.equal(app.storage.size,0);
+});
+
+for(const [site,part,src] of [
+  [{id:'e2-reta',nome:'Ao infinito e além'},3,'reta-3'],
+  [{id:'e2-malha',label:'Área e perímetro'},1,'medidas-2']
+])
+test(site.id+' shows the assigned lesson, saves completion and resumes at the next question or result',async()=>{
+  const app=trainingLesson('student',site.label?site:null),{ctx,nodes}=app;
+  nodes.quiz.emit('cancel');
+  nodes.universo.classList.toggle=()=>{};
+  ctx.document.createElementNS=()=>new Element();
+  vm.runInContext(fs.readFileSync(path.join(root,'mapas.js'),'utf8'),ctx);
+  const size=site.label?7:15,answers=site.label?6:1;
+  const questions=Array.from({length:size},(_,i)=>({
+    id:'q'+i,story:'A nave avançou.',prompt:'Onde ela parou?',
+    choices:['2','3','4','5'].map(text=>({id:'c'+text,text})),
+    art:{type:'tempo',w:420,h:130,alt:'Reta.',items:[['t',200,64,'?',20,'#17294D']]}
+  }));
+  const responses=questions.slice(0,answers).map((_,i)=>({choiceId:'c2',correct:i!==0}));
+  let scheduled,saves=0;
+  ctx.setTimeout=(callback,delay)=>{assert.equal(delay,1900);scheduled=callback;};
+  ctx.MathNexusConnection.request=async(path,body)=>{
+    if(path==='/training')return {id:site.id,stage:2,roundId:'visit',number:1,questions,responses,watched:[],videoDue:0};
+    if(path==='/training-answer')return {correct:false,result:null,watched:[],videoDue:part};
+    assert.equal(path,'/lesson-video');
+    assert.deepEqual({...body},{planetId:site.id,roundId:'visit',checkpoint:part,part});
+    saves++;
+    return {watched:[part],videoDue:0,result:site.label?{correct:5,total:7,passed:true,points:50,credits:25}:null};
+  };
+  await ctx.openTraining(site,()=>{});
+  const b=nodes.answers.children[0];b.emit('click');await ctx.answer(null,b);
+  assert.equal(app.state().quiz.answered,true);
+  scheduled();
+  const modal=vm.runInContext('planetVideo',ctx);
+  assert.equal(modal.player.src,'assets/videoaula-'+src+'.mp4');
+  assert.equal(modal.locked,true);
+  assert.equal(modal.action.disabled,true);
+  await modal.action.onclick();
+  assert.equal(modal.dialog.open,true);
+  Object.assign(modal.player,{duration:140,played:{length:1,start:()=>0,end:()=>140}});
+  modal.player.emit('ended');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(saves,1);
+  await modal.action.onclick();
+  assert.equal(modal.dialog.open,false);
+  if(site.label){
+    assert.equal(app.state().quiz.screen,'result');
+    assert.equal(nodes['lesson-result-credits'].textContent,'+25');
+  }else{
+    assert.equal(nodes['quiz-progress'].textContent,'Questão 3 de 15');
+    nodes.answers.children[1].emit('click');
+    nodes['final-videos'].emit('click');
+    assert.equal(modal.dialog.open,true);
+    await modal.action.onclick();
+    assert.equal(nodes.answers.children[1].attrs['aria-pressed'],'true');
+  }
 });
 
 test('a failed connected planet shows zero earnings and can retry only from the saved failed result',async()=>{

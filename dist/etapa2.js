@@ -201,7 +201,7 @@ class StagePractice {
     }));
     return {
       id:site.id,nome,site,stage:this.stage,roundId:lesson.roundId,number:lesson.number,extra:size===7,final,
-      responses,result:lesson.result,
+      responses,result:lesson.result,watched:lesson.watched,videoDue:lesson.videoDue||0,
       perguntas:questions.map(q=>[q.prompt,q.choices.map(c=>c.text),
         q.choices.find(c=>c.id===q.correctChoiceId)?.text??null,"",""]),
       content:{title:nome,items:questions.map(q=>({
@@ -218,19 +218,37 @@ class StagePractice {
       planetId:round.id,roundId:round.roundId,questionId:item.questionId,choiceId:item.choiceIds[choiceIndex],
       activeMs:Math.round(client.elapsed||0)
     });
-    if(typeof reply.correct!=="boolean"||(step===round.perguntas.length-1&&!reply.result))
+    if(typeof reply.correct!=="boolean"||(step===round.perguntas.length-1&&!reply.result&&!reply.videoDue))
       throw new Error("Confirme a resposta novamente.");
+    this.syncRound(client,round,reply);
+    return round.responses[step]={choiceIndex,correct:reply.correct};
+  }
+  syncRound(client,round,reply){
     this.sync(client,reply);
     round.result=reply.result;
-    return round.responses[step]={choiceIndex,correct:reply.correct};
+    round.videoDue=reply.videoDue||0;
+    round.watched=reply.watched;
+  }
+  async saveVideo(client,round,checkpoint,part,skip){
+    if(!round.roundId){
+      round.watched.push(part);
+      round.videoDue=0;
+      return;
+    }
+    const reply=await client.request("/lesson-video",{
+      planetId:round.id,roundId:round.roundId,checkpoint,part,...(skip?{skip:true}:{})
+    });
+    if(!Array.isArray(reply.watched)||(!skip&&!reply.watched.includes(part))||reply.videoDue===part)
+      throw new Error("Confirme a conclusão da aula novamente.");
+    this.syncRound(client,round,reply);
   }
   createRound(site){
     const items=practiceRound(site,this.worlds),nome=site.nome||site.label;
     return {
-      id:site.id,nome,stage:2,responses:[],
+      id:site.id,nome,stage:2,responses:[],watched:[],errors:new Set(),
       perguntas:items.map(q=>[q.prompt,q.choices,q.answer,"",""]),
       content:{title:nome,items:items.map(q=>({
-        kind:"training",story:"",prompt:q.prompt,alt:q.alt,svg:q.art
+        kind:"training",activity:q.kind,story:"",prompt:q.prompt,alt:q.alt,svg:q.art
       }))}
     };
   }
@@ -241,6 +259,14 @@ class StagePractice {
   record(round,step,response){
     // Local exercises can be retried. They do not touch the account balance.
     round.responses[step]??=response;
+    if(!response.correct&&typeof secondLessons!=="undefined"&&secondLessons[round.id]){
+      const kind=round.content.items[step].activity;
+      const part=1+secondLessons[round.id].parts.findIndex(p=>p.kinds.includes(kind));
+      if(part&&!round.watched.includes(part)){
+        if(round.errors.has(part))round.videoDue=part;
+        round.errors.add(part);
+      }
+    }
     const total=round.perguntas.length;
     if(response.correct&&step===total-1){
       const correct=round.responses.filter(r=>r.correct).length;

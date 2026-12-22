@@ -1,6 +1,7 @@
 'use strict';
 const {randomInt,randomUUID}=require('node:crypto');
 const {lessonRewards,requiredLessonAnswers}=require('../dist/progresso.js');
+const {secondLessons}=require('../dist/videoaula.js');
 const {SHIP_BONUS,SHIP_PRICES,shipOutfit,shipOrder,withoutPendingOvni,readDecals,restoreOvniKit}=require('../dist/modelos.js');
 const {finalQuestions}=require('./final.cjs');
 const FINAL_PLANETS=['soma','subtracao','multiplicacao','divisao','nucleo'];
@@ -483,7 +484,46 @@ function startTraining(record,body,role,banks,now,pick=randomInt){
   // Only a failed planet attempt can be replaced. Keep the assigned questions
   // stable for resuming, grading and review, even if a bank is updated.
   attempts[id]={roundId:randomUUID(),number:(previous?.number||0)+1,previousId:previous?.roundId??null,
+    ...(stage===SECOND_STAGE&&previous?.watched?.length?{watched:previous.watched}:{}),
     title,questions,startedAt:now,responses:[]};
+  return record;
+}
+function trainingVideoState(id,attempt){
+  if(!Object.hasOwn(secondLessons,id))return {};
+  const watched=attempt.watched||[],errors=new Set();
+  if(!attempt.result){
+    // Responses are appended in assignment order. The final uses global parts,
+    // while each moon has a single video and planets use the bank's mission.
+    for(const [i,r] of (attempt.responses||[]).entries()){
+      if(r.correct)continue;
+      const q=attempt.questions[i];
+      const part=id===SECOND_STAGE.final?q.part:SECOND_STAGE.moons.has(id)?1:q.mission;
+      if(!Number.isInteger(part)||!secondLessons[id].parts[part-1]||
+         watched.includes(part)||attempt.skippedParts?.includes(part))continue;
+      if(errors.has(part))return {watched,videoDue:part};
+      errors.add(part);
+    }
+  }
+  return {watched,videoDue:0};
+}
+function completeTrainingVideo(record,{planetId:id,roundId,part,checkpoint,skip=false},role,now){
+  const stage=requireTraining(record,id,role);
+  requireValue(stage===SECOND_STAGE&&Number.isInteger(part)&&secondLessons[id].parts[part-1]&&typeof skip==='boolean',400,'Aula inválida.');
+  requireValue(!skip||canGuideLesson(role),403,'Apenas professores e administradores podem pular a aula obrigatória.');
+  const attempt=record?.[stage.field]?.[id];
+  requireValue(attempt&&attempt.roundId===roundId,409,'A tentativa mudou. Reabra o desafio.');
+  const {watched,videoDue}=trainingVideoState(id,attempt);
+  if(skip?attempt.skippedParts?.includes(part):watched.includes(part))return record;
+  requireValue(!attempt.result&&checkpoint===videoDue&&(!videoDue||videoDue===part),409,'Confira a aula da matéria indicada.');
+  if(skip){
+    requireValue(videoDue,409,'Não há aula obrigatória pendente.');
+    (attempt.skippedParts??=[]).push(part);
+  }else{
+    const since=videoDue?(attempt.videoDueAt??attempt.responses.at(-1).answeredAt):attempt.startedAt;
+    requireValue(now-since>=secondLessons[id].parts[part-1].minimumMs,409,'Conclua a videoaula para continuar.');
+    attempt.watched=[...watched,part];
+  }
+  finishTraining(stage,id,attempt,now);
   return record;
 }
 function submitTraining(record,{planetId:id,roundId,questionId,choiceId,activeMs=0},role,now){
@@ -497,12 +537,22 @@ function submitTraining(record,{planetId:id,roundId,questionId,choiceId,activeMs
     requireValue(saved.choiceId===choiceId,409,'A resposta já foi registrada.');
     return record;
   }
+  requireValue(!trainingVideoState(id,attempt).videoDue,409,'Assista à videoaula antes de continuar.');
   const q=attempt.questions[responses.length];
   requireValue(!attempt.result&&q?.id===questionId,409,'Responda à questão atual.');
   requireValue(q.choices.some(c=>c.id===choiceId),400,'Alternativa inválida.');
   responses.push({questionId,choiceId,correct:q.answerId===choiceId,answeredAt:now,activeMs});
+  finishTraining(stage,id,attempt,now);
+  return record;
+}
+function finishTraining(stage,id,attempt,now){
+  if(trainingVideoState(id,attempt).videoDue){
+    attempt.videoDueAt=now;
+    return;
+  }
+  const responses=attempt.responses||[];
   const total=attempt.questions.length;
-  if(responses.length===total){
+  if(!attempt.result&&responses.length===total){
     const correct=responses.filter(r=>r.correct).length,moon=stage.moons.has(id);
     const required=moon?0:requiredLessonAnswers(total),passed=correct>=required;
     const reward=moon?moonRewards(correct):lessonRewards({correct,total,passed},attempt.number,0,id===stage.final?'final':id);
@@ -510,7 +560,6 @@ function submitTraining(record,{planetId:id,roundId,questionId,choiceId,activeMs
       activeMs:responses.reduce((sum,r)=>sum+r.activeMs,0)};
     attempt.finishedAt=now;
   }
-  return record;
 }
 function trainingProgress(record,stage){
   return Object.fromEntries(Object.entries(record?.[stage.field]||{}).filter(([id])=>trainingStage(id)===stage).map(([id,a])=>[
@@ -520,6 +569,7 @@ function trainingProgress(record,stage){
 function trainingLesson(record,id,role){
   const stage=trainingStage(id),a=record[stage.field][id];
   return {id,stage:stage.number,title:a.title,roundId:a.roundId,number:a.number,[stage.field]:trainingProgress(record,stage),
+    ...trainingVideoState(id,a),
     questions:a.questions.map((q,i)=>({...publicQuestion(q,canGuideLesson(role)),position:i+1})),
     responses:(a.responses||[]).map(({choiceId,correct})=>({choiceId,correct})),result:a.result??null,
     credits:journeyRewards(record).credits};
@@ -652,4 +702,4 @@ function publicJourney(record,role=null,studentAnswerKey=false){
     }:null}];
   }))};
 }
-module.exports={trainingRound,trainingStage,trainingSources,trainingState,startTraining,submitTraining,trainingLesson,trainingProgress,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};
+module.exports={trainingRound,trainingStage,trainingSources,trainingState,startTraining,submitTraining,trainingLesson,trainingProgress,trainingVideoState,completeTrainingVideo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,validateBank,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,journeyRewards,hasColorPurchases,workshopFor,outfitFor,publicEquipment,publicJourney};

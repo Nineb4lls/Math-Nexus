@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
-const {trainingStage,trainingSources,trainingState,startTraining,submitTraining,trainingLesson,trainingProgress,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
+const {trainingStage,trainingSources,trainingState,startTraining,submitTraining,trainingLesson,trainingProgress,trainingVideoState,completeTrainingVideo,moonSpec,PLANETS,FINAL_PLANETS,attemptState,ApiError,requireValue,key,startAttempt,submitAnswer,completeLessonVideo,clearRepeatedVideos,workshopFor,hasColorPurchases,publicEquipment,publicJourney}=require('./learning.cjs');
 const {SHIP_OPTIONS,SHIP_AXES,SHIP_TINTS,SHIP_PRICES,shipOrder,readDecals,readOvniKit}=require('../dist/modelos.js');
 const {builtInBank}=require('./planet-banks.cjs');
 const {syncRewards,streamRanking,studentRanking}=require('./ranking.cjs');
@@ -144,15 +144,19 @@ function createHandler({getServices,origin='https://math-nexus-ten.vercel.app',n
         });
         send(200,trainingLesson(updated,id,student.role));return;
       }
-      if(route==='/api/math/training-answer'){
+      const trainingVideo=route==='/api/math/lesson-video'&&trainingStage(body.planetId);
+      if(route==='/api/math/training-answer'||trainingVideo){
         const stage=trainingStage(body.planetId);
         requireValue(stage,400,'Desafio inválido.');
         const updated=await services.transaction(path,current=>{
-          const next=submitTraining(current,body,student.role,now());
+          const save=trainingVideo?completeTrainingVideo:submitTraining;
+          const next=save(current,body,student.role,now());
           return next[stage.field][body.planetId].result?syncRewards(next):next;
         });
-        const attempt=updated[stage.field][body.planetId],response=attempt.responses.find(r=>r.questionId===body.questionId);
-        send(200,{correct:response.correct,result:attempt.result??null,[stage.field]:trainingProgress(updated,stage),
+        const attempt=updated[stage.field][body.planetId];
+        const answer=trainingVideo?{}:{correct:attempt.responses.find(r=>r.questionId===body.questionId).correct};
+        send(200,{...answer,...trainingVideoState(body.planetId,attempt),
+          result:attempt.result??null,[stage.field]:trainingProgress(updated,stage),
           credits:updated.credits??0});return;
       }
       const resumeVideos=record=>clearRepeatedVideos(record,now())?syncRewards(record):record;
